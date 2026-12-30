@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {citySchedule,dayPart,clockText,chooseVisible,zoneAt} from '../public/city-schedule.js';
+import {NPC_PROFILES} from '../public/walk-state.js';
+test('fictional zones and clock are deterministic, wrap midnight',()=>{assert.equal(zoneAt(-20).id,'home-south');assert.equal(zoneAt(30).id,'market');assert.equal(zoneAt(60).id,'office');assert.equal(zoneAt(120).id,'home-north');assert.equal(clockText(1441),'00:01');assert.equal(dayPart(23*60),'night');});
+test('four time phases redistribute twenty-one people, office daytime and residents night; no coincident enabled spawn',()=>{const morning=citySchedule(NPC_PROFILES,510),day=citySchedule(NPC_PROFILES,720),night=citySchedule(NPC_PROFILES,1380);assert.equal(day.length,21);assert.equal(day.find(p=>p.id==='nabin').place,'office');assert.equal(night.find(p=>p.id==='nabin').place,'home-south');assert.ok(night.filter(p=>p.enabled).length<day.filter(p=>p.enabled).length);assert.notDeepEqual(morning,day);for(const minute of [510,720,1080,1380]){const p=citySchedule(NPC_PROFILES,minute).filter(p=>p.enabled);assert.equal(new Set(p.map(a=>a.x+','+a.z)).size,p.length);}});
+test('visible population bounded to four closest and respects inactive residents',()=>{const p=citySchedule(NPC_PROFILES,720).map(a=>({...a,p:{x:a.x,z:a.z}}));const out=chooseVisible(p,{x:0,z:42},4,28);assert.ok(out.length<=4);assert.ok(out.every(a=>a.enabled&&Math.hypot(a.p.x,a.p.z-42)<=28));});

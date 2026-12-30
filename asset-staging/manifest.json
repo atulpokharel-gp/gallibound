@@ -1,0 +1,117 @@
+[
+  {
+    "kind": "material",
+    "id": "Asphalt033",
+    "name": "Asphalt 033",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://ambientcg.com/a/Asphalt033",
+    "method": "PBRPhotogrammetry",
+    "zipSha256": "C71801B342DBEA594DBDD0BD2DDC0A6D13F813C923FCA408B9F5B9EE5E58ABA2",
+    "files": {
+      "Asphalt033_1K-JPG_AmbientOcclusion.jpg": "3DF2051B62CFBDBCA1D493A078D5CDCD9F9F7727E5FA5BF3B648426BADC08911",
+      "Asphalt033_1K-JPG_Color.jpg": "126EDFD31019DCC0E108CE6966EB0C23F772F130A3ABCC3BE6DAEDC590CBB7F8",
+      "Asphalt033_1K-JPG_NormalGL.jpg": "34BF3E95A41A3856C291D2CB039DC75E5A72CC9499343248C6C7E9C1A91A9336",
+      "Asphalt033_1K-JPG_Roughness.jpg": "AB1DEE12DE196E7F1462FD01EBB629E0AE68AF9DE08C26D38ABD2D11DFE2022A"
+    }
+  },
+  {
+    "kind": "material",
+    "id": "Bricks105",
+    "name": "Bricks 105",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://ambientcg.com/a/Bricks105",
+    "method": "PBRPhotogrammetry",
+    "zipSha256": "D81326D3193B279C226D24EB0DD311FA0126FF208F9E7248ADFB9F8DC94BE0DB",
+    "files": {
+      "Bricks105_1K-JPG_AmbientOcclusion.jpg": "981B41CA74A7F05FF6626713C665612A52C87191F0BF8C747FBE8F97A02D67B4",
+      "Bricks105_1K-JPG_Color.jpg": "643BBC3F2EB6DE3E5A8AD762553369662AA30E448126057874DBD4342CDDBE3E",
+      "Bricks105_1K-JPG_NormalGL.jpg": "C3A9687EA0501FB566B661E2684E29F5BF59DAEBAAB0271D161D1A5B8D170E9F",
+      "Bricks105_1K-JPG_Roughness.jpg": "96FD742C822C40B95C67C51608727121F7DFB0772843118FE7EBFF7FB9BCD19E"
+    }
+  },
+  {
+    "kind": "material",
+    "id": "PaintedPlaster017",
+    "name": "Painted Plaster 017",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://ambientcg.com/a/PaintedPlaster017",
+    "method": "PBRPhotogrammetry",
+    "zipSha256": "BAE0380D82B6CCAC8943B4980417CB3C9DE5C896218339C108056F1DFB8E886C",
+    "files": {
+      "PaintedPlaster017_1K-JPG_Color.jpg": "ED8A69A6437DE9D41D2CF380F7E6A216232FC4754F256C3405985C857547FFEF",
+      "PaintedPlaster017_1K-JPG_NormalGL.jpg": "1BEF1887C10E1CE104BE1A557E4DBD7634EF6D5ECE6E3B4237DAB2D0962F57FA",
+      "PaintedPlaster017_1K-JPG_Roughness.jpg": "A83ECC2BA5B9D80BB9A27381F3389CCDB20C77EF6358B92F3D11455403D651D8"
+    }
+  },
+  {
+    "kind": "material",
+    "id": "Concrete048",
+    "name": "Concrete 048",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://ambientcg.com/a/Concrete048",
+    "method": "PBRPhotogrammetry",
+    "zipSha256": "AF13B985A7A72C89F2A8E0C8EF5651A8F13126BF792B5CA5F6A0861712156DF6",
+    "files": {
+      "Concrete048_1K-JPG_AmbientOcclusion.jpg": "4D1F849C3A7881E6B634616918F6A4C0C2DEFE67529D05C5809084E36A9FBBE7",
+      "Concrete048_1K-JPG_Color.jpg": "1BF2156B86866732660E6D3CCD1942598AC2B9E73A9BB97A23763574AC4D7722",
+      "Concrete048_1K-JPG_NormalGL.jpg": "16D110670D8A1CA4DD85D498BB46AFAA6953456878DAE7AB6717053600DDDCFC",
+      "Concrete048_1K-JPG_Roughness.jpg": "CF9B741E1FFC25B89A7D7A8971656463009C25B30C3FD300B3296C60DAEF729F"
+    }
+  },
+  {
+    "kind": "material",
+    "id": "Ground111",
+    "name": "Ground 111",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source": "https://ambientcg.com/a/Ground111",
+    "method": "PBRPhotogrammetry",
+    "zipSha256": "CA2CE3B1FB92DB615225B6B2F7ECF14CD2D3D8374E070FEDFB092BBA62B35084",
+    "files": {
+      "Ground111_1K-JPG_AmbientOcclusion.jpg": "CACDD8FB09C591C19D8BF75F1CA95F704809724A8E59F4A339DBA86CE387E777",
+      "Ground111_1K-JPG_Color.jpg": "FAEF55429157457DD168266204C5901D4B4FC366C217646DD59C25DD68470447",
+      "Ground111_1K-JPG_NormalGL.jpg": "778141B731C66372AAB548C3F3B0F7A525AC780340F78F166F7AFF4ED3445350",
+      "Ground111_1K-JPG_Roughness.jpg": "C1D95847A0EB8C761A2848E1C5089DAC8569D21C8D2A886140316085C3B7F0D7"
+    }
+  },
+  {
+    "kind": "hdri",
+    "id": "kloofendal_48d_partly_cloudy_puresky",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://polyhaven.com/license",
+    "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "sha256": "FD94C84997B8A3C353B62C2125A9B44E19509956986A126E472684432A02D798",
+    "bytes": 1435119
+  },
+  {
+    "kind": "hdri",
+    "id": "overcast_soil_puresky",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://polyhaven.com/license",
+    "source": "https://polyhaven.com/a/overcast_soil_puresky",
+    "sha256": "2DBBBBB1323A8E8989DB2E8306BD13099B215539E5ADBA41B85738A250A7904E",
+    "bytes": 1195816
+  },
+  {
+    "kind": "model",
+    "file": "brass_diya_lantern.glb",
+    "license": "CC0 1.0 (Poly Haven)",
+    "source": "https://github.com/Papyszoo/CC0-Public-Domain-Models/blob/6eff5b79357bff6bf9b578f7a50b29d8cb42ed74/packs/polyhaven-urban-street/models/brass_diya_lantern/brass_diya_lantern.glb",
+    "gitBlobSha": "e81a7a54ba8a8a17608157131e301a7d8fea9cf3",
+    "sha256": "3B44E489C2F24D48CE308E92894F4938DDEFCC744DB99C5822A165C613DD2453",
+    "bytes": 1967312
+  },
+  {
+    "kind": "model",
+    "file": "modular_urban_apartments_facade.glb",
+    "license": "CC0 1.0 (Poly Haven)",
+    "source": "https://github.com/Papyszoo/CC0-Public-Domain-Models/blob/6eff5b79357bff6bf9b578f7a50b29d8cb42ed74/packs/polyhaven-urban-street/models/modular_urban_apartments_facade/modular_urban_apartments_facade.glb",
+    "gitBlobSha": "4b982ee853309b17e5f362b968ef2aa38ff6347d",
+    "sha256": "242F3D6462C85F2179642FB244E71E3BA6FF2B7D9B80F923B2F12B8E966F20FB",
+    "bytes": 16401664
+  }
+]

@@ -1,0 +1,92 @@
+# Monsoon Roads
+
+**A browser driving game set in Nepal and India.** Take a taxi through Thamel, follow the lakefront in Pokhara or try a hill start in Darjeeling. In the hand-built Asan district, park the car, step out and ask a local character to guide you to the market.
+
+![Driving uphill past pedestrians and a three-wheeler in the Darjeeling district](docs/darjeeling.png)
+
+*Darjeeling in V4. The road layout comes from OpenStreetMap, the slopes come from elevation data, and the buildings use a mix of mapped footprints and generated scenery.*
+
+## What we want to build
+
+We want the places to shape how you drive and what you do when you get out of the car. A motorcycle should get through a narrow bazaar lane more easily than a van. A loaded vehicle on a wet hill should demand careful braking. A passenger you meet on foot should be able to give you a job that takes you across town.
+
+The long-term goal is a connected driving and exploration game. Pick up a passenger in Kathmandu, earn enough to repair your car, travel to Pokhara and keep the same vehicle, damage, money and progress. Friends should be able to join the trip and see the same road users and weather.
+
+**V4 is a playable prototype.** You switch between separate districts from a menu today. Continuous journeys between cities, persistent careers and internet multiplayer are future work.
+
+## Run locally
+
+Use Node.js 22.14 or newer, npm and a desktop browser with WebGL 2. Run these commands from a terminal.
+
+```sh
+git clone https://github.com/atulpokharel-gp/monsoon-roads.git
+cd monsoon-roads
+npm run setup
+npm start
+```
+
+Open [127.0.0.1:8791](http://127.0.0.1:8791/). The first command after cloning installs the pinned Three.js and Rapier packages. The game ships with its maps, elevation grids, models and textures. No API key or map download is needed to play.
+
+### Try a first drive
+
+1. Start on **Asan street**. Press **W** to accelerate, **Space** to brake and **C** to switch camera views.
+2. Stop, press **F** to leave the vehicle and approach a character. Press **E** and try `guide me to market`.
+3. Return to the car, open the menu with **H** and pick **Chowk Bazaar, Darjeeling** under **Place**. Try **Respawn elsewhere** for a different stretch of road. You can also [start directly in Darjeeling](http://127.0.0.1:8791/?place=darjeeling-chowk).
+4. To test multiplayer, open [two local tabs](http://127.0.0.1:8791/?mp=1) in the same place. Drive apart to clear spawn protection. Translucent cars become solid after two seconds and enough separation.
+
+| Control | Action |
+| --- | --- |
+| WASD or arrow keys | Drive or walk |
+| Space | Brake |
+| C | Change camera |
+| Mouse drag or J, L, I, K | Look around |
+| H or Esc | Open or close the menu |
+| R | Reset the starting vehicle |
+| F, E, P | Enter or exit a vehicle, talk, or toggle self-drive in Asan |
+
+## What works today
+
+- **Driving.** Thirteen vehicle presets include motorcycles, taxis, electric cars, vans, three-wheelers and a minibus. Rapier simulates suspension and collisions. Damage can affect steering, brakes and engine power. You can repair your vehicle.
+- **Places.** Explore 12 districts in Nepal and 10 in India. Each covers a 560 m square. Eleven have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
+- **Life in Asan.** The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the mapped districts are ambient characters.
+- **Local multiplayer.** Each place has its own room for up to 16 drivers. Chat reaches players within 120 m. Vehicle mass affects knockback, and the server checks contact before awarding ram points. Player poses are client-reported. Each client simulates its own ambient traffic.
+- **Sound and clips.** Enable procedural engine and road sounds, then record short gameplay clips locally. NPCs use scripted replies, subtitles and optional local browser speech. The public server ignores ambient OpenAI credentials and leaves external voice features disabled.
+
+### Where you can drive
+
+| Country | Districts |
+| --- | --- |
+| Nepal | Thamel, Basantapur, Boudhanath, New Road, Patan, Bhaktapur, Lakeside and Mahendra Pul in Pokhara, Butwal, Janakpur, Biratnagar and Sauraha |
+| India | Chandni Chowk, Connaught Place, Colaba, Dashashwamedh Ghat, Hawa Mahal, Park Street, MG Road, Chowk Bazaar, Taj Ganj and Udaipur City Palace |
+
+Building heights and façades are approximate. Sparse areas use generated frontage lots. Elevation is smoothed and steep grades are limited to 18% for playability. Water is visual only. These districts are intended for play and are unsuitable for navigation.
+
+## Roadmap
+
+| Priority | What we plan to build | How we’ll know it works |
+| --- | --- | --- |
+| 1. Bring Asan gameplay to the mapped streets | Start in Kathmandu with walkable routes, safe parking, character schedules and local jobs. | Finish a market delivery on foot, return to the same vehicle and drive away. |
+| 2. Connect districts | Add travel hubs, garages and saves. Start with Kathmandu and Pokhara. | Travel between two districts and keep vehicle condition, earnings and active jobs after reloading. |
+| 3. Make driving jobs distinct | Build taxi, courier and passenger routes with weather, hills, fuel and charging stops. | The same journey calls for different decisions in a motorcycle, van or electric car. |
+| 4. Share a world | Synchronize traffic and weather, improve collision handling under latency and add hosted rooms. | Two drivers see the same traffic and can finish a cooperative trip without duplicate rewards. |
+| 5. Expand and refine | Extend the Delhi and Uttar Pradesh routes, explore Lucknow and Hyderabad, and improve scenery, accessibility and performance. | New districts pass driving, walking and frame-time checks before wider rollout. |
+
+## Development
+
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Run the V4 test suite, including physics, places, dialogue, multiplayer and release checks |
+| `npm run inspect` | Check that the server can find the assets and browser modules |
+| `npm run snapshot` | Create a separate local build with file hashes |
+
+The game lives in [visual-v4](visual-v4/). The [visual-v2](visual-v2/) directory pins Three.js and [visual-v3](visual-v3/) supplies shared character models and loaders. Keep those folder names intact. Map import tools are optional. Run them only when rebuilding the bundled data.
+
+For browser checks, install Python Playwright and Chrome and run `python tools/check-places.py` or `python tools/check-player-contact.py` from the root. The game server binds to loopback. Do not expose it directly to the internet.
+
+Read more about [places and terrain](visual-v4/PLACES.md), [multiplayer](visual-v4/MULTIPLAYER.md), [NPC dialogue](visual-v4/NPC_WALK_VOICE.md) and [local releases](visual-v4/LOCAL_RELEASE.md).
+
+## Credits and data
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The [adapted map database](data/geo/places/README.md) is available under ODbL 1.0. Elevation uses [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with data from USGS and NOAA.
+
+See the [vehicle and environment credits](visual-v4/ASSET_PROVENANCE.md), [character notices](visual-v3/ASSET_PROVENANCE.md), [texture credits](asset-staging/PROVENANCE.md) and [Three.js license](docs/THREE-LICENSE.txt). Third-party materials retain their respective licenses.

@@ -1,0 +1,17 @@
+{
+  "name": "monsoon-roads",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "A browser driving game set in Nepal and India with local multiplayer, traffic and elevation-based terrain.",
+  "scripts": {
+    "setup": "npm ci --prefix visual-v2 --ignore-scripts --no-audit --no-fund && npm ci --prefix visual-v4 --ignore-scripts --no-audit --no-fund",
+    "start": "node visual-v4/serve.mjs",
+    "test": "cd visual-v4 && node --test --test-concurrency=3 \"test/*.test.js\" \"test/*.test.mjs\"",
+    "inspect": "node visual-v4/local-release.mjs inspect",
+    "snapshot": "node visual-v4/local-release.mjs snapshot"
+  },
+  "engines": {
+    "node": ">=22.14.0"
+  }
+}

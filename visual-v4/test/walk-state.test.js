@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sanitizeName,greeting,stepPerson,canStand,localVoices,GreetingGate} from '../public/walk-state.js';
+test('chosen name sanitized and bounded, empty falls back',()=>{assert.equal(sanitizeName('  Asha  '),'Asha');assert.equal(sanitizeName('सीता'),'सीता');assert.equal(sanitizeName(''),'Traveler');assert.equal(greeting('Sam'),'Namaste, Sam! Welcome to the bazaar.');assert.equal(sanitizeName('a'.repeat(40)).length,24);});
+test('walking fixed speed with bounded dt and diagonal normalization',()=>{const p={x:6.2,z:-18};stepPerson(p,0,1,1,[],null,1.05);assert.ok(Math.abs(p.z+17.895)<1e-9);assert.ok(Math.abs(p.speed-1.05)<1e-9);stepPerson(p,1,1,.1,[],null,1.05);assert.ok(Math.abs(p.speed-1.05)<1e-9);});
+test('wall, obstacles and NPC clearance enforced',()=>{let p={x:6.2,z:0};for(let i=0;i<100;i++)stepPerson(p,-1,0,.1,[],null);assert.ok(p.x>=6.12);let o=[{x:6.65,z:1,w:.085,d:.085}];assert.equal(canStand(6.65,1,o),false);p={x:6.2,z:0};for(let i=0;i<100;i++)stepPerson(p,0,1,.1,[],{x:6.2,z:2});assert.ok(Math.abs(p.z-2)>=.68);});
+test('greeting requires proximity, once per approach, cooldown and reentry',()=>{let g=new GreetingGate();assert.equal(g.tryGreeting(5,0),false);assert.equal(g.tryGreeting(3,1),true);assert.equal(g.tryGreeting(2,15000),false);assert.equal(g.tryGreeting(5,15001),false);assert.equal(g.tryGreeting(3,15002),true);assert.equal(g.tryGreeting(2,16000,true),false);g.reset();assert.equal(g.tryGreeting(2,1),true);});
+test('local-only synthesis filters remote and unknown voices',()=>{const a={localService:true,name:'Local'},b={localService:false,name:'Remote'},c={name:'Unknown'};assert.deepEqual(localVoices([a,b,c]),[a]);});
+import {NPC_PROFILES,localRoleReply} from '../public/walk-state.js';
+test('all twenty-one NPCs have distinct identities, canonical roles, distinct role replies',()=>{assert.equal(NPC_PROFILES.length,21);assert.equal(new Set(NPC_PROFILES.map(p=>p.role)).size,21);assert.equal(new Set(NPC_PROFILES.map(p=>p.id)).size,21);assert.equal(new Set(NPC_PROFILES.map(p=>p.name)).size,21);assert.ok(new Set(NPC_PROFILES.map(p=>p.voice)).size>=10);assert.equal(NPC_PROFILES.find(p=>p.role==='driver').speed,0);for(let i=1;i<NPC_PROFILES.length;i++)assert.notEqual(localRoleReply(NPC_PROFILES[i-1],'Asha','Hello'),localRoleReply(NPC_PROFILES[i],'Asha','Hello'));});
+import {npcWait} from '../public/walk-state.js';
+test('NPC waits at 4.8m, remains within reach despite long browser stalls and resumes after 3s away',()=>{const state={};assert.equal(npcWait(6,0,state),false);assert.equal(npcWait(4.8,1000,state),true);assert.equal(npcWait(4.5,22000,state),true);assert.equal(npcWait(3.2,45000,state),true);assert.equal(npcWait(6,47000,state),true);assert.equal(npcWait(6,48001,state),false);assert.equal(npcWait(6,50000,state,true),true);});
+import {awaitRigReady} from '../public/walk-state.js';
+test('exit readiness waits for actual rig, rejects failure and timeout without moving player',async()=>{let time=0,rig={info:{state:'loading'}},calls=0;assert.equal(await awaitRigReady(rig,{now:()=>time,sleep:async ms=>{time+=ms;if(++calls===3)rig.info.state='ready';}}),true);assert.equal(calls,3);assert.equal(await awaitRigReady({info:{state:'failed'}},{now:()=>time,sleep:async()=>{throw Error('should not wait failed');}}),false);rig.info.state='loading';time=0;assert.equal(await awaitRigReady(rig,{timeoutMs:240,now:()=>time,sleep:async ms=>{time+=ms;}}),false);});
+import {keyTargetIsText,cameraRelativeMovement,orbitUpdate} from '../public/walk-state.js';
+test('keyboard focus respects editable chat and name fields but accepts non-text controls',()=>{
+ for(const t of [{tagName:'INPUT',type:'text'},{tagName:'INPUT',type:'search'},{tagName:'TEXTAREA'},{tagName:'SELECT'},{tagName:'DIV',isContentEditable:true}])assert.equal(keyTargetIsText(t),true);
+ for(const t of [{tagName:'CANVAS'},{tagName:'BUTTON'},{tagName:'INPUT',type:'checkbox'},{tagName:'INPUT',type:'range'},{tagName:'BODY'}])assert.equal(keyTargetIsText(t),false);
+});
+test('camera relative movement changes direction after 90/180 degree orbit; arrow and WASD actions share vectors',()=>{
+ let a=cameraRelativeMovement(Math.PI,1,0);assert.ok(Math.abs(a.x)<1e-9&&a.z>.9999);let b=cameraRelativeMovement(Math.PI/2,1,0);assert.ok(b.x<-.9999&&Math.abs(b.z)<1e-9);let right=cameraRelativeMovement(Math.PI,0,1);assert.ok(right.x<-.9999);const diag=cameraRelativeMovement(Math.PI/3,1,1);assert.ok(Math.abs(Math.hypot(diag.x,diag.z)-Math.SQRT2)<1e-9);
+ let o=orbitUpdate({yaw:3.1,pitch:.4},{yaw:2,pitch:100});assert.ok(Math.abs(o.yaw)<=Math.PI);assert.equal(o.pitch,.85);assert.equal(orbitUpdate(o,{pitch:-100}).pitch,.12);
+});

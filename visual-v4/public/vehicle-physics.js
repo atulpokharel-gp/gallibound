@@ -1,0 +1,405 @@
+// Isolated fictional game-physics lab. Rapier compat includes WASM; no remote map or car control.
+const RAPIER = (await (typeof window === 'undefined' ?
+  import('@dimforge/rapier3d-compat') : import('/vendor/rapier.mjs'))).default;
+let initialization;
+const fixed=1/60, radius=.35, rest=.42, mounts=[
+  {x:-.91,y:-.18,z:1.35},{x:.91,y:-.18,z:1.35},
+  {x:-.91,y:-.18,z:-1.35},{x:.91,y:-.18,z:-1.35}
+];
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const num=(v,fallback=0)=>Number.isFinite(v)?v:fallback;
+const vec=v=>({x:v.x,y:v.y,z:v.z});
+const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+const grip={dry:{mu:1.22,frictionSlip:2.4,side:.95},wet:{mu:.55,frictionSlip:.9,side:.56}};
+const ratios=[3.4,2.25,1.56,1.19,.95,.78], finalDrive=3.7;
+const torqueCurve=rpm=>310*(.76+.24*Math.exp(-Math.pow((rpm-3400)/2300,2)))*clamp(1-(rpm-5600)/3500,.65,1);
+function rotate(q,v) { // quaternion times vector times inverse
+  const tx=2*(q.y*v.z-q.z*v.y), ty=2*(q.z*v.x-q.x*v.z), tz=2*(q.x*v.y-q.y*v.x);
+  return {x:v.x+q.w*tx+q.y*tz-q.z*ty,y:v.y+q.w*ty+q.z*tx-q.x*tz,z:v.z+q.w*tz+q.x*ty-q.y*tx};
+}
+import {VEHICLE_PRESETS} from './vehicle-presets.js';
+export {VEHICLE_PRESETS};
+const CORNERS=['FL','FR','RL','RR'];
+const PARTS=['frontBumper','rearBumper','hood','trunk','leftBody','rightBody','chassis','engine','radiator','transmission','steering','frontBrakes','rearBrakes',...CORNERS.flatMap(c=>['wheel'+c,'tyre'+c,'suspension'+c])];
+const healthy=()=>Object.fromEntries(PARTS.map(p=>[p,100]));
+const ZONES={
+ front:{frontBumper:1.7,hood:1.15,chassis:.52,engine:1.18,radiator:1.45,transmission:.38,steering:.5,frontBrakes:.3,wheelFL:.32,wheelFR:.32,tyreFL:.16,tyreFR:.16,suspensionFL:.45,suspensionFR:.45},
+ rear:{rearBumper:1.7,trunk:1.25,chassis:.60,transmission:.8,rearBrakes:.35,wheelRL:.35,wheelRR:.35,tyreRL:.17,tyreRR:.17,suspensionRL:.45,suspensionRR:.45},
+ left:{leftBody:1.7,chassis:.66,steering:.45,frontBrakes:.2,rearBrakes:.2,wheelFL:.7,wheelRL:.7,tyreFL:.6,tyreRL:.6,suspensionFL:.75,suspensionRL:.75},
+ right:{rightBody:1.7,chassis:.66,steering:.45,frontBrakes:.2,rearBrakes:.2,wheelFR:.7,wheelRR:.7,tyreFR:.6,tyreRR:.6,suspensionFR:.75,suspensionRR:.75},
+ underside:{chassis:1.25,transmission:.9,engine:.5,frontBrakes:.35,rearBrakes:.35,...Object.fromEntries(CORNERS.map(c=>['suspension'+c,.55]))}
+};
+const cosmetic=new Set(['frontBumper','rearBumper','hood','trunk','leftBody','rightBody']);
+function zoneFor(point,normal,rotation,collider) {
+  if(normal){const n=rotate({x:-rotation.x,y:-rotation.y,z:-rotation.z,w:rotation.w},normal);
+    if(Math.abs(n.y)>Math.max(Math.abs(n.x),Math.abs(n.z)))return 'underside';
+    if(Math.abs(n.z)>=Math.abs(n.x))return (point?.z??n.z)>=0?'front':'rear';
+    return (point?.x??n.x)>=0?'right':'left';}
+  if(!point)return 'front';
+  return Math.abs(point.z)/collider.halfLength>=Math.abs(point.x)/collider.halfWidth?(point.z>=0?'front':'rear'):(point.x>=0?'right':'left');
+}
+function checkedObstacles(obstacles) {
+  if (!Array.isArray(obstacles)||obstacles.length>4096) throw Error('expected bounded obstacle list');
+  return obstacles.map(o=>{
+    if(!o||!['x','y','z','width','height','depth'].every(k=>Number.isFinite(o[k]))||
+      ['width','height','depth'].some(k=>o[k]<=0||o[k]>2000)||
+      ['x','y','z'].some(k=>Math.abs(o[k])>2000)||(o.yaw!==undefined&&!Number.isFinite(o.yaw))) throw Error('invalid obstacle collider');
+    return {...o};
+  });
+}
+export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=500,terrain=null,surface='dry',preset='sedan',restore=null}={}) {
+  await (initialization??=RAPIER.init());
+  if(!Number.isFinite(groundSize)||groundSize<20||groundSize>2000)throw Error('invalid groundSize');
+  if(typeof preset!=='string'||!Object.hasOwn(VEHICLE_PRESETS,preset))throw Error('unknown vehicle preset');
+  const spec=VEHICLE_PRESETS[preset],mass=spec.massKg,cog=spec.cog;
+  const {mounts,rest,dimensions,collider}=spec,radius=dimensions.wheelRadius;
+  const safeRestore=restore&&restore.preset===preset&&restore.position&&restore.rotation&&['x','y','z'].every(k=>Number.isFinite(restore.position[k]))&&['x','y','z','w'].every(k=>Number.isFinite(restore.rotation[k]))?restore:null;
+  const safeSpawn=safeRestore?{...safeRestore.position,heading:Math.atan2(2*(safeRestore.rotation.w*safeRestore.rotation.y+safeRestore.rotation.x*safeRestore.rotation.z),1-2*(safeRestore.rotation.x**2+safeRestore.rotation.y**2))}:spawn&&typeof spawn==='object'?spawn:{};
+  const starting={x:clamp(num(safeSpawn.x),-groundSize/2+2,groundSize/2-2),y:clamp(num(safeSpawn.y,spec.native?1.2:dimensions.restY),.45,50),z:clamp(num(safeSpawn.z),-groundSize/2+2,groundSize/2-2),heading:num(safeSpawn.heading)%(2*Math.PI)};
+  if(terrain)starting.y=safeRestore?safeRestore.position.y:starting.y+terrain.height(starting.x,starting.z)+.08;
+  const boxes=checkedObstacles(obstacles);
+  if(terrain)for(const b of boxes){
+    // Extend walls down through sloping ground. Perimeter walls span the entire elevation range.
+    const edge=Math.max(b.width,b.depth)>=terrain.half;
+    const centre=terrain.height(b.x,b.z),pad=.1*Math.hypot(b.width,b.depth);
+    const lo=edge?terrain.min:centre-pad,hi=edge?terrain.max:centre+pad;
+    b.y+=(lo+hi)/2;b.height+=hi-lo;
+  }
+  const initialSurface=surface==='wet'?'wet':surface==='dry'?'dry':safeRestore?.surface==='wet'?'wet':'dry';
+  let world,chassis,chassisCollider,car,acc=0,steering=0,ticks=0,disposed=false;let renderPrevious,renderCurrent;let bikeLean=0,bikeTargetLean=0;
+  let parts=healthy(),impactCount=0,lastImpact=null,impactEvents=[],activeContacts=new Set(),lastHit=new Map(),wheelGrounds=mounts.map(()=>null);
+  function isBroken(){return parts.engine<=15||parts.radiator<=12||parts.transmission<=10||parts.chassis<=12||mounts.filter(m=>parts['wheel'+m.corner]<10).length>=Math.max(1,mounts.length-1);}
+  function recordImpact(zone,speedLoss,impulseNs,severity,weights){
+    const scaled=clamp(severity/spec.durability,0,100);if(scaled<.5)return;
+    if(spec.bike){
+      // Two actual wheels: a side impact on either side affects the same axle, not phantom wheels.
+      const actual={};for(const [part,weight] of Object.entries(weights)){
+        const mapped=part.replace(/^(wheel|tyre|suspension)FR$/,(m,prefix)=>prefix+'FL').replace(/^(wheel|tyre|suspension)RR$/,(m,prefix)=>prefix+'RL');
+        actual[mapped]=Math.max(actual[mapped]??0,weight);
+      }weights=actual;
+    }
+    const changes={};
+    for(const [part,weight] of Object.entries(weights)){
+      if(!Object.hasOwn(parts,part))continue;
+      if(scaled<12&&!cosmetic.has(part))continue;
+      const loss=Math.min(parts[part],scaled*weight);if(loss<=0)continue;
+      parts[part]=Math.max(0,parts[part]-loss);changes[part]=loss;
+    }
+    if(!Object.keys(changes).length)return;
+    impactCount++;lastImpact={tick:ticks+1,zone,speedLoss,impulseNs,severity:scaled,parts:changes};
+    impactEvents.push(lastImpact);if(impactEvents.length>16)impactEvents.shift();
+  }
+  function damageFromContacts(before,after){
+    const seen=new Set();
+    const delta=Math.hypot(before.x-after.x,before.y-after.y,before.z-after.z);
+    world.contactPairsWith(chassisCollider,other=>{
+      if(driverColliders.has(other.handle))return;
+      let strongest=0,point=null,impulse=0,normal=null,found=false;
+      world.contactPair(chassisCollider,other,(m,flipped)=>{
+        if(m.numSolverContacts()>0)found=true;
+        for(let j=0;j<m.numContacts();j++){
+          const f=Math.max(0,num(m.contactImpulse(j)));impulse+=f;
+          if(f>strongest){strongest=f;point=flipped?m.localContactPoint2(j):m.localContactPoint1(j);normal=vec(m.normal());}
+        }
+      });
+      if(!found)return;seen.add(other.handle);
+      const closing=normal?Math.abs(dot(before,normal)):0;
+      const speedLoss=Math.min(closing,Math.max(delta,impulse/mass));
+      if(speedLoss<.65||impulse/mass<.35)return;
+      const edge=!activeContacts.has(other.handle),previous=lastHit.get(other.handle)??-9999;
+      if(!edge&&ticks-previous<30)return;
+      if(!edge&&speedLoss<2.2)return;
+      const zone=zoneFor(point,normal,chassis.rotation(),collider),severity=100*Math.pow(clamp((speedLoss-.4)/17.5,0,1),1.35);
+      recordImpact(zone,speedLoss,impulse,severity,ZONES[zone]);lastHit.set(other.handle,ticks);
+    });
+    activeContacts=seen;
+    // Separate raycast-wheel curb impacts: actual new wheel/obstacle contact and spring-force spike.
+    for(let i=0;i<mounts.length;i++){
+      const ground=car.wheelGroundObject(i),handle=ground?.handle??null,prev=wheelGrounds[i];wheelGrounds[i]=handle;
+      if(handle===null||handle===prev||!ground||ground.translation().y<=0)continue;
+      const load=num(car.wheelSuspensionForce(i)),speed=Math.hypot(before.x,before.z);
+      const shock=Math.max(0,load-mass*9.81/mounts.length);
+      if(speed<2||shock<2500)continue;
+      const key='wheel:'+i+':'+handle;
+      if(ticks-(lastHit.get(key)??-9999)<45)continue;
+      const c=mounts[i].corner,severity=clamp(shock/1100+speed*.7,0,38);
+      const weights={['wheel'+c]:.6,['tyre'+c]:.8,['suspension'+c]:1.25,chassis:.14};
+      if(mounts[i].front)weights.steering=.25;
+      // A light curb can scuff the matching side; only harder impacts degrade mechanics.
+      weights[mounts[i].x>0?'rightBody':'leftBody']=.25;
+      recordImpact('wheel'+c,shock*fixed/mass,shock*fixed,severity,weights);lastHit.set(key,ticks);
+    }
+  }
+  let road=initialSurface, throttleActual=0, gear=1, rpm=spec.electric?0:850, torque=0, regenActive=false, shiftTicks=0, lastSteps=0, droppedTimeSeconds=0;
+  let wheelTelem=mounts.map(()=>({loadN:0,slipAngleRad:0,rollingSlipEstimate:0,wheelForwardImpulseNs:0,wheelSideImpulseNs:0}));
+  function captureRenderPose(tick=ticks){const q=chassis.rotation(),p=chassis.translation();return {tick,position:vec(p),rotation:{x:q.x,y:q.y,z:q.z,w:q.w},leanAngleRad:spec.bike?bikeLean:0,wheels:mounts.map((m,i)=>({rotation:num(car.wheelRotation(i)),steering:num(car.wheelSteering(i)),suspensionLength:clamp(num(car.wheelSuspensionLength(i),rest),0,rest+.19),contact:car.wheelIsInContact(i)}))};}
+  function getRenderPoses(){assertLive();return {previous:renderPrevious,current:renderCurrent,alpha:clamp(acc/fixed,0,1),fixedHz:60};}
+  // Collision group 1 is world/traffic, 2 is the local chassis and 4 is remote drivers.
+  // Remote cars must never react to this client's unsynchronised street population.
+  const drivers=new Map(),driverColliders=new Set();
+  function syncDrivers(players){
+    const seen=new Set(),pos=chassis.translation();
+    for(const v of players??[]){
+      if(!v.solid||!Object.hasOwn(VEHICLE_PRESETS,v.preset)||seen.has(v.id)||
+        ![v.x,v.y,v.z,v.qx,v.qy,v.qz,v.qw,v.vx,v.vz].every(Number.isFinite)||
+        Math.hypot(v.x-pos.x,v.z-pos.z)>60)continue;
+      seen.add(v.id);
+      let entry=drivers.get(v.id);
+      const q={x:v.qx,y:v.qy,z:v.qz,w:v.qw};
+      if(!entry){
+        const {massKg,dimensions:d,collider:c}=VEHICLE_PRESETS[v.preset];
+        const body=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(v.x,v.y,v.z).setRotation(q).setGravityScale(0)
+          .enabledTranslations(true,false,true).lockRotations().setCanSleep(false).setCcdEnabled(true));
+        const shape=world.createCollider(RAPIER.ColliderDesc.cuboid(d.width/2,c.halfHeight,d.length/2)
+          .setCollisionGroups(0x00040002).setMass(massKg).setFriction(.36).setRestitution(.08),body);
+        entry={body,handle:shape.handle,freeUntil:0};
+        driverColliders.add(shape.handle);drivers.set(v.id,entry);
+      }
+      const {body}=entry;
+      // Keep the solver's post-impact motion for a few ticks. Replaying the
+      // same incoming velocity on every render would multiply the impulse.
+      const velocity=body.linvel();
+      const incoming=entry.command&&
+        entry.command.x*(pos.x-v.x)+entry.command.z*(pos.z-v.z)>1.5*Math.hypot(pos.x-v.x,pos.z-v.z);
+      if(incoming&&Math.hypot(velocity.x-entry.command.x,velocity.z-entry.command.z)>1.25){
+        entry.freeUntil=ticks+9;
+        entry.command=null;
+      }
+      if(ticks<entry.freeUntil)continue;
+      entry.command={x:v.vx,z:v.vz};
+      body.setRotation(q,true);
+      body.setTranslation({x:v.x,y:v.y,z:v.z},true);
+      body.setLinvel({x:clamp(v.vx,-84,84),y:0,z:clamp(v.vz,-84,84)},true);
+    }
+    for(const [id,entry] of drivers)if(!seen.has(id)){
+      driverColliders.delete(entry.handle);world.removeRigidBody(entry.body);drivers.delete(id);
+    }
+  }
+
+  // The local solver may have already delivered the impulse. Add only missing
+  // outward velocity, and account for damage once, on the server confirmation.
+  function applyPlayerImpact({nx,nz,target,dv}){
+    assertLive();
+    if(![nx,nz,target,dv].every(Number.isFinite)||Math.abs(Math.hypot(nx,nz)-1)>.001||dv<=0||dv>24.001)return;
+    const v=chassis.linvel();
+    const correction=clamp(target-(nx*v.x+nz*v.z),0,dv);
+    chassis.applyImpulse({x:mass*nx*correction,y:0,z:mass*nz*correction},true);
+    const q=chassis.rotation(),normal={x:-nx,y:0,z:-nz};
+    const local=rotate({x:-q.x,y:-q.y,z:-q.z,w:q.w},normal);
+    const zone=zoneFor(local,normal,q,collider);
+    recordImpact(zone,dv,dv*mass,100*Math.pow(clamp((dv-.4)/17.5,0,1),1.35),ZONES[zone]);
+  }
+  const trafficBodies=new Map();
+  function prepareTraffic(input,steps){
+    if(!Array.isArray(input))return [];
+    const targets=[];
+    const seen=new Set();
+    for(const v of input.slice(0,24)){
+      if(!v||typeof v.id!=='string'||seen.has(v.id)||!['x','z','heading','length','width','height'].every(k=>Number.isFinite(v[k]))||
+         Math.abs(v.x)>groundSize/2||Math.abs(v.z)>groundSize/2||v.length<2||v.length>6||v.width<.5||v.width>2.5||v.height<1||v.height>3)continue;
+      seen.add(v.id);
+      const q=terrain?.rotation(v.x,v.z,v.heading)??{x:0,y:Math.sin(v.heading/2),z:0,w:Math.cos(v.heading/2)},target={x:v.x,y:v.height/2+.05+(terrain?.height(v.x,v.z)??0),z:v.z};
+      let body=trafficBodies.get(v.id);
+      if(!body){
+        // Traffic initializes at its existing route pose; the centered player spawn is kept clear.
+        body=world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(target.x,target.y,target.z).setRotation(q));
+        world.createCollider(RAPIER.ColliderDesc.cuboid(v.width/2,v.height/2,v.length/2).setCollisionGroups(0x0001ffff).setFriction(.75).setRestitution(.03),body);
+        trafficBodies.set(v.id,body);
+      }
+      const from=vec(body.translation()),r=body.rotation(),yaw=2*Math.atan2(r.y,r.w);
+      const dyaw=Math.atan2(Math.sin(v.heading-yaw),Math.cos(v.heading-yaw));
+      targets.push({body,from,target,yaw,dyaw,steps});
+    }
+    for(const [id,body] of trafficBodies)if(!seen.has(id)){world.removeRigidBody(body);trafficBodies.delete(id);}
+    return targets;
+  }
+  function moveTraffic(targets,step){
+    for(const {body,from,target,yaw,dyaw,steps} of targets){
+      const a=clamp(step/Math.max(1,steps),0,1),heading=yaw+a*dyaw;
+      body.setNextKinematicTranslation({x:from.x+(target.x-from.x)*a,y:from.y+(target.y-from.y)*a,z:from.z+(target.z-from.z)*a});
+      body.setNextKinematicRotation(terrain?.rotation(target.x,target.z,heading)??{x:0,y:Math.sin(heading/2),z:0,w:Math.cos(heading/2)});
+    }
+  }
+  function build(){
+    trafficBodies.clear();drivers.clear();driverColliders.clear();
+    world=new RAPIER.World({x:0,y:-9.81,z:0}); world.timestep=fixed;
+    if(terrain)world.createCollider(RAPIER.ColliderDesc.trimesh(terrain.vertices,terrain.indices).setCollisionGroups(0x0001ffff).setFriction(.9));
+    else world.createCollider(RAPIER.ColliderDesc.cuboid(groundSize/2,.5,groundSize/2).setTranslation(0,-.5,0).setCollisionGroups(0x0001ffff).setFriction(.9));
+    for(const b of boxes)world.createCollider(RAPIER.ColliderDesc.cuboid(b.width/2,b.height/2,b.depth/2)
+        .setTranslation(b.x,b.y,b.z).setRotation({x:0,y:Math.sin((b.yaw??0)/2),z:0,w:Math.cos((b.yaw??0)/2)}).setCollisionGroups(0x0001ffff).setFriction(.8).setRestitution(.05));
+    const q=safeRestore?{...safeRestore.rotation}:terrain?.rotation(starting.x,starting.z,starting.heading)??{x:0,y:Math.sin(starting.heading/2),z:0,w:Math.cos(starting.heading/2)};
+    chassis=world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(starting.x,starting.y,starting.z)
+      .setRotation(q).setLinearDamping(.10).setAngularDamping(.95).setCanSleep(false).setCcdEnabled(true));
+    if(spec.stabilized&&!spec.bike&&!terrain)chassis.setEnabledRotations(false,true,false,true); // upright assist for other tall/narrow rigs
+    chassisCollider=world.createCollider(RAPIER.ColliderDesc.cuboid(collider.halfWidth,collider.halfHeight,collider.halfLength).setCollisionGroups(0x0002ffff).setMassProperties(mass,cog,spec.inertia,{x:0,y:0,z:0,w:1}).setFriction(.65).setRestitution(.04),chassis);
+    car=world.createVehicleController(chassis);
+    car.indexUpAxis=1;car.setIndexForwardAxis=2;
+    for(const m of mounts)car.addWheel(m,{x:0,y:-1,z:0},{x:-1,y:0,z:0},rest,radius);
+    for(let i=0;i<mounts.length;i++){
+      car.setWheelSuspensionStiffness(i,spec.spring[mounts[i].front?0:1]);
+      car.setWheelSuspensionCompression(i,spec.compression[mounts[i].front?0:1]);
+      car.setWheelSuspensionRelaxation(i,spec.relaxation[mounts[i].front?0:1]);
+      car.setWheelMaxSuspensionTravel(i,.19);
+      car.setWheelMaxSuspensionForce(i,spec.native?12000:Math.max(1800,mass*9.81/mounts.length*4));
+      car.setWheelFrictionSlip(i,2.5);
+      car.setWheelSideFrictionStiffness(i,.95);
+    }
+    parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];activeContacts=new Set();lastHit=new Map();wheelGrounds=mounts.map(()=>null);
+    acc=0;steering=0;ticks=0;road=initialSurface;throttleActual=0;gear=1;rpm=spec.electric?0:850;torque=0;regenActive=false;bikeLean=0;bikeTargetLean=0;shiftTicks=0;lastSteps=0;droppedTimeSeconds=0;
+    wheelTelem=mounts.map(()=>({loadN:0,slipAngleRad:0,rollingSlipEstimate:0,wheelForwardImpulseNs:0,wheelSideImpulseNs:0}));
+    world.step(); // populate broad phase
+    renderCurrent=captureRenderPose();renderPrevious=renderCurrent;
+  }
+  function destroy(){if(world){world.removeVehicleController(car);world.free();world=null;}}
+  function assertLive(){if(disposed)throw Error('simulation disposed');}
+  function updateBikeBalance(speed,steer,surface){
+    if(!spec.bike)return;
+    const q=chassis.rotation(),forward=rotate(q,{x:0,y:0,z:1}),right=rotate(q,{x:1,y:0,z:0}),up=rotate(q,{x:0,y:1,z:0});
+    bikeLean=Math.atan2(-right.y,up.y);
+    const pitch=Math.asin(clamp(forward.y,-1,1));
+    // Fictional balancing assist: progressively lean into the requested turn at speed,
+    // keep low-speed bikes upright, and limit wet-road lean.
+    const lowSpeedBlend=clamp((speed-1.0)/4,0,1),leanCap=surface==='wet'?.40:.58;
+    const target=clamp(Math.atan(speed*speed*Math.tan(steer)/(dimensions.wheelbase*9.81)),-leanCap,leanCap)*lowSpeedBlend;
+    bikeTargetLean+=clamp(target-bikeTargetLean,-1.8*fixed,1.8*fixed);
+    const angular=vec(chassis.angvel());
+    const rollTorque=clamp(-1500*(bikeTargetLean-bikeLean)-240*dot(angular,forward),-1000,1000);
+    const pitchTorque=clamp(1100*pitch-200*dot(angular,right),-650,650);
+    chassis.applyTorqueImpulse({x:(forward.x*rollTorque+right.x*pitchTorque)*fixed,y:(forward.y*rollTorque+right.y*pitchTorque)*fixed,z:(forward.z*rollTorque+right.z*pitchTorque)*fixed},true);
+  }
+  function getSnapshot(){
+    assertLive();
+    const p=vec(chassis.translation()),q=chassis.rotation(),v=vec(chassis.linvel());
+    const forward=rotate(q,{x:0,y:0,z:1});
+    return {position:p,rotation:{x:q.x,y:q.y,z:q.z,w:q.w},velocity:v,
+      speedMps:Math.hypot(v.x,v.z),forwardSpeedMps:v.x*forward.x+v.y*forward.y+v.z*forward.z,
+      wheels:mounts.map((m,i)=>{
+        const length=num(car.wheelSuspensionLength(i),rest);
+        const rel=rotate(q,{x:m.x,y:m.y-clamp(length,0,rest+.19),z:m.z});
+        return {corner:m.corner,front:m.front,radius,position:{x:p.x+rel.x,y:p.y+rel.y,z:p.z+rel.z},steering:num(car.wheelSteering(i)),
+          rotation:num(car.wheelRotation(i)),suspensionLength:length,contact:car.wheelIsInContact(i),...wheelTelem[i]};
+      }),fixedHz:60,ticks,surface:road,frame:{steps:lastSteps,accumulatorSeconds:acc,droppedTimeSeconds},
+      engine:{gear,rpm,estimatedTorqueNm:torque,powertrain:spec.electric?'electric':'combustion',singleSpeed:!!spec.electric,regenActive},chassis:{massKg:mass,centerOfMassLocal:{...cog},inertiaKgM2:{...spec.inertia},collider:{...collider},stabilized:!!spec.stabilized},preset,dimensions:{...dimensions},motorcycle:spec.bike?{leanAngleRad:bikeLean,targetLeanRad:bikeTargetLean,balanceAssist:true,rearDrive:true}:null,
+      damage:{parts:{...parts},condition:Object.values(parts).reduce((a,b)=>a+b,0)/PARTS.length,breakdown:isBroken(),smoke:parts.engine<45||parts.radiator<40,impactCount,lastImpact:lastImpact?{...lastImpact,parts:{...lastImpact.parts}}:null,events:impactEvents.map(e=>({...e,parts:{...e.parts}}))}};
+  }
+  function step(dtSeconds,input={}){
+    assertLive();
+    const elapsed=Math.max(0,num(dtSeconds)),dt=clamp(elapsed,0,.1);droppedTimeSeconds=Math.min(Number.MAX_SAFE_INTEGER,droppedTimeSeconds+Math.max(0,elapsed-dt)+Math.max(0,acc+dt-.1));acc=Math.min(acc+dt,.1);lastSteps=0;
+    const ctrl=input&&typeof input==='object'?input:{};
+    const throttle=clamp(num(ctrl.throttle),-1,1),turn=clamp(num(ctrl.steer),-1,1),brake=ctrl.brake===true;
+    if(ctrl.surface==='wet'||ctrl.surface==='dry')road=ctrl.surface;
+    if(drivers.size||ctrl.remotePlayers?.length)syncDrivers(ctrl.remotePlayers);
+    const trafficTargets=prepareTraffic(ctrl.trafficVehicles,Math.floor((acc+1e-10)/fixed));
+    while(acc+1e-10>=fixed){
+      moveTraffic(trafficTargets,lastSteps+1);
+      const velocity=vec(chassis.linvel()),speed=Math.hypot(velocity.x,velocity.z);
+      let steerLimit=(spec.steerLimit??(preset==='bus'?.38:.52))/(1+speed*.045);
+      if(spec.bike)steerLimit=Math.min(steerLimit,Math.atan(dimensions.wheelbase*9.81*(road==='wet'?.50:.84)/Math.max(.1,speed*speed)));
+      const target=turn*steerLimit*(.20+.80*parts.steering/100);
+      steering+=clamp(target-steering,-2.8*fixed,2.8*fixed);
+      updateBikeBalance(speed,steering,road);
+      const forward=rotate(chassis.rotation(),{x:0,y:0,z:1});
+      const signed=velocity.x*forward.x+velocity.y*forward.y+velocity.z*forward.z;
+      const opposing=throttle*signed<0&&Math.abs(signed)>.7;
+      const isReverse=throttle<0&&!opposing;
+      if(isReverse)gear=-1;
+      else if(gear<1&&!opposing&&throttle>0)gear=1;
+      const ratio=()=>spec.electric?spec.motorReduction/finalDrive:gear<0?3.0:ratios[gear-1];
+      const coupledRpm=()=>Math.abs(signed)/radius*(60/(2*Math.PI))*ratio()*finalDrive;
+      if(spec.electric)shiftTicks=0;
+      else if(shiftTicks>0)shiftTicks--;
+      else if(gear>0&&!opposing&&throttle>0.05){
+        if(coupledRpm()>5800&&gear<ratios.length){gear++;shiftTicks=10;}
+        else if(coupledRpm()<2250&&gear>1){gear--;shiftTicks=10;}
+      }
+      rpm=isBroken()?0:spec.electric?clamp(coupledRpm(),0,12000):clamp(Math.max(850, coupledRpm(), 850+Math.abs(throttleActual)*1000),850,6500);
+      throttleActual+=clamp((brake||opposing?0:throttle)-throttleActual,-10*fixed,(spec.electric?20:8)*fixed);
+      if(brake||opposing)throttleActual=0;
+      const powerCondition=Math.min(parts.engine,parts.transmission,parts.radiator*.95+5)/100;
+      const torqueAvailable=spec.electric?spec.motorTorque*clamp(1-(rpm-6200)/10000,.42,1):torqueCurve(rpm)*spec.power;
+      torque=isBroken()?0:torqueAvailable*Math.abs(throttleActual)*powerCondition;
+      regenActive=!!spec.electric&&!isBroken()&&speed>.6&&(brake||opposing||!throttle);
+      const gearingForce=torque*ratio()*finalDrive*.89/radius;
+      const direction=Math.sign(throttleActual);
+      const maxSpeed=spec.maxSpeed??(({bus:22,tempo:19,rickshaw:17,motorcycle:36})[preset]??48);
+      const reverseLimit=spec.bike?3.4:Math.min(12,maxSpeed*.35);
+      const speedLimiter=clamp(1-Math.abs(signed)/(direction>=0?maxSpeed:reverseLimit),0,1);
+      const engineForce=direction*gearingForce*speedLimiter*(shiftTicks>0?.42:1)*(spec.bike&&direction<0?.45:1);
+      const traction=grip[road];
+      const oldRotation=mounts.map((_,i)=>num(car.wheelRotation(i)));
+      for(let i=0;i<mounts.length;i++){
+        const front=mounts[i].front;
+        const grounded=car.wheelIsInContact(i);
+        const normal=grounded?Math.max(0,num(car.wheelSuspensionForce(i))):0;
+        // Ackermann geometry: inside front wheel steers more than outside.
+        const wb=dimensions.wheelbase,turnRadius=wb/Math.max(1e-9,Math.tan(Math.abs(steering)));
+        const inside=steering>0?mounts[i].x>0:mounts[i].x<0;
+        const steer=front&&Math.abs(steering)>1e-6?Math.sign(steering)*Math.atan(wb/(turnRadius+(mounts[i].x===0?0:inside?-spec.halfTrack:spec.halfTrack))):0;
+        // Game tire-force cap derives from each wheel's previous solved spring load;
+        // modest impulse reserve smooths transitions while crossing small bumps.
+        const corner=mounts[i].corner,suspHealth=parts['suspension'+corner]/100,tyreHealth=parts['tyre'+corner]/100,wheelHealth=parts['wheel'+corner]/100;
+        const gripHealth=(.25+.75*tyreHealth)*(.35+.65*wheelHealth);
+        car.setWheelSuspensionStiffness(i,spec.spring[front?0:1]*(.42+.58*suspHealth));
+        car.setWheelSuspensionCompression(i,spec.compression[front?0:1]*(.4+.6*suspHealth));
+        car.setWheelSuspensionRelaxation(i,spec.relaxation[front?0:1]*(.4+.6*suspHealth));
+        const tyreCompound=spec.traction??1;
+        const cap=normal*traction.mu*gripHealth*tyreCompound;
+        const driveTorque=engineForce*(spec.native?(front?.24:.26):dimensions.wheelCount===2?(front?0:1):dimensions.wheelCount===3?(front?.20:.40):.25);
+        const slipPenalty=1/(1+Math.abs(wheelTelem[i].slipAngleRad)*.65);
+        const drive=clamp(driveTorque,-cap*slipPenalty,cap*slipPenalty);
+        const brakeHealth=parts[front?'frontBrakes':'rearBrakes']/100;
+        const stopImpulse=Math.min((spec.bike?(front?145:53):(front?105:85))*spec.brake*(spec.native?1:Math.max(.4,mass/1320)),cap*fixed*(front?1.22:1.08))*(.15+.85*brakeHealth);
+        car.setWheelFrictionSlip(i,traction.frictionSlip*gripHealth*tyreCompound);
+        car.setWheelSideFrictionStiffness(i,traction.side*gripHealth*tyreCompound);
+        car.setWheelEngineForce(i,drive);
+        car.setWheelBrake(i,brake||opposing?stopImpulse:(!throttle?Math.min(regenActive?(front?5:7)*spec.regen:2.8,stopImpulse):0));
+        car.setWheelSteering(i,steer);
+      }
+      car.updateVehicle(fixed,(RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC|RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC));world.step();
+      damageFromContacts(velocity,chassis.linvel());
+      if(spec.bike){const q=chassis.rotation();bikeLean=Math.atan2(-rotate(q,{x:1,y:0,z:0}).y,rotate(q,{x:0,y:1,z:0}).y);}
+      if(isBroken()){torque=0;rpm=0;regenActive=false;}
+      const q=chassis.rotation(),p=chassis.translation();
+      wheelTelem=mounts.map((m,i)=>{
+        const steer=num(car.wheelSteering(i)),contact=car.wheelIsInContact(i);
+        const pos=rotate(q,{x:m.x,y:m.y-num(car.wheelSuspensionLength(i),rest),z:m.z});
+        const at=chassis.velocityAtPoint({x:p.x+pos.x,y:p.y+pos.y,z:p.z+pos.z});
+        const rolling=dot(at,rotate(q,{x:Math.sin(steer),y:0,z:Math.cos(steer)}));
+        const lateral=dot(at,rotate(q,{x:Math.cos(steer),y:0,z:-Math.sin(steer)}));
+        const peripheral=(num(car.wheelRotation(i))-oldRotation[i])*radius/fixed;
+        return {loadN:contact?Math.max(0,num(car.wheelSuspensionForce(i))):0,
+          slipAngleRad:contact?Math.atan2(lateral,Math.max(.6,Math.abs(rolling))):0,
+          rollingSlipEstimate:contact?clamp((peripheral-rolling)/Math.max(1,Math.abs(rolling)),-3,3):0,
+          wheelForwardImpulseNs:num(car.wheelForwardImpulse(i)),wheelSideImpulseNs:num(car.wheelSideImpulse(i))};
+      });
+      renderPrevious=renderCurrent;renderCurrent=captureRenderPose(ticks+1);acc=Math.max(0,acc-fixed);ticks++;lastSteps++;
+    }
+    return getSnapshot();
+  }
+  build();
+  if(safeRestore){
+    const d=safeRestore.damage??{};
+    for(const k of PARTS)parts[k]=clamp(num(d.parts?.[k],100),0,100);
+    impactCount=clamp(Math.floor(num(d.impactCount)),0,1e8);
+    const cleanEvent=e=>e&&typeof e==='object'?{tick:Math.max(0,num(e.tick)),zone:String(e.zone??'body').slice(0,24),speedLoss:num(e.speedLoss),impulseNs:num(e.impulseNs),severity:clamp(num(e.severity),0,100),parts:Object.fromEntries(PARTS.filter(k=>Number.isFinite(e.parts?.[k])).map(k=>[k,clamp(e.parts[k],0,100)]))}:null;
+    lastImpact=cleanEvent(d.lastImpact);impactEvents=Array.isArray(d.events)?d.events.slice(-16).map(cleanEvent).filter(Boolean):[];
+    chassis.setTranslation(starting,true);chassis.setRotation(qRestore(),true);chassis.setLinvel({x:0,y:0,z:0},true);chassis.setAngvel({x:0,y:0,z:0},true);
+    if(spec.bike){const q=chassis.rotation();bikeLean=Math.atan2(-rotate(q,{x:1,y:0,z:0}).y,rotate(q,{x:0,y:1,z:0}).y);}
+    renderCurrent=captureRenderPose();renderPrevious=renderCurrent;
+  }
+  function qRestore(){const q=safeRestore?.rotation??{x:0,y:Math.sin(starting.heading/2),z:0,w:Math.cos(starting.heading/2)};const m=Math.hypot(q.x,q.y,q.z,q.w);return m>.001?{x:q.x/m,y:q.y/m,z:q.z/m,w:q.w/m}:{x:0,y:0,z:0,w:1};}
+  function exportVehicleState(){const s=getSnapshot();return {preset:s.preset,position:s.position,rotation:s.rotation,surface:s.surface,damage:s.damage,dimensions:s.dimensions};}
+  return {step,applyPlayerImpact,getSnapshot,getRenderPoses,exportVehicleState,repair(){assertLive();parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];torque=0;rpm=spec.electric?0:850;regenActive=false;return getSnapshot();},reset(){assertLive();destroy();build();return getSnapshot();},dispose(){if(!disposed){destroy();disposed=true;}}};
+}
+
+
+
+
+
+
+
+
+
+
+
