@@ -43,6 +43,13 @@ export const TEMPERS=Object.freeze({
 });
 export const temperFor=role=>TEMPERS[role]??TEMPERS.driver;
 
+// Who saw it? The police only hear about a crime from an officer or guard on the receiving end,
+// or from somebody else standing close enough to watch. People already on the ground see nothing.
+export const WITNESS_RANGE=16;
+export function witnesses(victim,bystanders,states=()=>'calm'){
+ const seen=bystanders.filter(b=>b.id!==victim.id&&states(b.id)!=='down'&&Math.hypot(b.x-victim.x,b.z-victim.z)<=WITNESS_RANGE);
+ return {reported:temperFor(victim.role).style==='law'||seen.length>0,count:seen.length,byVictim:temperFor(victim.role).style==='law'};
+}
 export function createBrawl({random=Math.random}={}){
  const between=([a,b])=>a+(b-a)*random();
  const player={hp:100,stamina:100,cooldown:0,blocking:false,sinceHit:99,combo:0,comboTimer:0,down:false};

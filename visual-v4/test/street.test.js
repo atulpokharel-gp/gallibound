@@ -297,3 +297,15 @@ test('running spends stamina, stops when it is gone and needs some back before i
  rest(b,3);assert.ok(b.player.stamina>FIGHT.sprintFloor);
  assert.ok(FIGHT.sprint>2);
 });
+
+import {witnesses,WITNESS_RANGE} from '../public/street-fight.js';
+test('a crime is only reported when somebody saw it, or the victim wears a uniform',()=>{
+ const victim={id:'raju',role:'thief',x:0,z:0};
+ assert.equal(witnesses(victim,[victim]).reported,false,'the victim alone is not a witness');
+ assert.equal(witnesses(victim,[victim,{id:'far',x:0,z:WITNESS_RANGE+1}]).reported,false);
+ const seen=witnesses(victim,[victim,{id:'anita',x:3,z:4},{id:'far',x:40,z:0}]);
+ assert.equal(seen.reported,true);assert.equal(seen.count,1);assert.equal(seen.byVictim,false);
+ assert.equal(witnesses(victim,[{id:'biraj',x:1,z:1}],id=>id==='biraj'?'down':'calm').reported,false,'someone knocked out saw nothing');
+ const officer=witnesses({id:'inspector-maya',role:'police',x:0,z:0},[]);
+ assert.equal(officer.reported,true);assert.equal(officer.byVictim,true);
+});

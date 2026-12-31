@@ -42,7 +42,7 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Grabs, dodges, weapons picked up from the street (sticks, bottles)
 - [ ] Police on foot who chase, search and arrest
 - [ ] Wanted levels with roadblocks, and ways to lose them (respray, bribes, hiding)
-- [ ] Witnesses who call it in, and crimes nobody saw going unreported
+- [x] Witnesses who call it in, and crimes nobody saw going unreported
 - [ ] Players fighting each other on foot online
 
 ## 4. How it looks
@@ -108,7 +108,7 @@ Every open item above falls into one of three groups. We work down the first gro
 ### A. Code we can build now, in this order
 
 1. ✅ Sprint on foot, limited by stamina (hold Shift)
-2. Witnesses: a crime nobody saw is not reported
+2. ✅ Witnesses: a crime nobody saw is not reported
 3. Characters who react to what you did to their friends and rivals
 4. Pay a fine to clear a low wanted level
 5. Gamepad support

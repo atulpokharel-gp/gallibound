@@ -6,7 +6,7 @@ import {detectNpcLanguage,classifyNpcTone,localizedNpcFallback,NPC_LANGUAGE_PROF
 import {MicCapture,pcmToWav,base64Pcm} from '/mic-capture.js';
 import {citySchedule,dayPart,chooseVisible,zoneAt} from '/city-schedule.js';
 import {createPedestrianImpact} from '/pedestrian-impact.js';
-import {createBrawl,FIGHT} from '/street-fight.js';
+import {createBrawl,FIGHT,witnesses} from '/street-fight.js';
 import {roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
@@ -230,7 +230,9 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(r.unprovoked){
    grudges.add(r.hit);street.fight(name,r.hit,{hitFirst:true});
    if(taskActor===a)endTask(a.profile.name+' wants nothing more to do with you.');
-   emit({type:'assault',name:a.profile.name,role:a.profile.role,law:brawl.foe(r.hit).temper.style==='law'});
+   const seen=witnesses({id:r.hit,role:a.profile.role,x:a.p.x,z:a.p.z},targets,id=>brawl.foe(id)?.state??'calm');
+   if(seen.reported)emit({type:'assault',name:a.profile.name,role:a.profile.role,law:seen.byVictim,witnesses:seen.count});
+   else emit({type:'notice',text:'Nobody saw that. '+a.profile.name+' will still remember it.'});
   }
   emit({type:'punch',heavy,damage:r.damage,result:r.result,name:a.profile.name,combo:r.combo});
   if(r.result==='ko'){bark(a,'down',now,true);wonFight(a,'ko',r.startedBy);}
