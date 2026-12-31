@@ -4,6 +4,8 @@
 
 **A browser driving game set in Nepal and India.** Take a taxi through Thamel, follow the lakefront in Pokhara or try a hill start in Darjeeling. In the hand-built Asan district, park the car, step out and ask a local character to guide you to the market.
 
+**[Tea for a Friend](https://github.com/atulpokharel-gp/gallibound/releases/tag/tea-for-a-friend)** is a one-minute scripted film set at Anita’s tea stall in Asan. Download the film in [नेपाली](https://github.com/atulpokharel-gp/gallibound/releases/download/tea-for-a-friend/GalliBound-Nepali.mp4), [हिन्दी](https://github.com/atulpokharel-gp/gallibound/releases/download/tea-for-a-friend/GalliBound-Hindi.mp4) or [English](https://github.com/atulpokharel-gp/gallibound/releases/download/tea-for-a-friend/GalliBound-Tea-for-a-Friend.mp4). The story previews our plans for characters who remember returning players.
+
 ![Driving uphill past pedestrians and a three-wheeler in the Darjeeling district](docs/darjeeling.png)
 
 *Darjeeling in V4. The road layout comes from OpenStreetMap, the slopes come from elevation data, and the buildings use a mix of mapped footprints and generated scenery.*
