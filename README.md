@@ -2,13 +2,31 @@
 
 *Every lane has a story.*
 
-**A browser driving game set in Nepal and India.** Take a taxi through Thamel, follow the lakefront in Pokhara or try a hill start in Darjeeling. In the hand-built Asan district, park the car, step out and ask a local character to guide you to the market.
+**A browser driving and street-life game set in Nepal and India.** Take a taxi through Thamel, follow the lakefront in Pokhara or try a hill start in Darjeeling. In the hand-built Asan district, park the car and step out. Ask the taxi driver how he ended up here. Come back a few days later and he remembers you.
+
+**[Suggest something to build](https://github.com/atulpokharel-gp/gallibound/issues/new/choose)** · **[The road to a GTA-scale game](docs/ROADMAP.md)** · [Talk about ideas](https://github.com/atulpokharel-gp/gallibound/discussions)
 
 **[Tea for a Friend](https://github.com/atulpokharel-gp/gallibound/releases/tag/tea-for-a-friend)** is a one-minute scripted film set at Anita’s tea stall in Asan. Download the film in [नेपाली](https://github.com/atulpokharel-gp/gallibound/releases/download/tea-for-a-friend/GalliBound-Nepali.mp4), [हिन्दी](https://github.com/atulpokharel-gp/gallibound/releases/download/tea-for-a-friend/GalliBound-Hindi.mp4) or [English](https://github.com/atulpokharel-gp/gallibound/releases/download/tea-for-a-friend/GalliBound-Tea-for-a-Friend.mp4). The story previews our plans for characters who remember returning players.
 
 ![Driving uphill past pedestrians and a three-wheeler in the Darjeeling district](docs/darjeeling.png)
 
 *Darjeeling in V4. The road layout comes from OpenStreetMap, the slopes come from elevation data, and the buildings use a mix of mapped footprints and generated scenery.*
+
+## The people of Asan
+
+The part of this project we care most about is the characters and the stories behind them. Walk through Asan and meet a taxi driver. Ask how he ended up there. He tells you about leaving his village, the family he sends money to and the small business he wants to own one day. The shopkeeper, the police inspector, the thief and the snack vendor each have their own reasons for being on that street. When you return a few days later, they remember you.
+
+![Three people you talked round follow you into the road for a sit-down protest](docs/street-crowd.jpg)
+
+*Work the crowd in Old Town: Raju came for the money, Anita for her sons, Kamala because nobody calls her scared.*
+
+- **Lives.** All 21 named characters have a life story that comes out over several meetings. The last part waits until you come back another day.
+- **Memory.** They greet you differently after a few hours, a few days, a favour or a fight. This is saved in your browser.
+- **Your manner, your language.** Type politely and you get a warm answer. Shout and they shout back. Type in Nepali and replies, insults and chants come back in Nepali. Women and men speak with matching voices.
+- **Beef and fights.** Talk trash with **T**. Some people answer back, some swing, some run. Punch with **X**, block with **Space**. Throw the first punch and the police come, and that person does not forget it. [See a fight](docs/street-fight.jpg).
+- **Missions.** Play guess who with any character, run errands against the clock, take a road trip, or talk three people into an illegal bandh, walkout, sit-down or toll gate. What persuades each person is in their life story. [See a pitch](docs/street-pitch.jpg).
+
+All characters and their biographies are fictional. Read more in [talking to people in Asan](visual-v4/NPC_WALK_VOICE.md).
 
 ## What we want to build
 
@@ -63,6 +81,9 @@ Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. T
 | R | Reset the starting vehicle |
 | F | Get out or back in at a clear door in any district |
 | E, P | Talk or toggle self-drive in Asan |
+| X, Z, Space | On foot in Asan: punch, heavy punch, hold to block |
+| T | Talk beef at the nearest person. Online in the car, taunt the nearest driver |
+| G, Q, B | Play guess who, pitch someone during Work the crowd, buy tea |
 
 ## What works today
 
@@ -70,6 +91,8 @@ Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. T
 - **Places.** Explore 21 mapped areas in Nepal and 10 in India. Each covers a 560 m square. Twenty have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
 - **Explore on foot.** Park in any of the 33 locations. Press **F** or choose **Exit car** in the Drive menu. Walk with the arrows, WASD or touch controls. The gold **P** tracks your vehicle. Walk back to a clear door and press **F** or tap **Enter vehicle**. [See walking in Darjeeling](docs/walk-darjeeling.jpg).
 - **Life in Asan.** Turn at either of the two main crossroads to explore the [Asan neighborhood](docs/asan-navigation.jpg) and its ring road. The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the mapped districts are ambient characters.
+- **Street life.** Life stories, memory across days, trash talk, fist fights, a guessing game, errands and crowd missions on Asan street. Money, respect and health are saved in the browser. Open **H → Missions**.
+- **Cinematic graphics.** Pick **Settings → Graphics → Cinematic** for bloom, a film colour grade and shadows.
 - **Police pursuits.** Stay under the posted 30 km/h limit. Police respond to sustained speeding, wrong-way driving on one-way roads, running Asan’s red light and hitting pedestrians. Open **M** to find the hospital or police station. See [the pursuit](docs/police-chase.jpg) and [how to escape or recover](visual-v4/POLICE.md).
 - **One connected world.** Drive through the 66 signed gates linking all 33 maps. You keep your vehicle and its damage. Mapped areas also have geographic shortcuts at the edges. See [the world](visual-v4/WORLD.md).
 - **Weather.** Pick Auto, Clear, Overcast, Rain or Monsoon downpour in the menu. Auto follows the clock and differs each game day. Rain adds streaks, splashes, fog, sound, lightning and thunder, and wet roads reduce grip. In multiplayer the room shares the weather choice. See [weather](visual-v4/WEATHER.md).
@@ -88,13 +111,27 @@ Building heights and façades are approximate. Sparse areas use generated fronta
 
 ## Roadmap
 
+The full to-do list, including everything between this prototype and a GTA-scale game, is in **[docs/ROADMAP.md](docs/ROADMAP.md)**. The near-term priorities:
+
 | Priority | What we plan to build | How we’ll know it works |
 | --- | --- | --- |
 | 1. Bring Asan gameplay to the mapped streets | Start in Kathmandu with walkable routes, safe parking, character schedules and local jobs. | Finish a market delivery on foot, return to the same vehicle and drive away. |
 | 2. Connect districts | Add garages and saved journeys to the existing travel stops. Start with Kathmandu and Pokhara. | Travel between two districts and keep vehicle condition, earnings and active jobs after reloading. |
 | 3. Make driving jobs distinct | Build taxi, courier and passenger routes with weather, hills, fuel and charging stops. | The same journey calls for different decisions in a motorcycle, van or electric car. |
 | 4. Share a world | Synchronize traffic and weather, improve collision handling under latency and add hosted rooms. | Two drivers see the same traffic and can finish a cooperative trip without duplicate rewards. |
-| 5. Expand and refine | Extend the Delhi and Uttar Pradesh routes, explore Lucknow and Hyderabad, and improve scenery, accessibility and performance. | New districts pass driving, walking and frame-time checks before wider rollout. |
+| 5. Take street life everywhere | Give every mapped town its own named characters, stories in Nepali and Hindi, and missions shaped by the place. | Meet someone in Pokhara who knows what you did in Asan. |
+| 6. Expand and refine | Extend the Delhi and Uttar Pradesh routes, explore Lucknow and Hyderabad, and improve scenery, accessibility and performance. | New districts pass driving, walking and frame-time checks before wider rollout. |
+
+## Suggest what we build next
+
+This game is built in the open and we want to hear from you.
+
+- **[Suggest something to build](https://github.com/atulpokharel-gp/gallibound/issues/new/choose)**: a character, a mission, your own town, a vehicle, anything. There is a short form. Nepali, Hindi and English are all welcome.
+- **Vote** by adding 👍 to [existing suggestions](https://github.com/atulpokharel-gp/gallibound/issues?q=is%3Aissue+is%3Aopen+label%3Asuggestion+sort%3Areactions-%2B1-desc). We work from the most wanted first.
+- **[Talk about ideas](https://github.com/atulpokharel-gp/gallibound/discussions)** if it is not a clear suggestion yet.
+- **[Report a glitch](https://github.com/atulpokharel-gp/gallibound/issues/new/choose)** with what you did and where.
+
+The same link is in the game under **H → Settings**. We need artists, animators, writers, translators and voices as much as programmers.
 
 ## Development
 
@@ -106,7 +143,7 @@ Building heights and façades are approximate. Sparse areas use generated fronta
 
 The game lives in [visual-v4](visual-v4/). The [visual-v2](visual-v2/) directory pins Three.js and [visual-v3](visual-v3/) supplies shared character models and loaders. Keep those folder names intact. Map import tools are optional. Run them only when rebuilding the bundled data.
 
-For browser checks, install Python Playwright and Chrome and run `python tools/check-places.py` or `python tools/check-player-contact.py` from the root. The game server binds to loopback. Do not expose it directly to the internet.
+For browser checks, install Python Playwright and Chrome and run `python tools/check-places.py`, `python tools/check-player-contact.py` or `python tools/check-street-life.py` from the root. The last one walks Asan, hears a life story, plays guess who, works a crowd, reloads to be remembered, then fights and buys tea. The game server binds to loopback. Do not expose it directly to the internet.
 
 Read more about [places and terrain](visual-v4/PLACES.md), [multiplayer](visual-v4/MULTIPLAYER.md), [NPC dialogue](visual-v4/NPC_WALK_VOICE.md) and [local releases](visual-v4/LOCAL_RELEASE.md).
 

@@ -13,7 +13,7 @@ test('game menu and all persistent HUD panels are hidden on initial load; map ou
  assert.ok(html.indexOf('id="map-toggle"')>end);assert.match(html,/aria-expanded="false"/);assert.match(css,/\[hidden\]\{display:none!important\}/);
 });
 test('menu toggles focus, clears held controls and cancels unsent microphone on explicit close',()=>{
- const els=new Map(),nodes=sel=>{if(!els.has(sel))els.set(sel,{hidden:sel==='#game-menu',checked:true,focus(){this.focused=true},scrollIntoView(){this.scrolled=true},setAttribute(k,v){this[k]=v}});return els.get(sel)};
+ const els=new Map(),nodes=sel=>{if(!els.has(sel))els.set(sel,{hidden:sel==='#game-menu',checked:true,focus(){this.focused=true},click(){this.clicked=true},scrollIntoView(){this.scrolled=true},setAttribute(k,v){this[k]=v}});return els.get(sel)};
  let focus=0,dismiss=0,cleared=0;
  const document={querySelectorAll(){return [{classList:{remove(){cleared++}}}]}};
  const keys={forward:true,brake:true},walking={active:true,dismissMenu(){dismiss++}};

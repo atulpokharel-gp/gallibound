@@ -1,0 +1,51 @@
+name: Suggest something to build
+description: A feature, a place, a character, a mission, anything you want in GalliBound.
+title: "Suggestion: "
+labels: ["suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. We read every suggestion and build from this list and the [roadmap](https://github.com/atulpokharel-gp/gallibound/blob/main/docs/ROADMAP.md).
+        Add a 👍 to suggestions you like so we know what to build first.
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - A character or story
+        - A mission or job
+        - A place to add
+        - Driving and vehicles
+        - Fights, crime and police
+        - Graphics and sound
+        - Multiplayer
+        - Language and voices
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should we build?
+      description: Describe it as you would to a friend. Nepali, Hindi or English are all fine.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it make the game better?
+  - type: textarea
+    id: reference
+    attributes:
+      label: Anything that helps
+      description: Photos of the street, a link, a sketch, a real place or person type it is based on. Please do not post private information about real people.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to help build it?
+      options:
+        - label: I can help with code
+        - label: I can help with art, models or animation
+        - label: I can help with writing, translation or voice
+        - label: I can test it
