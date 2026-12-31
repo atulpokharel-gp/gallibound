@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Talk about ideas
+    url: https://github.com/atulpokharel-gp/gallibound/discussions
+    about: Not sure it is a suggestion yet? Start a conversation with the community.
+  - name: See what is planned
+    url: https://github.com/atulpokharel-gp/gallibound/blob/main/docs/ROADMAP.md
+    about: The to-do list on the road to a GTA-scale game.

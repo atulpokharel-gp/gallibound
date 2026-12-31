@@ -139,6 +139,9 @@ export function createPolice(){
   units=[];level=clearTime=0;health=100;reason='';outcome=null;cooldown.clear();route=null;dispatch=repath=0;resetTracking();
  }
  return {step,recover,resetTracking,changeMap,
+  // On-foot offences reported by the street game.
+  incident(label,stars=1){if(!outcome&&graph)report(String(label),Math.max(1,Math.min(3,stars|0)),0);},
+  knockout(label='Knocked out'){if(!outcome){if(!reason)reason=String(label);health=0;outcome='defeated';}},
   surrender(){if(level&&!outcome)outcome='arrested';},
   get units(){return units;},get outcome(){return outcome;},
   snapshot(){return {level,reason,health,held,clearTime,nearest:Number.isFinite(nearest)?nearest:null,outcome,units:units.length};}};

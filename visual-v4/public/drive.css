@@ -297,3 +297,55 @@ body:has(#gps-line:not([hidden])) #stop-guide:disabled{display:none}
 @media(max-height:490px){
  #wanted{left:50%;transform:translateX(-50%);top:8px}
 }body:has(#wanted:not([hidden])) #stop-guide:disabled{display:none}
+/* On-foot condition, street actions, missions and the guessing game */
+#foot-hud{position:absolute;z-index:3;left:calc(var(--edge) + min(192px,34vw,42vh) + 14px);bottom:var(--floor);display:grid;gap:5px;width:min(230px,38vw);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#0b161fd9;font-size:11px;font-weight:650;letter-spacing:.04em;color:#dbe6ec;pointer-events:none}
+#foot-hud label{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px}
+#foot-hud progress,#guess progress{appearance:none;-webkit-appearance:none;width:100%;height:8px;border:0;border-radius:5px;overflow:hidden;background:#ffffff1f}
+#foot-hud progress::-webkit-progress-bar{background:#ffffff1f}
+#foot-hp::-webkit-progress-value{background:#f2606f}#foot-hp::-moz-progress-bar{background:#f2606f}
+#foot-stamina::-webkit-progress-value{background:var(--mint)}#foot-stamina::-moz-progress-bar{background:var(--mint)}
+#foe-hp::-webkit-progress-value{background:var(--gold)}#foe-hp::-moz-progress-bar{background:var(--gold)}
+#foe-bar{color:var(--gold)}#foe-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#foot-hint{position:fixed;right:var(--edge);bottom:calc(var(--floor) + 98px);max-width:46vw;padding:4px 9px;border-radius:8px;background:#0b161fb8;text-align:right;font-weight:500;letter-spacing:0;color:#d5e0e6;line-height:1.4}
+#foot-hint:empty{display:none}
+#foot-actions{position:absolute;z-index:3;right:var(--edge);bottom:calc(var(--floor) + 54px);display:flex;gap:6px}
+#foot-actions button{min-height:36px;padding:6px 10px;font-size:12px;font-weight:650;background:#0b161fe0}
+#foot-actions kbd,#guess kbd{font:inherit;opacity:.6;margin-left:3px}
+#act-punch{border-color:#f2606f}
+#mission-tracker{position:absolute;z-index:3;top:calc(var(--edge) + 60px);left:var(--edge);display:grid;gap:2px;max-width:min(270px,60vw);padding:9px 12px;border:1px solid var(--line);border-left:3px solid var(--mint);border-radius:10px;background:#0b161fd9;font-size:13px;pointer-events:none}
+#mission-tracker small{font-size:10px;font-weight:750;letter-spacing:.16em;color:var(--mint)}
+#mission-tracker span{color:#cbdce6;font-size:12px}
+body:has(#wanted:not([hidden])) #mission-tracker{top:calc(var(--edge) + 215px)}
+#hit-flash{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,#0000 45%,#c8102e99 100%);animation:hit-flash .45s ease-out forwards}
+#hit-flash.blocked{background:radial-gradient(ellipse at center,#0000 55%,#79ebcf55 100%)}
+@keyframes hit-flash{from{opacity:1}to{opacity:0}}
+#mission-board{display:grid;gap:8px}
+.mission{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:#ffffff07}
+.mission b{font-size:14px}.mission small{grid-column:1/-1}.mission em{font-style:normal;color:var(--gold);font-size:12px}
+.mission.active{border-color:var(--mint)}.mission.done b:after{content:" ✓";color:var(--mint)}
+.mission button{min-height:32px;padding:5px 12px;font-size:12px}
+#journal{display:grid;gap:6px;font-size:13px}
+.person{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 10px;border-radius:9px;background:#ffffff07}
+.person small{grid-column:1/-1}.person i{font-style:normal;color:var(--gold);font-size:12px}
+#guess,#pitch{width:min(520px,94vw);max-height:92vh;padding:clamp(16px,3vw,26px);background:#0d1923;color:white;border:1px solid #ffffff40;border-radius:18px;box-shadow:0 16px 60px #0009}
+#guess::backdrop,#pitch::backdrop{background:#05090fa6;backdrop-filter:blur(4px)}
+#guess small,#pitch small{font-weight:750;letter-spacing:.16em;color:var(--mint);font-size:11px}
+#guess h2,#pitch h2{margin:6px 0 4px;font-size:26px;letter-spacing:-.03em}
+#guess p,#pitch p{margin:0 0 10px;color:#c5d4df;font-size:13px}
+#guess-close,#pitch-close{position:absolute;top:10px;right:10px;min-height:32px;padding:2px 10px;background:none;border:0;font-size:22px}
+#guess-log,#pitch-log{display:grid;gap:4px;max-height:26vh;overflow:auto;margin-bottom:10px;font-size:13px;line-height:1.45}
+#guess-log div,#pitch-log div{padding:6px 9px;border-radius:8px;background:#ffffff0a}
+#guess-log .you,#pitch-log .you{color:var(--muted);background:none;padding-bottom:0}
+#guess-log .yes,#pitch-log .yes{border-left:3px solid var(--mint)}#guess-log .no,#pitch-log .no{border-left:3px solid #f2606f}
+#pitch-approaches{display:grid;gap:7px;margin:10px 0}#pitch-approaches button{text-align:left}#pitch-approaches button:disabled{opacity:.4}
+#guess-questions{display:flex;flex-wrap:wrap;gap:6px;max-height:24vh;overflow:auto;margin-bottom:10px}
+#guess-questions button{min-height:30px;padding:4px 9px;font-size:12px}
+#guess-questions button:disabled{opacity:.35}
+#guess-form,.guess-name{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}
+#guess-go{background:var(--gold);color:#17202a;font-weight:650}
+@media (max-width:760px),(pointer:coarse){
+ #foot-hud{left:var(--edge);bottom:auto;top:112px;width:min(200px,52vw);padding:7px 9px}
+ #foot-actions{bottom:calc(var(--floor) + 132px);flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+ #foot-hint{bottom:calc(var(--floor) + 178px);font-size:10px}
+ #mission-tracker{top:auto;bottom:calc(var(--floor) + 190px);font-size:12px}
+}
