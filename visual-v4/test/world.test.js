@@ -19,7 +19,7 @@ test('geography helpers',()=>{
   assert.equal(sideOfBearing(bearingDeg({lat:28.2,lon:83.98},{lat:27.7,lon:85.3})),'E');
   assert.equal(travelMinutes(0),0);assert.equal(travelMinutes(9999),300);
 });
-test('every map is connected to every other (street + 31 mapped places)',()=>{
+test('every map is connected to every other (street + 32 mapped places)',()=>{
   assert.equal(G.nodes.length,index.length+1);assert.equal(reachable(G).size,G.nodes.length);
   for(const n of G.nodes){const e=G.edges(n.id);assert.ok(e.length>=1,n.id);for(const x of e){assert.ok(G.byId.has(x.to));assert.ok(G.edges(x.to).some(y=>y.to===n.id),'links are two-way');assert.ok(x.km>=0&&x.km<2000);}}
   assert.ok(G.edges('street').some(e=>e.to==='kathmandu-durbar'),'Asan links to Durbar Square');
@@ -81,9 +81,9 @@ test('the market stop requires a slow vehicle inside its approach zone',()=>{
  assert.equal(stopStatus(site,site,-5).ready,false);
  assert.equal(stopStatus(site,site,0).ready,true);
 });
-test('all 31 district stops are on clear road spawns, away from automatic exits',()=>{
+test('all 32 district stops are on clear road spawns, away from automatic exits',()=>{
  const grids=JSON.parse(readFileSync(new URL('../public/assets/elevation.json',import.meta.url)));
- assert.equal(index.length,31);
+ assert.equal(index.length,32);
  for(const {id} of index){
   const place=load(id),boxes=buildColliders(place).boxes;
   const spawns=[circuitStop(id),...pickSpawns(place,{count:10,colliders:boxes})];

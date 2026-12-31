@@ -2118,6 +2118,104 @@
     "z": 165.9,
     "osm": "node/12412773604"
    }
+  ],
+  "kathmandu-asan": [
+   {
+    "id": "n4719807591",
+    "name": "Prime Bank",
+    "kind": "bank",
+    "x": 25.7,
+    "z": 7.3,
+    "osm": "node/4719807591"
+   },
+   {
+    "id": "n4552561390",
+    "name": "Pancbike",
+    "kind": "shop",
+    "x": 107.7,
+    "z": -46.8,
+    "osm": "node/4552561390"
+   },
+   {
+    "id": "n3479423303",
+    "name": "Rainbow Travel and Tours",
+    "kind": "shop",
+    "x": 238.9,
+    "z": -199.6,
+    "osm": "node/3479423303"
+   },
+   {
+    "id": "w231629043",
+    "name": "Anmol Medical Center",
+    "kind": "clinic",
+    "x": 33.5,
+    "z": 160.8,
+    "osm": "way/231629043"
+   },
+   {
+    "id": "n9494440866",
+    "name": "Daisuki Nepal Travels & Tours",
+    "kind": "shop",
+    "x": 204.4,
+    "z": -115.9,
+    "osm": "node/9494440866"
+   },
+   {
+    "id": "n4880059824",
+    "name": "GBIME CAPITAL",
+    "kind": "bank",
+    "x": 213.9,
+    "z": -159.3,
+    "osm": "node/4880059824"
+   },
+   {
+    "id": "n2134476787",
+    "name": "Model Dental",
+    "kind": "clinic",
+    "x": 74.2,
+    "z": 210.5,
+    "osm": "node/2134476787"
+   },
+   {
+    "id": "w206066512",
+    "name": "Nepal investment bank",
+    "kind": "bank",
+    "x": 66.6,
+    "z": 34.4,
+    "osm": "way/206066512"
+   },
+   {
+    "id": "w502268354",
+    "name": "Raj Dental Hospital",
+    "kind": "clinic",
+    "x": -207.6,
+    "z": -78.8,
+    "osm": "way/502268354"
+   },
+   {
+    "id": "n3476434358",
+    "name": "Ashoka",
+    "kind": "hotel",
+    "x": 131.2,
+    "z": -207.7,
+    "osm": "node/3476434358"
+   },
+   {
+    "id": "n3479423299",
+    "name": "Café de Jamal",
+    "kind": "cafe",
+    "x": 244.1,
+    "z": -242,
+    "osm": "node/3479423299"
+   },
+   {
+    "id": "w341336357",
+    "name": "nepal dairy",
+    "kind": "cafe",
+    "x": 22.4,
+    "z": 244.1,
+    "osm": "way/341336357"
+   }
   ]
  }
 }

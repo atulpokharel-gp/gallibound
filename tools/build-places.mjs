@@ -10,6 +10,7 @@ import {buildingIndex,pointInPoly,distToPoly} from '../visual-v4/public/places.j
 export const HALF=280; // metres from centre to each edge (560 m square)
 export const PLACES=[
  {id:'kathmandu-thamel',name:'Thamel, Kathmandu',country:'Nepal',lat:27.7154,lon:85.3123,blurb:'Tourist quarter: dense lanes, shops and guest houses.'},
+ {id:'kathmandu-asan',name:'Asan Bazaar, Kathmandu',country:'Nepal',lat:27.70762,lon:85.31216,local:'असन',blurb:'The old market square where six lanes meet, and the bazaar around it.'},
  {id:'kathmandu-durbar',name:'Basantapur Durbar Square, Kathmandu',country:'Nepal',lat:27.7048,lon:85.3070,blurb:'Old royal square and temple plazas.'},
  {id:'kathmandu-boudha',name:'Boudhanath, Kathmandu',country:'Nepal',lat:27.7215,lon:85.3620,blurb:'Ring road around the great stupa.'},
  {id:'kathmandu-newroad',name:'New Road & Ratna Park, Kathmandu',country:'Nepal',lat:27.7040,lon:85.3140,blurb:'Wide commercial avenues in the city centre.'},
