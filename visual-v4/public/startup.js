@@ -6,6 +6,7 @@ const speech = $('setup-speech'), live = $('setup-live'), sound = $('setup-sound
 const Context = window.AudioContext || window.webkitAudioContext;
 let launch, test = null;
 
+$('thamel-start').onclick=()=>{try{sessionStorage.setItem('gb-thamel-name',$('setup-name').value)}catch{}};
 screen.close();
 screen.showModal();
 screen.oncancel = event => event.preventDefault();
