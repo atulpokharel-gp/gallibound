@@ -44,6 +44,14 @@ export const TEMPERS=Object.freeze({
 });
 export const temperFor=role=>TEMPERS[role]??TEMPERS.driver;
 
+// Police on foot. An officer who can see a wanted player walks them down; standing within reach for a
+// couple of seconds is an arrest, and running breaks the hold. A crime nobody saw is still reported
+// later if the victim finds an officer.
+export const FOOT_POLICE={reach:1.8,hold:2.2,speed:1.95,reportAfter:35};
+export function arrestHold(held,{distance,running=false,dt}){
+ const next=distance<=FOOT_POLICE.reach&&!running?held+dt:Math.max(0,held-dt*2);
+ return {held:next,arrested:next>=FOOT_POLICE.hold};
+}
 // A standing jump: how high the feet are, t seconds after leaving the ground.
 export const JUMP={time:.56,height:.52,cost:8,carry:1.2};
 export function jumpArc(t){const k=t/JUMP.time;return k<=0||k>=1?0:4*JUMP.height*k*(1-k);}

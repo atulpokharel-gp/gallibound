@@ -231,6 +231,9 @@ try:
         assert street()["wallet"] >= before + 140 - 30, (before, street())
         wait(lambda: pursuit().get("level", 0) >= 1, "police respond to the crowd", 10)
         print("Crowd mission paid", street()["wallet"] - before, "·", pursuit().get("reason"), "· wanted", pursuit().get("level"), flush=True)
+        officer = wait(lambda: walk().get("chaser"), "an officer comes for the player on foot", 20)
+        print("On foot:", officer, "is walking the player down", flush=True)
+        shot("05b-foot-police")
         assert not errors, errors
 
         # A returning face: three days later (clock moved in the save), the same person remembers.

@@ -459,3 +459,14 @@ test('a jump leaves and returns to the ground, peaks in the middle and a heavy p
  assert.ok(KNOCK.heavy>KNOCK.light&&KNOCK.light>KNOCK.blocked&&KNOCK.heavy<1.2);
  const b=createBrawl();let jumps=0;while(b.tire(JUMP.cost))jumps++;assert.ok(jumps>=8&&jumps<=13,'stamina limits jumping');
 });
+
+import {FOOT_POLICE,arrestHold} from '../public/street-fight.js';
+test('an officer on foot arrests a player who stands still, and running breaks the hold',()=>{
+ let held=0,arrested=false,t=0;
+ while(!arrested&&t<10){({held,arrested}=arrestHold(held,{distance:1,dt:.1}));t+=.1;}
+ assert.ok(arrested&&Math.abs(t-FOOT_POLICE.hold)<.15,'arrest after about '+FOOT_POLICE.hold+' s, got '+t);
+ held=1.5;({held}=arrestHold(held,{distance:1,running:true,dt:.5}));assert.equal(held,.5,'running shakes the grip');
+ ({held}=arrestHold(1.5,{distance:6,dt:.5}));assert.equal(held,.5,'so does distance');
+ assert.equal(arrestHold(0,{distance:9,dt:1}).held,0);
+ assert.ok(FOOT_POLICE.speed<FIGHT.sprint*1.05,'a sprinting player can outrun an officer');assert.ok(FOOT_POLICE.speed>1.65,'a walking player cannot');
+});
