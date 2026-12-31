@@ -101,6 +101,49 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Accessibility: remappable keys, subtitle sizes, colour-safe HUD
 - [ ] Translations of the whole interface
 
+## How the remaining work breaks down
+
+Every open item above falls into one of three groups. We work down the first group in order and push each one as it is finished.
+
+### A. Code we can build now, in this order
+
+1. Sprint on foot, limited by stamina
+2. Witnesses: a crime nobody saw is not reported
+3. Characters who react to what you did to their friends and rivals
+4. Pay a fine to clear a low wanted level
+5. Gamepad support
+6. Taxi fares: pick up, drive, drop off, get paid and tipped
+7. Subtitle size setting
+8. Dodge in fights, and things to pick up and swing
+9. A phone: contacts, messages, map shortcut
+10. Shops with more than tea, and vehicle parts
+11. Named characters and stories in a second town (Pokhara Lakeside first)
+12. Police officers on foot who chase and arrest
+13. Roadblocks at higher wanted levels, respray to lose them
+14. Garages and a saved home vehicle
+15. Co-op missions and on-foot players online
+16. Remappable keys and interface translations
+17. Tyre slip model, hill starts and drifting
+18. Lit windows at night, puddle reflections, dynamic shadows
+19. Street ambience per place generated in the browser
+20. Streaming larger map tiles and continuous roads between towns
+
+### B. Needs people with other skills
+
+- Building, shopfront and interior models; character faces, clothes and hair
+- Motion-captured fight, run, climb and swim animations; ragdoll tuning
+- Recorded voice acting and recorded sound effects
+- Life stories in Nepali and Hindi written or checked by native speakers
+- Story missions with cutscenes, written as one plot
+- Street photographs for real façades (Mapillary or our own)
+
+### C. Needs money, hosting or licences
+
+- A public website and hosted multiplayer servers
+- Accounts, cloud saves and anti-cheat
+- Licensed radio music and talk shows
+- Phone and tablet performance work across real devices
+
 ## What we need most
 
 Code is the smaller part of this list. The biggest gaps are art, animation, voices, music and writing. If you can model a building, record a voice, translate a story or photograph your street, that moves this faster than anything else.

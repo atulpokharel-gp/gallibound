@@ -16,10 +16,72 @@ a,summary:hover{color:var(--gold)}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding-inline:4px;border:1px solid #ffffff61;border-bottom-width:2px;border-radius:5px;font:600 12px system-ui;color:inherit}
 svg{display:block}
-.boot-status{position:fixed;inset:0;z-index:12;display:grid;place-content:center;text-align:center;gap:10px;background:radial-gradient(ellipse at center,#23343e,#0c1217);padding:24px}
-.boot-status strong{font-size:25px;font-weight:650}
-.boot-status span{color:var(--muted)}
-.boot-status:after{content:"";border-top:3px solid var(--gold);width:46px;margin:18px auto}
+/* Start screen uses a still rendered in Asan. No network artwork or fonts. */
+.boot-status{
+ position:fixed;inset:0;margin:0;border:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;
+ color:#fff;background:linear-gradient(90deg,#08141cf7 0%,#08141ce8 23%,#08141c99 42%,transparent 67%),
+ linear-gradient(0deg,#06131eee,transparent 24%),#15252f url('/assets/asan-drive.jpg') 0 54% / max(134vw,178vh) auto no-repeat;
+ overflow:auto;overscroll-behavior:contain;
+}
+.boot-status::backdrop{background:#101920}
+.boot-layout{min-height:100%;display:flex;align-items:center;justify-content:space-between;padding:clamp(24px,6vh,78px) clamp(28px,6vw,112px);gap:32px}
+#trip-setup{width:min(425px,100%);text-align:left}
+#boot-title{margin:0;display:flex;align-items:center;font:900 clamp(41px,4.6vw,68px)/1 "Segoe UI",system-ui,sans-serif;letter-spacing:-.065em}
+#boot-title svg{width:1.09em;margin-right:.19em}
+#boot-title span{color:var(--gold)}
+.boot-tagline{font:italic 21px/1.4 Georgia,serif;color:#ffe7c4;margin:10px 0 clamp(20px,4.2vh,48px)}
+.boot-name,.boot-option{font-size:16px;font-weight:650}
+.boot-name{display:flex;justify-content:space-between;align-items:baseline}
+#trip-setup small{display:block;font-size:13px;line-height:1.42;font-weight:400;color:#c1d0d9}
+#trip-setup #setup-name{margin:8px 0 5px;background:#101f2bba;font-size:16px;padding:12px 15px;border:1px solid #ffffff4f}
+#setup-name::placeholder{color:#b6c3cc}
+#name-note{margin-bottom:12px}
+.boot-option{display:flex;align-items:center;gap:14px;min-height:74px;padding:13px 0;border-bottom:1px solid #ffffff2e}
+label.boot-option{cursor:pointer}
+.boot-option svg{width:24px;flex:none;fill:none;stroke:var(--gold);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.boot-option span{flex:1}
+.boot-option input[role=switch]{appearance:none;flex:none;width:46px;height:26px;border:1px solid #90a2ae;border-radius:18px;background:#344452;padding:3px;margin:0;cursor:pointer}
+.boot-option input[role=switch]::before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;transition:transform .18s}
+.boot-option input[role=switch]:checked{background:var(--gold);border-color:var(--gold)}
+.boot-option input[role=switch]:checked::before{transform:translateX(20px);background:var(--ink)}
+.boot-option input:disabled{opacity:.45;cursor:default}
+#setup-mic{background:#0c1c29aa;color:#ffcf83;border-color:#ffc16188;min-width:93px;font-weight:650;font-size:14px}
+#setup-mic:hover{background:#604422}
+#mic-level{width:100%;height:10px}
+#setup-live{accent-color:var(--gold);width:20px;height:20px}
+#service-note{margin:10px 0}
+#boot-progress{margin-top:clamp(16px,3vh,36px);font-size:14px;color:var(--mint);font-weight:600}
+#boot-bar{display:block;width:100%;height:4px;margin:8px 0 0;border:none;border-radius:4px;overflow:hidden;appearance:none;background:#ffffff30;accent-color:var(--mint)}
+#boot-bar::-webkit-progress-bar{background:transparent}
+#boot-bar::-webkit-progress-value{background:var(--mint);transition:width .22s}
+#trip-setup #start-drive{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 20px;min-height:54px;margin-top:15px;font-size:18px;font-weight:750;background:var(--gold);color:#13222b;border:0}
+#trip-setup #start-drive:not(:disabled):hover{background:#ffd18a}
+#start-drive span{font-size:26px;line-height:1}
+#boot-retry{display:inline-block;margin-top:14px;color:var(--gold);font-weight:700}
+.boot-guide{align-self:flex-end;display:flex;gap:25px;flex-wrap:wrap;justify-content:flex-end;letter-spacing:.01em}
+.boot-guide span{display:flex;align-items:center;gap:9px;font-weight:600;text-shadow:0 1px 5px #000}
+.boot-guide kbd{color:white;background:#101a23be;min-width:29px;height:29px;padding:0 8px}
+@media(max-width:1020px){
+ .boot-status{background-position:center,center,33% 54%;background-image:linear-gradient(90deg,#071620fa,#071620d9 41%,#07162022 100%),linear-gradient(0deg,#06131eee,transparent 24%),url('/assets/asan-drive.jpg')}
+ .boot-guide{display:none}
+}
+@media(max-width:700px){
+ .boot-status{background:linear-gradient(0deg,#091721 calc(100% - 205px),#091721da calc(100% - 150px),#09172122 100%),#091721 url('/assets/asan-drive.jpg') 50% 0 / 100% auto no-repeat}
+ .boot-layout{padding:clamp(90px,30vw,155px) 22px 24px;justify-content:center;align-items:flex-start}
+ .boot-tagline{font-size:18px;margin:6px 0 20px}
+ .boot-option{gap:10px;padding:11px 0;min-height:66px}
+ #boot-title{font-size:clamp(32px,10.5vw,48px);text-shadow:0 2px 12px #0007}
+ #trip-setup small{font-size:12px}
+ #setup-mic{min-width:80px;padding-inline:9px}
+}
+@media(max-height:720px){
+ .boot-layout{padding-block:20px}
+ .boot-tagline{margin:3px 0 15px;font-size:18px}
+ .boot-option{min-height:60px;padding:8px 0}
+ #boot-progress{margin-top:14px}
+ #boot-title{font-size:42px}
+}
+@media(prefers-reduced-motion:reduce){.boot-option input[role=switch]::before,#boot-bar::-webkit-progress-value{transition:none}}
 #instruments{position:fixed;inset:0;z-index:2;pointer-events:none;user-select:none;background:linear-gradient(180deg,#070e1699,transparent 16%,transparent 73%,#0710167a)}
 .location,.hud-top,.atmosphere,.menu-header strong,#hud-menu{display:flex;align-items:center;gap:12px}
 .location,.hud-top{position:absolute;top:var(--edge);height:46px;text-shadow:0 1px 5px #0009}

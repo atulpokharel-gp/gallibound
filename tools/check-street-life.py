@@ -33,6 +33,7 @@ try:
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/favicon.ico") else None)
         page.set_default_timeout(90000)
         page.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
+        page.click("#start-drive")
 
         def shot(name):
             if shots:

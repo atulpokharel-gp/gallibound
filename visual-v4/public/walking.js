@@ -465,7 +465,25 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function resetDialogue(){memoryCheck.checked=false;memoryUiKey=null;for(const a of actors){a.gate.reset();a.talkUntil=0;a.waitUntil=0;a.resumeAfter=0;}nearest=null;line='';until=0;greetings=0;lastGreeting=-Infinity;subtitle.hidden=true;cancelPending();sessionId=crypto.randomUUID();}
  function prompt(text){parkPrompt=text;parkPromptUntil=performance.now()+3500;$('#park-status').textContent=text;}
  function canEnter(){return !falling()&&(Boolean(entryCandidate())||active&&canReenter(player,park,[...nearby(),...trafficObstacles],people()));}
- async function checkApi(){try{const r=await fetch('/npc-voice',{cache:'no-store'});const data=r.ok?await r.json():{};apiAvailable=data.available===true;}catch{apiAvailable=false;}aiCheck.disabled=!apiAvailable;aiCheck.checked=false;liveCheck.checked=false;liveCheck.disabled=true;liveStatus('idle','',null);aiStatus.textContent=apiAvailable?'Available • off until you opt in':'AI service unavailable • scripted dialogue remains available';}
+ let firstWalkVoice=false;
+ function configurePlayer({name:displayName,speech:readAloud,live:useLive}){
+  name=sanitizeName(displayName);
+  $('#walk-name').value=name;
+  if(readAloud&&!voiceEnabled)enableVoice();
+  firstWalkVoice=useLive;
+ }
+ async function checkApi(){
+  const session=sessionId, optIn=firstWalkVoice;
+  firstWalkVoice=false;
+  let available=false;
+  try{const r=await fetch('/npc-voice',{cache:'no-store'});available=r.ok&&(await r.json()).available===true;}catch{}
+  if(!active||session!==sessionId)return;
+  apiAvailable=available;
+  aiCheck.disabled=!available;aiCheck.checked=available&&optIn;
+  liveCheck.checked=aiCheck.checked;liveCheck.disabled=!aiCheck.checked;
+  aiStatus.textContent=!available?'AI service unavailable • scripted dialogue remains available':optIn?'AI opted in • hold V to speak':'Available • off until you opt in';
+  liveStatus('idle',liveCheck.checked?'Live voice ready. Hold V near a character.':'',null);
+ }
  async function preparePlayer(){if(!rigPlayer)rigPlayer=attachRigged(playerMesh,'male');return awaitRigReady(rigPlayer);}
  // Render-only rig preview for the short door transition. Actual player position and
  // vehicle ownership remain unchanged until the transition completes.
@@ -517,7 +535,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelPending();subtitle.hidden=true;until=0;for(const a of actors)a.talkUntil=0;}});
  function orbit(yaw,pitch){walkOrbit=orbitUpdate(walkOrbit,{yaw,pitch});}
  function cycleCamera(){walkCamMode=(walkCamMode+1)%3;orbit(walkCamMode===1?.55:walkCamMode===2?-.9:.35,walkCamMode===1?-.08:walkCamMode===2?.24:-.16);return ['Walk camera','Close view','Wide view'][walkCamMode];}
- return {setWorld,street:streetApi,get active(){return active;},get recovering(){return falling()||brawl.player.down;},footPlayer(){return {x:player.x,z:player.z,previousX:footPrevious.x,previousZ:footPrevious.z,radius:.32,fallen:falling()};},impactSnapshot(){return {...impactState};},beginLive,releaseLive,cancelLive,get liveBusy(){return live?.busy??false;},orbit,cycleCamera,preparePlayer,previewPlayer,restorePlayerPreview,previewAlightedDriver,setActive,people,setTraffic,setBudget,schedule,updateAmbient:(viewer,dt,now)=>population(viewer,dt,now,false),canEnter,entryCandidate,occupantExitPlan,prepareAlightedDriver,discardAlightedDriver,commitAlightedDriver,prompt,dismissMenu:()=>{if(mic.state!=='idle')discardMic('Recording discarded when menu closed.');},interact:()=>say(performance.now(),true),update(dt,keys,now,trafficFrame){
+ return {setWorld,configurePlayer,street:streetApi,get active(){return active;},get recovering(){return falling()||brawl.player.down;},footPlayer(){return {x:player.x,z:player.z,previousX:footPrevious.x,previousZ:footPrevious.z,radius:.32,fallen:falling()};},impactSnapshot(){return {...impactState};},beginLive,releaseLive,cancelLive,get liveBusy(){return live?.busy??false;},orbit,cycleCamera,preparePlayer,previewPlayer,restorePlayerPreview,previewAlightedDriver,setActive,people,setTraffic,setBudget,schedule,updateAmbient:(viewer,dt,now)=>population(viewer,dt,now,false),canEnter,entryCandidate,occupantExitPlan,prepareAlightedDriver,discardAlightedDriver,commitAlightedDriver,prompt,dismissMenu:()=>{if(mic.state!=='idle')discardMic('Recording discarded when menu closed.');},interact:()=>say(performance.now(),true),update(dt,keys,now,trafficFrame){
   if(!active)return;{const everyone=world?.district?[]:[...actors.filter(a=>a.enabled),...alightedDrivers.values()],others=everyone.filter(a=>!inCrowd(a)),closest=list=>list.reduce((best,a)=>!best||distance(a)<distance(best)?a:best,null),free=closest(others);nearest=free&&distance(free)<=6?free:closest(everyone);}
   const ready=rigPlayer.info.state==='ready';status.textContent=world?.district?'Explore on foot. Return to your parked car to drive.':ready?'Walk the street; approach a character to greet or chat.':rigPlayer.info.state==='failed'?'Local human asset unavailable.':'Loading local rigged human models...';
   if(!ready)return;

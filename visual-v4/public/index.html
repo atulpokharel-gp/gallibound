@@ -1,6 +1,46 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GalliBound · Nepal &amp; India</title><link rel="stylesheet" href="/drive.css"><body>
 <main id="scene" aria-label="Interactive 3D vehicle scene"></main>
-<div id="boot-status" class="boot-status" role="status"><strong>Loading GalliBound</strong><span>Preparing the road and your vehicle…</span></div>
+<dialog open id="boot-status" class="boot-status" aria-labelledby="boot-title">
+ <div class="boot-layout">
+  <form id="trip-setup">
+   <h1 id="boot-title"><svg viewBox="0 0 52 40" aria-hidden="true"><path fill="#ffc161" d="M1 31 19 6l6 9L34 1l17 30-16-17-3 5-3-3-5 8-5-9-4 6-2-1z"/><path fill="currentColor" d="M2 34c22-8 36-5 28-12 18 8-12 8-13 12 1 1 11 2 24 3H4c-4-4 11-7 18-8z"/></svg>Galli<span>Bound</span></h1>
+   <p class="boot-tagline">Every lane has a story.</p>
+   <label class="boot-name" for="setup-name">Character name <small>Optional</small></label>
+   <input id="setup-name" placeholder="Traveler" maxlength="24" autocomplete="off" spellcheck="false" aria-describedby="name-note">
+   <small id="name-note">Use a fictional name for your street history on this device.</small>
+   <label class="boot-option">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+    <span>Game sound<small id="sound-note">Engine, traffic and weather</small></span>
+    <input id="setup-sound" type="checkbox" role="switch" checked>
+   </label>
+   <label class="boot-option">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2zM8 10v2m4-5v8m4-6v4"/></svg>
+    <span>Character voices<small id="voice-note">Checking on-device voices…</small></span>
+    <input id="setup-speech" type="checkbox" role="switch" disabled>
+   </label>
+   <div class="boot-option">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>
+    <span>Microphone<small id="mic-note" role="status">Optional check. No audio is saved or sent.</small><meter id="mic-level" min="0" max="1" value="0" aria-label="Microphone level" hidden></meter></span>
+    <button type="button" id="setup-mic" aria-describedby="mic-note">Test mic</button>
+   </div>
+   <label class="boot-option" id="setup-online" hidden>
+    <input type="checkbox" id="setup-live" disabled>
+    <span>Enable live AI on my first Asan walk<small>Hold V and release to send audio, character role and your name to OpenAI. Charges and data retention may apply.</small></span>
+   </label>
+   <small id="service-note">You can always type to nearby characters.</small>
+   <div id="boot-progress" role="status">
+    <span id="boot-stage">Loading the game…</span>
+    <progress id="boot-bar" max="4" value="1" aria-label="Game loading"></progress>
+   </div>
+   <button id="start-drive" disabled>Start driving <span aria-hidden="true">→</span></button>
+   <a href="" id="boot-retry">Reload game</a>
+   <noscript>Enable JavaScript to play GalliBound.</noscript>
+  </form>
+  <div class="boot-guide" aria-label="Keyboard controls">
+   <span><kbd>W A S D</kbd> Drive</span><span><kbd>F</kbd> Get out</span><span><kbd>E</kbd> Talk</span><span><kbd>H</kbd> Menu</span>
+  </div>
+ </div>
+</dialog>
 <aside id="game-menu" class="game-menu" aria-label="Game controls and settings" hidden>
  <header class="menu-header">
   <strong><svg class="crest" viewBox="0 0 52 40" aria-hidden="true"><path fill="#f6b652" d="M1 31 19 6l6 9L34 1l17 30-16-17-3 5-3-3-5 8-5-9-4 6-2-1z"/><path fill="currentColor" d="M2 34c22-8 36-5 28-12 18 8-12 8-13 12 1 1 11 2 24 3H4c-4-4 11-7 18-8z"/></svg>GalliBound</strong>
@@ -81,7 +121,7 @@
   <div><button data-key="reverse" aria-label="Reverse">↓</button><button data-key="brake" aria-label="Brake"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M5 4Q-2 12 5 20M19 4Q26 12 19 20M12 9v3m0 3v.1"/></svg></button><button data-key="forward" aria-label="Forward">↑</button></div>
  </nav>
 </div>
-<button id="map-toggle" class="map" type="button" aria-label="Open street map and GPS" aria-controls="atlas" aria-haspopup="dialog" title="Street map and GPS (M)"><canvas id="map" width="360" height="280" aria-hidden="true"></canvas><span id="map-compass" aria-hidden="true">N</span><span id="hud-street"></span></button><button type="button" id="foot-return" hidden>Enter vehicle · F</button><div id="action-toast" role="status" hidden></div><div id="live-voice-status" role="status" aria-live="polite" hidden></div><div id="walk-subtitle" role="status" aria-live="polite" hidden></div><script type="module" src="/drive.js"></script><button type="button" id="stop-guide" hidden disabled><i aria-hidden="true"></i><span>Travel stop</span><kbd>E</kbd></button>
+<button id="map-toggle" class="map" type="button" aria-label="Open street map and GPS" aria-controls="atlas" aria-haspopup="dialog" title="Street map and GPS (M)"><canvas id="map" width="360" height="280" aria-hidden="true"></canvas><span id="map-compass" aria-hidden="true">N</span><span id="hud-street"></span></button><button type="button" id="foot-return" hidden>Enter vehicle · F</button><div id="action-toast" role="status" hidden></div><div id="live-voice-status" role="status" aria-live="polite" hidden></div><div id="walk-subtitle" role="status" aria-live="polite" hidden></div><script type="module" src="/startup.js"></script><button type="button" id="stop-guide" hidden disabled><i aria-hidden="true"></i><span>Travel stop</span><kbd>E</kbd></button>
 <aside id="foot-hud" hidden aria-label="On-foot condition">
  <label>Health <progress id="foot-hp" max="100" value="100"></progress></label>
  <label>Stamina <progress id="foot-stamina" max="100" value="100"></progress></label>
