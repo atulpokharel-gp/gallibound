@@ -25,6 +25,7 @@ const assets=new Map([
 ['/street-hud.js',['./public/street-hud.js','text/javascript']],
 ['/missions.js',['./public/missions.js','text/javascript']],
 ['/street-voice.js',['./public/street-voice.js','text/javascript']],
+['/street-audio.js',['./public/street-audio.js','text/javascript']],
 ['/rigged.js',['../visual-v3/public/rigged.js','text/javascript']],
 ['/assets/andre_casual.glb',['../visual-v3/public/assets/andre_casual.glb','model/gltf-binary']],
 ['/assets/priya_casual.glb',['../visual-v3/public/assets/priya_casual.glb','model/gltf-binary']],

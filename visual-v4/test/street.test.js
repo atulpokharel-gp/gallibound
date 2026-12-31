@@ -394,3 +394,30 @@ test('a knock-down is a movement, not a snap: it starts standing, ends flat and 
  assert.ok(fallPose(.3).lift<0,'the knees give before the body lands');
  assert.equal(fallPose(5).pitch,FALL.pitch);assert.equal(Math.abs(fallPose(-1).pitch),0);
 });
+
+import {createStreetAudio} from '../public/street-audio.js';
+test('street sounds are synthesised, follow the sound switch and never throw without audio',()=>{
+ const made={osc:0,noise:0,stopped:0};
+ const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
+ const node=extra=>({connect(){},start(){},stop(){made.stopped++;},...extra});
+ class Fake{constructor(){this.currentTime=0;this.sampleRate=8000;this.state='running';this.destination={};}
+  createBuffer(c,n){return {getChannelData:()=>new Float32Array(n)};}
+  createBufferSource(){made.noise++;return node({buffer:null,loop:false});}
+  createOscillator(){made.osc++;return node({type:'sine',frequency:param()});}
+  createBiquadFilter(){return node({type:'',frequency:param(),Q:param()});}
+  createGain(){return node({gain:param()});}}
+ let on=false;const a=createStreetAudio({isOn:()=>on,volume:()=>.5,Context:Fake});
+ assert.equal(a.whoosh(),false);assert.equal(a.coins(),false);assert.equal(made.osc+made.noise,0,'silent while sound is off');
+ on=true;
+ assert.equal(a.whoosh(),true);assert.equal(made.noise,1);
+ assert.equal(a.crack(1),true);assert.equal(made.osc,1);
+ assert.equal(a.coins(),true);assert.equal(made.osc,4,'three coins');
+ assert.equal(a.thud(),true);
+ assert.equal(a.murmur(true),true);assert.equal(a.murmur(true),true);assert.equal(a.crowding,true);
+ const before=made.noise;a.murmur(true);assert.equal(made.noise,before,'one crowd loop, not one per frame');
+ a.murmur(false);assert.equal(a.crowding,false);
+ const none=createStreetAudio({isOn:()=>true,Context:undefined});
+ assert.equal(none.whoosh(),false);assert.equal(none.murmur(true),false);
+ const broken=createStreetAudio({isOn:()=>true,Context:class{constructor(){throw Error('blocked');}}});
+ assert.equal(broken.crack(),false);
+});

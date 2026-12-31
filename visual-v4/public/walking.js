@@ -10,6 +10,7 @@ import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL} from '/street-figh
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
+import {createStreetAudio} from '/street-audio.js';
 import {pickStreetVoice,mannerOf,mirror,prosody} from '/street-voice.js';
 const $=s=>document.querySelector(s),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 function badge(profile){const canvas=document.createElement('canvas');canvas.width=384;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#101a20b8';ctx.fillRect(0,0,384,80);ctx.fillStyle='#fff2d5';ctx.font='bold 41px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(profile.name,192,40);const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map,depthWrite:false}));sprite.position.set(0,2.04,0);sprite.scale.set(1.18,.25,1);return sprite;}
@@ -137,7 +138,9 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(running&&!brawl.tire(FIGHT.sprintCost*dt))running=false;
   return p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1;
  }
- const emit=e=>{try{streetListener(e);}catch(err){console.error('Street listener failed',err);}};
+ const sfx=createStreetAudio({isOn:()=>$('#sound')?.textContent==='Mute sound'&&!document.hidden,volume:()=>Number($('#volume')?.value??42)/100});
+ const SOUNDS={whiff:()=>sfx.whoosh(),dodge:()=>sfx.whoosh(),punch:e=>sfx.crack(e.heavy?1:.5),'player-hit':e=>e.blocked?sfx.thud():sfx.crack(.4),'mission-complete':()=>sfx.coins()};
+ const emit=e=>{SOUNDS[e.type]?.(e);try{streetListener(e);}catch(err){console.error('Street listener failed',err);}};
  const relay=result=>{if(result)emit(result);return result;};
  const foeState=a=>brawl.foe(a?.profile?.id)?.state??'calm';
  const hostileTo=a=>foeState(a)!=='calm';
@@ -457,6 +460,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  }
  function rallyStep(now){
   const m=rallyOn();
+  sfx.murmur(m?.stage===2);
   if(!m){rallyMarker.visible=false;if(pitchActor)closePitch();return;}
   const rally=RALLIES[m.rally];
   rallyMarker.visible=m.stage>=1;rallyMarker.position.set(rally.spot.x,groundHeight(rally.spot.x,rally.spot.z)+.03,rally.spot.z);
@@ -526,7 +530,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function setActive(value,nextPark=null){
   active=value;playerMesh.visible=value;for(const a of actors)a.mesh.visible=false;carMarker.visible=value;
   if(value){if(!rigPlayer||rigPlayer.info.state!=='ready')throw Error('Character is not ready');if(!nextPark?.ok)throw Error('No clear vehicle exit');park=nextPark;const doorSide=Math.sign((park.exit.x-park.body.x)*Math.cos(park.heading)-(park.exit.z-park.body.z)*Math.sin(park.heading))||1;walkOrbit={yaw:Math.atan2(doorSide*Math.cos(park.heading)*2.8-Math.sin(park.heading)*3,-doorSide*Math.sin(park.heading)*2.8-Math.cos(park.heading)*3),pitch:.45};walkCamMode=0;Object.assign(player,park.exit);impact.reset(player,entryVehicles);impactState={phase:"upright",controlLocked:false,impactCount:0};footPrevious={...player};lookHeight=1.03;lastReactionPhase="upright";playerMesh.rotation.set(0,player.heading,0);playerMesh.position.set(player.x,floor(player.x,player.z),player.z);playerMesh.rotation.y=player.heading;carMarker.position.set(park.exit.x,floor(park.exit.x,park.exit.z)+.035,park.exit.z);resetDialogue();hud.show(true);{const hp=street.player(name).hp;if(Number.isFinite(hp)&&hp>=1&&hp<=100)brawl.player.hp=hp;}prompt('Exited beside the car.');if(!world?.district)checkApi();}
-  else{closeGuess();closePitch();rallyMarker.visible=false;brawl.revive(brawl.player.down?60:brawl.player.hp);fightMoves=new Map();beefReply=null;for(const a of actors){a.away=null;a.irritation=0;}hud.show(false);impact.reset(player,entryVehicles);impactState={phase:'upright',controlLocked:false,impactCount:0};endTask('Task ended when you returned to the car.');subtitle.hidden=true;memoryCheck.checked=false;memoryUiKey=null;liveCheck.checked=false;liveCheck.disabled=true;aiCheck.checked=false;cancelPending();park=null;}
+  else{closeGuess();closePitch();sfx.murmur(false);rallyMarker.visible=false;brawl.revive(brawl.player.down?60:brawl.player.hp);fightMoves=new Map();beefReply=null;for(const a of actors){a.away=null;a.irritation=0;}hud.show(false);impact.reset(player,entryVehicles);impactState={phase:'upright',controlLocked:false,impactCount:0};endTask('Task ended when you returned to the car.');subtitle.hidden=true;memoryCheck.checked=false;memoryUiKey=null;liveCheck.checked=false;liveCheck.disabled=true;aiCheck.checked=false;cancelPending();park=null;}
  }
  setActive(false);schedule(minute,true);
  $('#walk-name').oninput=e=>{cancelPending();name=sanitizeName(e.target.value);memoryCheck.checked=false;memoryUi(true,'Name changed. Re-enable memory to use this fictional profile.');};
