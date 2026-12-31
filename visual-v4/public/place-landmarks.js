@@ -4,22 +4,23 @@
 import {orientedBox} from './places.js';
 
 export const SNAP_M=22,MIN_SNAP_AREA=40;
-// type: stupa | pagoda | shikhara. size = nominal width (m); tiers/gold are style hints. Coordinates approximate.
+// type: stupa | pagoda | shikhara. size = nominal width (m); tiers/gold are style hints.
+// Coordinates are the centre of the OpenStreetMap element in `osm` (tools/check-alignment.mjs measures the offset).
+// Ghantaghar and St Patrick's Church used to be listed, but really stand 390 m and 550 m outside the
+// New Road and MG Road squares, so they are no longer drawn there.
 export const LANDMARKS={
- 'kathmandu-boudha':[{id:'boudhanath',name:'Boudhanath Stupa',type:'stupa',lat:27.7215,lon:85.362,size:76,free:true}],
- 'kathmandu-durbar':[{id:'maju-deval',name:'Maju Deval',type:'pagoda',lat:27.7044,lon:85.3073,size:16,tiers:3}],
- 'patan-durbar':[{id:'krishna-mandir',name:'Krishna Mandir',type:'shikhara',lat:27.6733,lon:85.3252,size:15}],
- 'bhaktapur-durbar':[{id:'nyatapola',name:'Nyatapola Temple',type:'pagoda',lat:27.6717,lon:85.4290,size:14,tiers:5},
-  {id:'vatsala',name:'Vatsala Durga Temple',type:'shikhara',lat:27.6721,lon:85.4284,size:11}],
- 'varanasi-ghats':[{id:'kashi-vishwanath',name:'Kashi Vishwanath',type:'shikhara',lat:25.3109,lon:83.0107,size:11,gold:true}],
- 'mumbai-colaba':[{id:'gateway-of-india',name:'Gateway of India',type:'arch',lat:18.9220,lon:72.8347,size:22}],
- 'jaipur-hawa-mahal':[{id:'hawa-mahal',name:'Hawa Mahal',type:'palace',pink:true,lat:26.9239,lon:75.8267,size:42}],
- 'udaipur-city-palace':[{id:'city-palace',name:'City Palace',type:'palace',lat:24.5764,lon:73.6835,size:60}],
- 'kathmandu-newroad':[{id:'ghantaghar',name:'Ghantaghar clock tower',type:'tower',lat:27.7065,lon:85.3145,size:10}],
- 'delhi-chandni-chowk':[{id:'sis-ganj',name:'Gurudwara Sis Ganj Sahib',type:'dome',gold:true,lat:28.6561,lon:77.2304,size:22}],
- 'kolkata-park-street':[{id:'asiatic-society',name:'The Asiatic Society',type:'palace',lat:22.5543,lon:88.3516,size:38}],
- 'bengaluru-mg-road':[{id:'st-patricks',name:"St Patrick's Church",type:'church',lat:12.9734,lon:77.6074,size:24}],
- 'janakpur-dham':[{id:'janaki-mandir',name:'Janaki Mandir',type:'shikhara',lat:26.7288,lon:85.926,size:18}]
+ 'kathmandu-boudha':[{id:'boudhanath',name:'Boudhanath Stupa',type:'stupa',lat:27.72148,lon:85.36201,osm:'way/56688296',size:76,free:true}],
+ 'kathmandu-durbar':[{id:'maju-deval',name:'Maju Deval',type:'pagoda',lat:27.70426,lon:85.30617,osm:'way/183562980',size:16,tiers:3}],
+ 'patan-durbar':[{id:'krishna-mandir',name:'Krishna Mandir',type:'shikhara',lat:27.67362,lon:85.32496,osm:'way/120443307',size:15}],
+ 'bhaktapur-durbar':[{id:'nyatapola',name:'Nyatapola Temple',type:'pagoda',lat:27.67141,lon:85.42937,osm:'way/85470341',size:14,tiers:5},
+  {id:'vatsala',name:'Vatsala Durga Temple',type:'shikhara',lat:27.67219,lon:85.42878,osm:'way/211082585',size:11}],
+ 'varanasi-ghats':[{id:'kashi-vishwanath',name:'Kashi Vishwanath',type:'shikhara',lat:25.31082,lon:83.01067,osm:'way/1231838840',size:11,gold:true}],
+ 'mumbai-colaba':[{id:'gateway-of-india',name:'Gateway of India',type:'arch',lat:18.92196,lon:72.83456,osm:'way/28845634',size:22}],
+ 'jaipur-hawa-mahal':[{id:'hawa-mahal',name:'Hawa Mahal',type:'palace',pink:true,lat:26.92393,lon:75.82687,osm:'node/542886858',size:42}],
+ 'udaipur-city-palace':[{id:'city-palace',name:'City Palace',type:'palace',lat:24.57603,lon:73.68349,osm:'way/31831854',size:60}],
+ 'delhi-chandni-chowk':[{id:'sis-ganj',name:'Gurudwara Sis Ganj Sahib',type:'dome',gold:true,lat:28.65596,lon:77.23242,osm:'way/265824668',size:22}],
+ 'kolkata-park-street':[{id:'asiatic-society',name:'The Asiatic Society',type:'palace',lat:22.55495,lon:88.35107,osm:'way/359096870',size:38}],
+ 'janakpur-dham':[{id:'janaki-mandir',name:'Janaki Mandir',type:'shikhara',lat:26.73041,lon:85.92566,osm:'node/3595105449',size:18}]
 };
 
 const area=p=>Math.abs(p.reduce((v,q,i)=>{const n=p[(i+1)%p.length];return v+q[0]*n[1]-n[0]*q[1];},0))/2;
