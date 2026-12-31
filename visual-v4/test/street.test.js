@@ -384,3 +384,13 @@ test('the street reacts to a punch: timid people scatter and the nearest officer
  missions.start('stand-your-ground');
  assert.equal(missions.event('fight-won',{startedBy:'law'}),null,'beating the officer you provoked is not standing your ground');
 });
+
+import {fallPose,FALL} from '../public/street-fight.js';
+test('a knock-down is a movement, not a snap: it starts standing, ends flat and never jumps',()=>{
+ for(const v of Object.values(fallPose(0)))assert.equal(Math.abs(v),0);
+ const flat=fallPose(1);assert.equal(flat.pitch,FALL.pitch);assert.ok(Math.abs(flat.lift-FALL.lift)<1e-9);assert.equal(flat.slide,FALL.pivot);
+ let last=fallPose(0);
+ for(let t=.05;t<=1.0001;t+=.05){const p=fallPose(t);assert.ok(p.pitch<=last.pitch+1e-9,'keeps tipping back');assert.ok(Math.abs(p.pitch-last.pitch)<.25,'no jump at '+t);last=p;}
+ assert.ok(fallPose(.3).lift<0,'the knees give before the body lands');
+ assert.equal(fallPose(5).pitch,FALL.pitch);assert.equal(Math.abs(fallPose(-1).pitch),0);
+});

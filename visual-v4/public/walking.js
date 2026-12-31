@@ -6,7 +6,7 @@ import {detectNpcLanguage,classifyNpcTone,localizedNpcFallback,NPC_LANGUAGE_PROF
 import {MicCapture,pcmToWav,base64Pcm} from '/mic-capture.js';
 import {citySchedule,dayPart,chooseVisible,zoneAt} from '/city-schedule.js';
 import {createPedestrianImpact} from '/pedestrian-impact.js';
-import {createBrawl,FIGHT,witnesses,bystanders} from '/street-fight.js';
+import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL} from '/street-fight.js';
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
@@ -102,7 +102,13 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function taskUi(){const running=activeTask?.status==='active',near=!falling()&&!!nearest&&nearest.enabled&&nearest.rig?.info.state==='ready'&&distance(nearest)<=CHAT_RANGE;for(const id of ['task-follow','task-wait','task-guide'])$('#'+id).disabled=!near||running;$('#task-cancel').disabled=!running;$('#task-score').textContent='Exploration points: '+explorationPoints;if(activeTask){const message=(taskActor?.profile.name??'Companion')+' • '+activeTask.message;if(running&&$('#task-status').textContent!==message)$('#task-status').textContent=message;if(!running&&!taskRewarded){taskRewarded=true;taskMarker.visible=false;if(activeTask.status==='completed'&&activeTask.kind==='guide'){explorationPoints++;$('#task-score').textContent='Exploration points: '+explorationPoints;taskFeedback(activeTask.message+' +1 exploration point!',taskActor);}else taskFeedback(activeTask.message);}}}
  
  function say(now,manual=false){const a=nearest;if(conversation.actor||falling()||!a||!a.rig||a.rig.info.state!=='ready'||now-lastGreeting<6000||pending||live?.busy||mic.state!=='idle'||audio&&!audio.paused||hostileTo(a)||brawl.fighting||brawl.player.down||!a.gate.tryGreeting(distance(a),now,manual))return false;const language=preferredLanguage(a),info=street.meet(name,a.profile.id),text=hearsayLine(info.rel,actorNames,language)??recognitionLine(info,name,language)??localTurn(a,name,'',language,'greeting');if(info.kind!=='recent'||!a.meetInfo)a.meetInfo=info;if(info.kind==='returning'||info.kind==='later')relay(missions.event('recognised',{id:a.profile.id,days:info.days}));lastGreeting=now;greetings++;showReply(a,text,now);languageUi(a,language);speak(text,language,a);return true;}
- function pose(mesh,rig,p,dt,talking){restoreArms(rig);mesh.position.set(p.x,floor(p.x,p.z)+(p.lift??0),p.z);const yaw=mesh.rotation.y+wrap(p.heading-mesh.rotation.y)*Math.min(1,dt*10);mesh.rotation.set(p.pitch??0,yaw,p.tilt??0,'YXZ');rig.update(dt,p.speed,talking);}
+ function pose(mesh,rig,p,dt,talking){restoreArms(rig);
+  // Someone who was knocked down climbs back to their feet instead of snapping upright.
+  let rise=null;if(mesh.userData.fall>0&&!p.fallen){mesh.userData.fall=Math.max(0,mesh.userData.fall-dt/FALL.up);rise=fallPose(mesh.userData.fall);}
+  mesh.position.set(p.x,floor(p.x,p.z)+(p.lift??0)+(rise?.lift??0),p.z);const yaw=mesh.rotation.y+wrap(p.heading-mesh.rotation.y)*Math.min(1,dt*10);mesh.rotation.set((p.pitch??0)+(rise?.pitch??0),yaw,p.tilt??0,'YXZ');
+  if(rise){riseOffset.set(0,rise.slide,0).applyQuaternion(mesh.quaternion);mesh.position.x-=riseOffset.x;mesh.position.z-=riseOffset.z;}
+  rig.update(rise?dt*.5:dt,rise?0:p.speed,talking);}
+ const riseOffset=new T.Vector3();
  const bodyOffset=new T.Vector3();function poseFallen(dt){const p={...player,pitch:impactState.pitch??0,tilt:impactState.tilt??0,lift:impactState.lift??0,speed:0};pose(playerMesh,rigPlayer,p,impactState.phase==='down'?0:dt,false);bodyOffset.set(0,.78,0).applyQuaternion(playerMesh.quaternion);playerMesh.position.x-=bodyOffset.x;playerMesh.position.z-=bodyOffset.z;}
  function reactToImpact(now,before){if(impactState.impactCount>before){hurtPlayer(Math.round(12+30*Math.max(0,Math.min(1,impactState.lastImpact?.severity??.3))),now);cancelPending();endTask('Companion stopped while you recover.');const reaction=impactState.phase==='stumble'?'You stumble and catch your balance.':'You: Oof! Give me a moment.';subtitle.textContent=reaction;subtitle.hidden=false;until=now+6500;speak(reaction);}
  if(impactState.phase!==lastReactionPhase){lastReactionPhase=impactState.phase;if(impactState.phase==='getting-up'){subtitle.textContent='You are getting back up…';subtitle.hidden=false;}else if(impactState.phase==='upright'){subtitle.textContent='You have recovered.';subtitle.hidden=false;until=now+2500;}}
@@ -162,12 +168,13 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   }
  }
  const downOffset=new T.Vector3();
- function poseDown(mesh,rig,p,dt){pose(mesh,rig,{...p,pitch:-1.45,lift:.14,speed:0},dt*.2,false);downOffset.set(0,.78,0).applyQuaternion(mesh.quaternion);mesh.position.x-=downOffset.x;mesh.position.z-=downOffset.z;}
+ function poseDown(mesh,rig,p,dt){mesh.userData.fall=Math.min(1,(mesh.userData.fall??0)+dt/FALL.down);const f=fallPose(mesh.userData.fall);pose(mesh,rig,{...p,fallen:true,pitch:f.pitch,lift:f.lift,speed:0},dt*.2,false);downOffset.set(0,f.slide,0).applyQuaternion(mesh.quaternion);mesh.position.x-=downOffset.x;mesh.position.z-=downOffset.z;}
  function bark(a,kind,now,force=false){if(!a||!force&&now<barkAt)return;barkAt=now+1500;const text=fightCall(kind,Math.random,streetLang);showReply(a,text,now,3200);speak(text,streetLang,a);}
  function posePlayer(dt,now){
   if(brawl.player.down){poseDown(playerMesh,rigPlayer,player,dt);return;}
-  pose(playerMesh,rigPlayer,now<hurtUntil?{...player,pitch:-.2}:player,dt,false);
-  const k=swingWeight(now,swingAt,swingMs);
+  const k=swingWeight(now,swingAt,swingMs),dodging=dodgeMove&&dodgeMove.left>0&&now<dodgeMove.until;
+  // Lean into a punch, rock back from a hit, sway away on a dodge.
+  pose(playerMesh,rigPlayer,now<hurtUntil?{...player,pitch:-.2}:k>0?{...player,pitch:(swingMs>350?.3:.18)*k}:dodging?{...player,pitch:-.16}:player,dt,false);
   if(k>0)setArm(playerMesh,rigPlayer,'Right',ARM.punch,k);
   else if(brawl.player.blocking){setArm(playerMesh,rigPlayer,'Right',ARM.guard,1);setArm(playerMesh,rigPlayer,'Left',ARM.guard,1);}
  }
@@ -195,8 +202,8 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   }
   else{a.p.speed=0;a.p.heading=mv?.face??Math.atan2(player.x-a.p.x,player.z-a.p.z);}
   if(a.badge)a.badge.visible=true;
-  pose(a.mesh,a.rig,now<(a.hurtUntil??0)?{...a.p,pitch:-.22}:a.p,dt,f.state==='yield');
   const k=swingWeight(now,a.swingAt??-1e9,a.swingMs??1);
+  pose(a.mesh,a.rig,now<(a.hurtUntil??0)?{...a.p,pitch:-.22}:k>0?{...a.p,pitch:.2*k}:a.p,dt,f.state==='yield');
   if(k>0)setArm(a.mesh,a.rig,'Right',ARM.punch,k);
   else if(f.state==='fighting'){setArm(a.mesh,a.rig,'Right',ARM.guard,.75);setArm(a.mesh,a.rig,'Left',ARM.guard,.75);}
   return true;

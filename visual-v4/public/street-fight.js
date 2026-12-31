@@ -44,6 +44,13 @@ export const TEMPERS=Object.freeze({
 });
 export const temperFor=role=>TEMPERS[role]??TEMPERS.driver;
 
+// Going down and getting up, as a share of the way to the ground (0 standing, 1 flat on the back).
+// Knees give first, then the body tips: slow start, quick middle, soft landing.
+export const FALL={down:.5,up:.75,pitch:-1.45,lift:.14,pivot:.78};
+export function fallPose(progress){
+ const t=clamp(progress,0,1),ease=t*t*(3-2*t);
+ return {pitch:FALL.pitch*ease,lift:FALL.lift*ease-.1*Math.sin(Math.PI*t)*(1-t),slide:FALL.pivot*ease};
+}
 // How the street reacts to a punch it saw: timid people nearby run, and the closest officer or guard
 // in earshot comes to deal with whoever threw it.
 export const REACT={scatter:9,respond:26};
