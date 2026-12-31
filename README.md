@@ -12,6 +12,12 @@
 
 *Darjeeling in V4. The road layout comes from OpenStreetMap, the slopes come from elevation data, and the buildings use a mix of mapped footprints and generated scenery.*
 
+## Walk Thamel
+
+Choose **Walk Thamel** at startup or **H → World → Walk Thamel** during solo play. On foot in mapped Thamel, press **N** to step into the hand-built lane. You can also [start the walk directly](http://127.0.0.1:8791/thamel) while the server is running.
+
+Walk into Loom, Summit, Padma Spa and Pulse Club. Talk to Milan about a delivery, bargain for a hat, or ask the DJ how he made his first beat. Use **WASD** to walk, drag to look and press **E** to interact. Keys **1–4** guide you through the doors. See the [Thamel controls and build guide](visual-v4/THAMEL.md).
+
 ## The people of Asan
 
 The part of this project we care most about is the characters and the stories behind them. Walk through Asan and meet a taxi driver. Ask how he ended up there. He tells you about leaving his village, the family he sends money to and the small business he wants to own one day. The shopkeeper, the police inspector, the thief and the snack vendor each have their own reasons for being on that street. When you return a few days later, they remember you.

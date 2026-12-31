@@ -388,7 +388,28 @@ $('#hud-menu').onclick=()=>setGameMenu(true);
 
 // Opening the menu releases held controls.
 const gameMenu=$('#game-menu'),mapToggle=$('#map-toggle'),actionToast=$('#action-toast');
-let toastTimer=null;
+let toastTimer=null,thamelActive=false;
+async function openThamel(){
+ if(thamelActive)return;
+ const notice=message=>{document.querySelector('#thamel-note').textContent=message;showActionFeedback(message);};
+ if(walking?.street.estate.inside){notice("Leave the current building before visiting Thamel.");return;}
+ if(mp?.enabled||recorder.active||doorTransition||walkingPending||changingPreset||placeMode?.busy||travelBusy||travelStop?.open||atlas.active||walking?.street.busy||walking?.recovering||law.outcome){
+   notice('Finish your current action, recording or multiplayer session first.');return;
+ }
+ if(!cityReady||!walking){notice('Waiting for the city to load. Try again shortly.');ensureCity();return;}
+ const sound=gameAudio.enabled;
+ thamelActive=true;stopAuto();setGameMenu(false);walking.cancelLive?.('Entering Thamel');clearInput();
+ if(sound)soundButton.click();
+ function resumeDrive(){
+   thamelActive=false;clearInput();presentationClock.reset();gameAudio.resetTracking();
+   walking.street.refresh();if(sound&&!gameAudio.enabled)soundButton.click();focusGame();
+ }
+ try{
+   const {playThamel}=await import('/thamel/game.js');
+   await playThamel({...walking.street.thamelProfile(),onExit:resumeDrive});
+ }catch(error){resumeDrive();console.error(error);notice('Unable to open Thamel. Try the direct /thamel route.');}
+}
+$('#thamel-open').onclick=openThamel;
 function clearInput(){Object.keys(keys).forEach(k=>keys[k]=false);document.querySelectorAll('[data-key].active').forEach(b=>b.classList.remove('active'));}
 function showActionFeedback(text){if(!$('#show-tips').checked||!gameMenu.hidden)return;clearTimeout(toastTimer);actionToast.textContent=text;actionToast.hidden=false;toastTimer=setTimeout(()=>{actionToast.hidden=true;},3500);}
 function setGameMenu(open,{conversation=false}={}){
@@ -414,7 +435,10 @@ async function toggleAuto(){
 autoButton.onclick=()=>{toggleAuto();focusGame();};
 let isTextTarget=t=>{const tag=String(t?.tagName??'').toUpperCase(),type=String(t?.type??'text').toLowerCase();return Boolean(t?.isContentEditable||tag==='TEXTAREA'||tag==='SELECT'||tag==='INPUT'&&!['button','checkbox','radio','range','submit','reset','color','file','image','hidden'].includes(type));};
 addEventListener('keydown',e=>{
- if(!$('#boot-status').hidden||law.outcome)return;
+ if(thamelActive||!$('#boot-status').hidden||law.outcome)return;
+ if(e.code==='KeyN'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&gameMenu.hidden&&walking?.active&&placeMode?.place?.id==='kathmandu-thamel'&&!isTextTarget(e.target)){
+   e.preventDefault();openThamel();return;
+ }
  if(atlas.active){
   if(e.code==='KeyM'&&!isTextTarget(e.target)&&!e.repeat){e.preventDefault();atlas.close();}
   return;
@@ -424,7 +448,7 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&gameMenu.hidden&&travelStop?.ready&&!walking?.active&&!isTextTarget(e.target)){
   e.preventDefault();travelStop.choose();return;
  }
- if(doorTransition){if(e.code==='Escape'){e.preventDefault();++interactionSerial;endDoorTransition(false);}else if(bindings[e.code]||['KeyF','KeyC','KeyR','KeyE','KeyP'].includes(e.code))e.preventDefault();return;}if(e.code==='Escape'&&changingPreset&&walking?.active){e.preventDefault();++interactionSerial;clearInput();return;}if(e.code==='Escape'&&isTextTarget(e.target)){e.preventDefault();clearInput();focusGame();return;}if(isTextTarget(e.target))return;if(e.code==='Escape'&&walking?.cancelLive?.('Voice stopped')){e.preventDefault();return;}if(e.code==='KeyV'&&walking?.active){if(placeMode?.active||!gameMenu.hidden||changingPreset||walkingPending)return;if(!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();walking.beginLive();}return;}if(!e.repeat&&(e.code==='Escape'||e.code==='KeyH')){e.preventDefault();setGameMenu(gameMenu.hidden);return;}if(!e.repeat&&e.code==='KeyP'){e.preventDefault();toggleAuto();return;}if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleWalk();return;}if(!e.repeat&&e.code==='KeyE'&&walking?.active){e.preventDefault();if(walking.recovering)return;if(placeMode?.active){showActionFeedback('Character conversations are available in Asan.');return;}walking.interact();if(!$('#walk-talk').disabled)setGameMenu(true,{conversation:true});else showActionFeedback('Move closer to a character to talk.');return;}if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&['KeyX','KeyZ','KeyT','KeyG','KeyB','KeyQ'].includes(e.code)){e.preventDefault();if(e.repeat||!gameMenu.hidden)return;if(walking?.active){const st=walking.street;if(e.code==='KeyX')st.punch(false);else if(e.code==='KeyZ')st.punch(true);else if(e.code==='KeyT')st.beef();else if(e.code==='KeyG')st.guess();else if(e.code==='KeyQ')st.pitch();else st.buyTea();}else if(e.code==='KeyT')roadTaunt();return;}if(bindings[e.code]){if(['forward','reverse','left','right','brake'].includes(bindings[e.code]))manualTakeover();keys[bindings[e.code]]=true;e.preventDefault();}if(!e.repeat&&e.code==='KeyC'){e.preventDefault();switchCam();}if(!e.repeat&&e.code==='KeyR'){e.preventDefault();reset();}});addEventListener('keyup',e=>{if(e.code==='KeyV'&&walking?.active){walking.releaseLive?.();}if(bindings[e.code])keys[bindings[e.code]]=false;});addEventListener('blur',()=>{clearInput();if(autoMode.enabled||autoArming)stopAuto('Self-drive paused when game lost focus',true);});
+ if(doorTransition){if(e.code==='Escape'){e.preventDefault();++interactionSerial;endDoorTransition(false);}else if(bindings[e.code]||['KeyF','KeyC','KeyR','KeyE','KeyP'].includes(e.code))e.preventDefault();return;}if(e.code==='Escape'&&changingPreset&&walking?.active){e.preventDefault();++interactionSerial;clearInput();return;}if(e.code==='Escape'&&isTextTarget(e.target)){e.preventDefault();clearInput();focusGame();return;}if(isTextTarget(e.target))return;if(e.code==='Escape'&&walking?.cancelLive?.('Voice stopped')){e.preventDefault();return;}if(e.code==='KeyV'&&walking?.active){if(placeMode?.active||!gameMenu.hidden||changingPreset||walkingPending)return;if(!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();walking.beginLive();}return;}if(!e.repeat&&(e.code==='Escape'||e.code==='KeyH')){e.preventDefault();setGameMenu(gameMenu.hidden);return;}if(!e.repeat&&e.code==='KeyP'){e.preventDefault();toggleAuto();return;}if(!e.repeat&&e.code==='KeyF'){e.preventDefault();toggleWalk();return;}if(!e.repeat&&e.code==='KeyE'&&walking?.active){e.preventDefault();if(walking.recovering)return;if(placeMode?.active){showActionFeedback(placeMode.place?.id==='kathmandu-thamel'?'Press N for Thamel shops and conversations.':'Character conversations are available in Asan.');return;}walking.interact();if(!$('#walk-talk').disabled)setGameMenu(true,{conversation:true});else showActionFeedback('Move closer to a character to talk.');return;}if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&['KeyX','KeyZ','KeyT','KeyG','KeyB','KeyQ'].includes(e.code)){e.preventDefault();if(e.repeat||!gameMenu.hidden)return;if(walking?.active){const st=walking.street;if(e.code==='KeyX')st.punch(false);else if(e.code==='KeyZ')st.punch(true);else if(e.code==='KeyT')st.beef();else if(e.code==='KeyG')st.guess();else if(e.code==='KeyQ')st.pitch();else st.buyTea();}else if(e.code==='KeyT')roadTaunt();return;}if(bindings[e.code]){if(['forward','reverse','left','right','brake'].includes(bindings[e.code]))manualTakeover();keys[bindings[e.code]]=true;e.preventDefault();}if(!e.repeat&&e.code==='KeyC'){e.preventDefault();switchCam();}if(!e.repeat&&e.code==='KeyR'){e.preventDefault();reset();}});addEventListener('keyup',e=>{if(e.code==='KeyV'&&walking?.active){walking.releaseLive?.();}if(bindings[e.code])keys[bindings[e.code]]=false;});addEventListener('blur',()=>{clearInput();if(autoMode.enabled||autoArming)stopAuto('Self-drive paused when game lost focus',true);});
 let driveLookYaw=0,driveLookPitch=.0,drag=null;
 function orbitView(yaw,pitch){if(walking?.active)walking.orbit(yaw,pitch);else{driveLookYaw=Math.atan2(Math.sin(driveLookYaw+yaw),Math.cos(driveLookYaw+yaw));driveLookPitch=Math.max(-.45,Math.min(.75,driveLookPitch+pitch));}}
 renderer.domElement.addEventListener('pointerdown',e=>{if(doorTransition)return;focusGame();drag={id:e.pointerId,x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId);});renderer.domElement.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;orbitView((drag.x-e.clientX)*.006,(e.clientY-drag.y)*.004);drag.x=e.clientX;drag.y=e.clientY;});for(const event of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(event,()=>drag=null);
@@ -606,7 +630,7 @@ function present(){if(cinematicOn){cinematic??=createCinematic(T,renderer);if(ci
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=visualMode==='detail'&&day&&cityPressure<8;if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);sunlight.position.set(shadowX-24,26+sy,viewer.z+13);renderer.shadowMap.needsUpdate=true;}if(visualMode==='detail'&&!shadows&&day)$('#visual-status').textContent='Detail · shadows reduced for performance';}
- function animate(now){requestAnimationFrame(animate);if(law.outcome||atlas.active){last=now;return;}if(doorTransition){try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;
+ function animate(now){requestAnimationFrame(animate);if(thamelActive||law.outcome||atlas.active){last=now;return;}if(doorTransition){try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;
  if(document.hasFocus()){cityPressure=Math.max(0,Math.min(16,cityPressure+(rawDt>.12?1:-1)));if(cityPressure>=8)cityBudget=2;else if(cityPressure===0)cityBudget=4;}
  if(walkingPending)return;
  const orbitX=Number(keys.lookRight)-Number(keys.lookLeft),orbitY=Number(keys.lookUp)-Number(keys.lookDown);if(orbitX||orbitY)orbitView(orbitX*dt*1.8,orbitY*dt*.8);

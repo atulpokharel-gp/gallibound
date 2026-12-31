@@ -631,3 +631,15 @@ test('keyless HTTP typed reply has language hint and individual character prefer
  });
 });
 
+
+test('Thamel development adapter selects the correct host and refuses unrelated paid turns',async()=>{
+ let calls=0;
+ await serverFixture({thamelOnly:true,apiKey:'test-only',voiceRequest:async(turn,p)=>{
+   calls++;assert.equal(p.name,'Milan');assert.equal(p.district,'Thamel');
+   return {text:'Welcome to Loom.',audioBase64:'AAAA'};
+ }},async post=>{
+   assert.equal((await post(makeTurn())).status,400);
+   const reply=await post(makeTurn({npcId:'thamel-loom',role:'vendor',place:'shop'}));
+   assert.equal(reply.body.mode,'openai');assert.equal(reply.body.npc.name,'Milan');assert.equal(calls,1);
+ });
+});
