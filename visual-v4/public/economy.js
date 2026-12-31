@@ -25,7 +25,21 @@ export const VENUES=Object.freeze([
 ]);
 export const venueById=id=>VENUES.find(v=>v.id===id)??null;
 // The door sits between two shopfront bays, clear of the timber posts.
-export const doorOf=v=>({x:v.side*7.7,z:v.z+1.22,side:v.side});
+export const doorOf=v=>v.door??{x:v.side*7.7,z:v.z+1.22,side:v.side};
+// A real place from the map (tools/build-pois.mjs): the mapped name on the door, a generic room and
+// ordinary services behind it. Real businesses are never for sale and offer no jobs.
+const SERVICES=Object.freeze({
+ hotel:{rest:{fee:80}},clinic:{heal:{fee:60}},bank:{bank:true},
+ cafe:{goods:[{id:'tea',name:'Milk tea',price:20,heal:35},{id:'meal',name:'Dal bhat',price:60,heal:80}]},
+ shop:{goods:[{id:'biscuits',name:'Glucose biscuits',price:15,heal:15},{id:'noodles',name:'Dry noodles',price:30,heal:30}]},
+ tailor:{goods:[{id:'topi',name:'Dhaka topi',price:150,wear:'topi'},{id:'cap',name:'Khaki cap',price:90,wear:'cap-khaki'},{id:'sun-hat',name:'Sun hat',price:120,wear:'sun-hat'}]},
+ garage:{goods:[{id:'water',name:'Bottle of water',price:20,heal:10}]}
+});
+export const POI_KINDS=Object.freeze(Object.keys(SERVICES));
+export function serviceVenue(placeId,poi,door,floorY){
+ const kind=Object.hasOwn(SERVICES,poi.kind)?poi.kind:'shop';
+ return {id:'poi:'+placeId+':'+poi.id,name:poi.name,sign:poi.name,kind,side:1,z:door.z,door:{x:door.x,z:door.z,side:1},floorY,mapped:true,...SERVICES[kind]};
+}
 
 // You can only back a dream its owner has told you about (the fourth beat of their story).
 export const VENTURES=Object.freeze([
@@ -46,6 +60,9 @@ const rupees=n=>'रू'+Math.round(n);
 const blank=()=>({owned:{},savings:0,savedAt:0,stakes:{},jobs:{},shift:null,wear:null,earned:0});
 
 export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.random}){
+ const extra=new Map(),find=id=>venueById(id)??extra.get(id)??null;
+ // Mapped places come and go with the district you are in.
+ function register(list){extra.clear();for(const v of list)extra.set(v.id,v);}
  const purse=()=>memory.player(getName());
  function estate(){
   const p=purse();
@@ -58,14 +75,14 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
  const owned=id=>Object.hasOwn(estate().owned,id)?estate().owned[id]:null;
  const level=id=>owned(id)?.level??0;
  const standing=()=>1+Math.min(purse().cred,100)/200;
- const dailyIncome=id=>{const v=venueById(id),o=owned(id);return v?.income&&o?Math.round(v.income*ECON.levelGain[o.level-1]*standing()):0;};
+ const dailyIncome=id=>{const v=find(id),o=owned(id);return v?.income&&o?Math.round(v.income*ECON.levelGain[o.level-1]*standing()):0;};
  function takings(id){
   const o=owned(id);if(!o)return 0;
   const days=clamp((now()-o.since)/TRADING_DAY,0,ECON.tillDays);
   return Math.floor(days*dailyIncome(id));
  }
  function buy(id){
-  const v=venueById(id);
+  const v=find(id);
   if(!v?.price)return {ok:false,text:'That is not for sale.'};
   if(owned(id))return {ok:false,text:'You already own it.'};
   if(!pay(-v.price))return {ok:false,text:'You need '+rupees(v.price)+'. You have '+rupees(purse().wallet)+'.'};
@@ -73,7 +90,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
   memory.cred(getName(),3);save();
   return {ok:true,text:'The keys to '+v.name+' are yours. It earns about '+rupees(dailyIncome(id))+' a trading day.',event:'bought'};
  }
- const upgradeCost=id=>{const v=venueById(id),o=owned(id);return v&&o&&o.level<ECON.maxLevel?Math.round(v.price*ECON.upgradeShare*o.level):0;};
+ const upgradeCost=id=>{const v=find(id),o=owned(id);return v&&o&&o.level<ECON.maxLevel?Math.round(v.price*ECON.upgradeShare*o.level):0;};
  function upgrade(id){
   const o=owned(id),cost=upgradeCost(id);
   if(!o)return {ok:false,text:'You do not own it.'};
@@ -92,7 +109,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
   return {ok:true,text:'You take '+rupees(due)+' from the till.',amount:due,event:'collected'};
  }
  function sell(id){
-  const v=venueById(id),o=owned(id);
+  const v=find(id),o=owned(id);
   if(!o)return {ok:false,text:'You do not own it.'};
   const price=Math.round(o.spent*ECON.sellBack)+takings(id);
   pay(price);delete estate().owned[id];save();
@@ -102,9 +119,9 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
  // ---- Work ----
  const job=id=>{const e=estate();if(!Object.hasOwn(e.jobs,id))e.jobs[id]={shifts:0,last:0};return e.jobs[id];};
  const rank=id=>Math.min(ECON.rankMax,Math.floor(job(id).shifts/ECON.rankEvery));
- const wage=id=>{const v=venueById(id);return v?.job?Math.round(v.job.wage*(1+ECON.rankGain*rank(id))):0;};
+ const wage=id=>{const v=find(id);return v?.job?Math.round(v.job.wage*(1+ECON.rankGain*rank(id))):0;};
  function canWork(id){
-  const v=venueById(id),e=estate();
+  const v=find(id),e=estate();
   if(!v?.job)return {ok:false,text:'There is no work here.'};
   if(owned(id))return {ok:false,text:'You own the place. The staff do this now.'};
   if(e.shift)return {ok:false,text:'Finish the shift you have first.'};
@@ -115,7 +132,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
  }
  function startShift(id){
   const can=canWork(id);if(!can.ok)return can;
-  const v=venueById(id),e=estate();
+  const v=find(id),e=estate();
   if(v.job.courier){
    const drops=VENUES.filter(d=>d.id!==id&&Math.abs(d.z-v.z)>=ECON.courierRange),to=drops[Math.floor(random()*drops.length)%drops.length];
    e.shift={venue:id,kind:'courier',to:to.id,stage:'deliver',left:0,started:now()};save();
@@ -140,16 +157,16 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
  // Walking through a door with a parcel job in hand.
  function arrive(id){
   const s=estate().shift;if(!s||s.kind!=='courier')return null;
-  if(s.stage==='deliver'&&id===s.to){s.stage='return';save();return {ok:true,text:'Signed for. Head back to '+venueById(s.venue).name+' for your pay.',event:'delivered'};}
+  if(s.stage==='deliver'&&id===s.to){s.stage='return';save();return {ok:true,text:'Signed for. Head back to '+find(s.venue).name+' for your pay.',event:'delivered'};}
   if(s.stage==='return'&&id===s.venue)return finishShift();
   return null;
  }
  function quitShift(){const e=estate();if(!e.shift)return false;e.shift=null;save();return true;}
  function objective(){
   const s=estate().shift;if(!s)return null;
-  const v=venueById(s.venue);
+  const v=find(s.venue);
   if(s.kind==='shift')return {title:v.job.title,text:Math.ceil(s.left)+' s left at '+v.name,venue:s.venue};
-  const to=venueById(s.stage==='deliver'?s.to:s.venue);
+  const to=find(s.stage==='deliver'?s.to:s.venue);
   return {title:v.job.title,text:(s.stage==='deliver'?'Deliver to ':'Return to ')+to.name,venue:to.id};
  }
 
@@ -209,7 +226,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
 
  // ---- Counters: what a venue offers right now, and doing it ----
  function menu(id,{hp=100}={}){
-  const v=venueById(id);if(!v)return null;
+  const v=find(id);if(!v)return null;
   accrue();
   const e=estate(),o=owned(id),wallet=purse().wallet,lines=[],actions=[];
   const add=(act,label,why='')=>actions.push({id:act,label,disabled:!!why,why});
@@ -229,6 +246,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
    const why=short(g.price)||(g.heal&&hp>=100?'You are not hungry':'')||(g.wear&&e.wear===g.wear?'You are wearing it':'');
    add('good:'+g.id,g.name+' ('+rupees(g.price)+(g.heal?', +'+g.heal+' health':'')+')',why);
   }
+  if(v.mapped)lines.push('A real place, named as on the map. The room is a stand-in.');
   if(v.rest&&(!v.rest.owner||o)){
    const fee=o?0:v.rest.fee;
    add('rest',fee?'Take a bed ('+rupees(fee)+', full health)':'Rest (full health)',short(fee)||(hp>=100?'You are rested':''));
@@ -237,7 +255,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
   if(v.job&&!o){
    const s=e.shift;
    if(s&&s.venue===id&&s.kind==='shift')lines.push('On shift: '+Math.ceil(s.left)+' s to go. Stay inside.');
-   else if(s&&s.kind==='courier'&&(s.venue===id||s.to===id))lines.push(s.stage==='deliver'?'The parcel is for '+venueById(s.to).name+'.':'Bring the signed slip back here.');
+   else if(s&&s.kind==='courier'&&(s.venue===id||s.to===id))lines.push(s.stage==='deliver'?'The parcel is for '+find(s.to).name+'.':'Bring the signed slip back here.');
    else{const can=canWork(id);add('work',v.job.title+' ('+rupees(wage(id))+')',can.ok?'':can.text);}
    if(s&&s.venue===id)add('quit','Walk off the job');
   }
@@ -256,7 +274,7 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
   return {id,title:v.name,kind:v.kind,owned:!!o,lines,actions};
  }
  function act(id,action,{hp=100}={}){
-  const v=venueById(id);if(!v)return {ok:false,text:'Nothing here.'};
+  const v=find(id);if(!v)return {ok:false,text:'Nothing here.'};
   const item=menu(id,{hp}).actions.find(a=>a.id===action);
   if(!item)return {ok:false,text:'That is not on offer.'};
   if(item.disabled)return {ok:false,text:item.why};
@@ -287,6 +305,6 @@ export function createEconomy({memory,getName,now=()=>Date.now(),random=Math.ran
   return {wallet:purse().wallet,savings:e.savings,property,stakes,total:purse().wallet+e.savings+property+stakes,earned:e.earned,
    owned:Object.keys(e.owned),daily:Object.keys(e.owned).reduce((n,id)=>n+dailyIncome(id),0),due:Object.keys(e.owned).reduce((n,id)=>n+takings(id),0)};
  }
- return {estate,owned,level,takings,dailyIncome,buy,upgrade,upgradeCost,collect,sell,canWork,startShift,finishShift,tick,arrive,quitShift,objective,
+ return {register,estate,owned,level,takings,dailyIncome,buy,upgrade,upgradeCost,collect,sell,canWork,startShift,finishShift,tick,arrive,quitShift,objective,
   wage,rank,accrue,deposit,withdraw,invest,settle,closeStake,menu,act,worth,get wear(){return estate().wear;},get shift(){return estate().shift;}};
 }

@@ -29,3 +29,5 @@ Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
 Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.
 Source credits and terms are at https://github.com/tilezen/joerd/blob/master/docs/attribution.md.
 The generated grids at /assets/elevation.json include the Skadi tile URLs and hashes. Heights are smoothed, then reduced where necessary to keep in-game slopes driveable. They are approximate and unsuitable for navigation.
+
+`pois.json` lists up to 12 named places per map (hotels, clinics, eateries, banks, shops, garages) with their OpenStreetMap ids, built by `tools/build-pois.mjs`. Same licence and attribution: © OpenStreetMap contributors, ODbL 1.0. Interiors shown in the game are generic and not affiliated with these businesses.

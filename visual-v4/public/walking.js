@@ -21,7 +21,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const floor=(x,z)=>world?world.height(x,z):groundHeight(x,z);
  const nearby=()=>world?world.nearby(player):obstacles;
  function setWorld(next,people=[]){
-  world=next;locals=people;
+  world=next;locals=people;estate.setPlace(next?.district?next.place:'street',next);
   footShadows.count=0;
   (next?playerLayer:scene).add(footShadows);
   setTraffic();
@@ -122,10 +122,10 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  // Venues you can walk into: rooms, counters, businesses, jobs and savings (estate.js).
  let outerWorld=null,playerHat=null;
  function playerWear(kind){if(!rigPlayer||rigPlayer.info.state!=='ready')return;if(playerHat){playerHat.parent?.remove(playerHat);playerHat=null;}if(kind)try{playerHat=wearHeadwear(T,playerMesh,rigPlayer.model,kind);}catch(err){console.warn('Headwear unavailable',err);}}
- const estate=createEstate({T,scene,memory:street,getName:()=>name,player,heal:n=>brawl.heal(n),hp:()=>brawl.player.hp,emit:e=>emit(e),wear:playerWear,
+ const estate=createEstate({T,scene,layer:playerLayer,memory:street,getName:()=>name,player,heal:n=>brawl.heal(n),hp:()=>brawl.player.hp,emit:e=>emit(e),wear:playerWear,
   talker:()=>nearest?.enabled&&nearest.rig?.info.state==='ready'?distance(nearest):Infinity,
   busy:()=>falling()||brawl.fighting||brawl.player.down||!!guess||!!pitchActor,
-  world:{outdoors:()=>!world?.district,set(room){outerWorld={world,locals};world=room;locals=[];},restore(){if(!outerWorld)return;world=outerWorld.world;locals=outerWorld.locals;outerWorld=null;}}});
+  world:{outdoors:()=>!world?.interior,set(room){outerWorld={world,locals};world=room;locals=[];},restore(){if(!outerWorld)return;world=outerWorld.world;locals=outerWorld.locals;outerWorld=null;}}});
  // E at a door or a counter belongs to the venue; anywhere else it still starts a conversation.
  addEventListener('keydown',e=>{if(!active||keyTargetIsText(e.target)||!$('#game-menu').hidden)return;if(estate.key(e)||e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&estate.use()){e.preventDefault();e.stopImmediatePropagation();}},true);
  const actorNames=Object.fromEntries(NPC_PROFILES.map(p=>[p.id,p.name]));
@@ -405,7 +405,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(guess&&(!nearest||nearest.profile!==guess.host||distance(nearest)>CHAT_RANGE+1.5||brawl.fighting))closeGuess();
  }
  function streetHint(){
-  if(world?.district)return world.interior?'Indoors. The street cannot see you in here.':'Named characters, fights and guess who are on Asan street.';
+  if(world?.district)return world.interior?'Indoors. The street cannot see you in here.':'Named characters and fights are on Asan street. Signed doors here are real mapped places (E).';
   if(brawl.player.down)return 'Knocked out.';
   if(brawl.fighting)return 'X punch · Z heavy · Space block · Ctrl dodge · walk away to end it';
   const a=nearActor();

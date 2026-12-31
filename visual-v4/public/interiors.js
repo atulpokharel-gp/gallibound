@@ -38,7 +38,7 @@ export const roomFor=kind=>ROOMS[kind]??ROOMS.shop;
 function useSpot(room){const [u,w,su]=room.items[0];return {u:u-su/2-.55,w};}
 
 export function buildRoom(venue){
- const room=roomFor(venue.kind),door=doorOf(venue),side=venue.side;
+ const room=roomFor(venue.kind),door=doorOf(venue),side=venue.side,floorY=venue.floorY??FLOOR_Y;
  // Room frame -> world. The entrance wall is the street side.
  const at=(u,w)=>({x:door.x+side*(u+.4),z:venue.z+w});
  const solids=[],pieces=[];
@@ -50,24 +50,45 @@ export function buildRoom(venue){
  const a=at(0,-room.w/2),b=at(room.d,room.w/2);
  const bounds={minX:Math.min(a.x,b.x),maxX:Math.max(a.x,b.x),minZ:a.z,maxZ:b.z};
  const spot=useSpot(room),use=at(spot.u,spot.w),entry=at(.75,0);
- return {venue,room,side,bounds,solids,pieces,use:{...use,label:room.label},entry:{...entry,heading:side>0?Math.PI/2:-Math.PI/2},exit:at(.35,0),depth:room.d,width:room.w};
+ return {venue,room,side,floorY,bounds,solids,pieces,use:{...use,label:room.label},entry:{...entry,heading:side>0?Math.PI/2:-Math.PI/2},exit:at(.35,0),depth:room.d,width:room.w};
 }
 
 // The object walking.js steers by while you are indoors, shaped like createWalkWorld's.
 export function roomWorld(built){
- const {bounds,solids}=built,limits={minX:bounds.minX+.3,maxX:bounds.maxX-.3,minZ:bounds.minZ+.3,maxZ:bounds.maxZ-.3,radius:.28};
+ const {bounds,solids,floorY}=built,limits={minX:bounds.minX+.3,maxX:bounds.maxX-.3,minZ:bounds.minZ+.3,maxZ:bounds.maxZ-.3,radius:.28};
  function adjustCamera(eye,focus){
-  const top=FLOOR_Y+CEILING-.25,pad=.22;
+  const top=floorY+CEILING-.25,pad=.22;
   let t=1;
   const fit=(from,to,min,max)=>{const d=to-from;if(d>0&&to>max)t=Math.min(t,(max-from)/d);else if(d<0&&to<min)t=Math.min(t,(min-from)/d);};
-  fit(focus.x,eye.x,bounds.minX+pad,bounds.maxX-pad);fit(focus.z,eye.z,bounds.minZ+pad,bounds.maxZ-pad);fit(focus.y,eye.y,FLOOR_Y+.3,top);
+  fit(focus.x,eye.x,bounds.minX+pad,bounds.maxX-pad);fit(focus.z,eye.z,bounds.minZ+pad,bounds.maxZ-pad);fit(focus.y,eye.y,floorY+.3,top);
   t=Math.max(0,t);
   if(t<1)eye.set(focus.x+(eye.x-focus.x)*t,focus.y+(eye.y-focus.y)*t,focus.z+(eye.z-focus.z)*t);
  }
- return {interior:true,district:true,venue:built.venue.id,limits,height:()=>FLOOR_Y+.02,nearby:()=>solids,adjustCamera};
+ return {interior:true,district:true,venue:built.venue.id,limits,height:()=>floorY+.02,nearby:()=>solids,adjustCamera};
 }
 export const insideRoom=(built,x,z)=>canStand(x,z,built.solids,null,roomWorld(built).limits);
 
+// Where a mapped place gets its door: the nearest spot to its map position a person can stand on.
+export function doorSpot(x,z,canStandAt,reach=30){
+ if(canStandAt(x,z))return {x,z};
+ for(let r=1.5;r<=reach;r+=1.5)for(let i=0;i<16;i++){const a=i*Math.PI/8,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;if(canStandAt(px,pz))return {x:Math.round(px*100)/100,z:Math.round(pz*100)/100};}
+ return null;
+}
+// Better: the kerb of the nearest mapped street, on the side the place is on, so the door can be walked to.
+export function streetDoor(x,z,streets,canStandAt,reach=45){
+ let best=null;
+ for(const s of streets??[])for(let i=1;i<s.p.length;i++){
+  const [ax,az]=s.p[i-1],[bx,bz]=s.p[i],u=bx-ax,v=bz-az,sq=u*u+v*v||1,t=Math.max(0,Math.min(1,((x-ax)*u+(z-az)*v)/sq)),px=ax+u*t,pz=az+v*t,d=Math.hypot(x-px,z-pz);
+  if(!best||d<best.d)best={d,px,pz,w:s.w??4};
+ }
+ if(!best||best.d>reach)return doorSpot(x,z,canStandAt);
+ const k=best.d>0?Math.min(best.d,Math.max(0,best.w/2-.6))/best.d:0;
+ for(const f of [k,k*.5,0]){
+  const sx=Math.round((best.px+(x-best.px)*f)*100)/100,sz=Math.round((best.pz+(z-best.pz)*f)*100)/100;
+  if(canStandAt(sx,sz))return {x:sx,z:sz};
+ }
+ return doorSpot(best.px,best.pz,canStandAt);
+}
 export function nearestDoor(x,z,venues=VENUES){
  let best=null;
  for(const v of venues){const d=doorOf(v),dist=Math.hypot(d.x-x,d.z-z);if(dist<=DOOR_REACH&&(!best||dist<best.dist))best={venue:v,door:d,dist};}

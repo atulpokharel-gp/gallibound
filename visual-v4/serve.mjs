@@ -89,6 +89,7 @@ const assets=new Map([
 ['/place-mode.js',['./public/place-mode.js','text/javascript']],
 ['/place-life.js',['./public/place-life.js','text/javascript']],
 ['/places/landmarks.json',['../data/geo/places/landmarks.json','application/json']],
+['/places/pois.json',['../data/geo/places/pois.json','application/json']],
 ['/place-landmarks.js',['./public/place-landmarks.js','text/javascript']],
 ['/landmark-models.js',['./public/landmark-models.js','text/javascript']],
 ['/place-flora.js',['./public/place-flora.js','text/javascript']],

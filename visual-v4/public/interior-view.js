@@ -1,5 +1,5 @@
 // Draws the rooms from interiors.js and the door signs on the street. Original procedural geometry.
-import {FLOOR_Y,CEILING} from './interiors.js';
+import {CEILING} from './interiors.js';
 
 function textTexture(T,text,{w=512,h=128,bg='#17222b',fg='#ffe9bd',font='bold 62px system-ui'}={}){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
@@ -11,9 +11,9 @@ function textTexture(T,text,{w=512,h=128,bg='#17222b',fg='#ffe9bd',font='bold 62
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;
 }
 
-export function createInteriorView(T,scene){
- const rooms=new Map(),signs=new T.Group(),box=new T.BoxGeometry(1,1,1),mats=new Map();
- signs.name='venue-signs';scene.add(signs);
+export function createInteriorView(T,scene,layer=scene){
+ const rooms=new Map(),signs=new T.Group(),markers=new T.Group(),box=new T.BoxGeometry(1,1,1),mats=new Map();
+ signs.name='venue-signs';scene.add(signs);markers.name='mapped-places';layer.add(markers);
  const mat=(color,opts={})=>{const key=color+JSON.stringify(opts);if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color,roughness:.82,metalness:0,...opts}));return mats.get(key);};
  function block(group,m,x,y,z,sx,sy,sz){const mesh=new T.Mesh(box,m);mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);group.add(mesh);return mesh;}
 
@@ -32,12 +32,12 @@ export function createInteriorView(T,scene){
   g.userData={ring,venue};signs.add(g);setOwned(venue.id,owned);return g;
  }
  function setOwned(id,owned){const g=signs.getObjectByName('sign-'+id);if(g)g.userData.ring.material.color.set(owned?0xffd58a:0x63e5ba);}
- function pulse(now,nearId){for(const g of signs.children){const r=g.userData.ring;r.material.opacity=g.userData.venue.id===nearId?.95:.45+.2*Math.sin(now/420);r.scale.setScalar(g.userData.venue.id===nearId?1.25:1);}}
+ function pulse(now,nearId){for(const g of [...signs.children,...markers.children]){const r=g.userData.ring;r.material.opacity=g.userData.venue.id===nearId?.95:.45+.2*Math.sin(now/420);r.scale.setScalar(g.userData.venue.id===nearId?1.25:1);}}
 
  function room(built){
   const id=built.venue.id;if(rooms.has(id))return rooms.get(id);
   const g=new T.Group();g.name='room-'+id;
-  const {bounds,room:spec,side}=built,cx=(bounds.minX+bounds.maxX)/2,cz=(bounds.minZ+bounds.maxZ)/2,sx=bounds.maxX-bounds.minX,sz=bounds.maxZ-bounds.minZ;
+  const {bounds,room:spec,side,floorY:FLOOR_Y}=built,cx=(bounds.minX+bounds.maxX)/2,cz=(bounds.minZ+bounds.maxZ)/2,sx=bounds.maxX-bounds.minX,sz=bounds.maxZ-bounds.minZ;
   const wall=mat(spec.wall,{roughness:.95}),trim=mat(0x3a2e26);
   block(g,mat(spec.floor,{roughness:.7}),cx,FLOOR_Y-.05,cz,sx+.4,.1,sz+.4);
   block(g,mat(0xf1ede2,{roughness:1}),cx,FLOOR_Y+CEILING+.05,cz,sx+.4,.1,sz+.4);
@@ -69,8 +69,19 @@ export function createInteriorView(T,scene){
    const x=bounds.minX+sx*f,lamp=new T.PointLight(0xffe2b0,26,16,1.6);lamp.position.set(x,FLOOR_Y+CEILING-.45,cz);g.add(lamp);
    block(g,new T.MeshBasicMaterial({color:0xfff0cc}),x,FLOOR_Y+CEILING-.12,cz,.5,.08,.5);
   }
-  g.userData={spot,mat:mat2};g.visible=false;scene.add(g);rooms.set(id,g);return g;
+  g.userData={spot,mat:mat2};g.visible=false;layer.add(g);rooms.set(id,g);return g;
+ }
+ // Real mapped places in the districts: a name board that always faces you, and a ring to stand on.
+ const KIND_BG={hotel:'#3b2f5c',clinic:'#7a2f2f',bank:'#1f4d3a',cafe:'#6b3f1f',shop:'#1f3f5c',tailor:'#5c1f4d',garage:'#3a3a3a'};
+ function clearMarkers(){for(const g of [...markers.children]){g.traverse(o=>{o.material?.map?.dispose();o.material?.dispose?.();});markers.remove(g);}for(const [id,g] of [...rooms])if(id.startsWith('poi:')){layer.remove(g);rooms.delete(id);}}
+ function addMarker(venue,door,ground){
+  const g=new T.Group(),map=textTexture(T,venue.sign,{w:768,h:144,bg:KIND_BG[venue.kind]??'#17222b'});
+  const board=new T.Sprite(new T.SpriteMaterial({map,depthWrite:false}));board.position.set(door.x+.9,ground+3.3,door.z);board.scale.set(3,.56,1);g.add(board);
+  const pole=new T.Mesh(box,mat(0x2a2a2a));pole.position.set(door.x+.9,ground+1.5,door.z);pole.scale.set(.05,3,.05);g.add(pole);
+  const ring=new T.Mesh(new T.RingGeometry(.34,.5,28),new T.MeshBasicMaterial({color:0x63e5ba,transparent:true,opacity:.8,depthWrite:false,side:T.DoubleSide}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(door.x,ground+.09,door.z);g.add(ring);
+  g.userData={ring,venue};markers.add(g);return g;
  }
  function show(built,on){const g=room(built);g.visible=on;return g;}
- return {addSign,setOwned,pulse,room,show,signs};
+ return {addSign,setOwned,pulse,room,show,signs,markers,addMarker,clearMarkers};
 }

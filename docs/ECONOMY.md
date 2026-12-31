@@ -17,6 +17,15 @@ Everything is saved in the browser with the rest of the street save, per player 
 | Tin Roof Auto Works | Riverside Homes | Helper shifts · buy for रू4200 |
 | Riverside flat | Riverside Homes | Buy for रू3000: free rest, and it earns rent |
 
+## Real places in the mapped districts
+
+In the 31 mapped districts, up to 12 real places per district carry their mapped name on a board: hotels, clinics and pharmacies, places to eat, banks, shops, tailors and garages (Himalayan Java in Thamel, Bir Hospital on New Road, Leopold Cafe in Colaba, and so on). Walk to the green ring under the board and press **E**.
+
+- Names and positions come from OpenStreetMap (ODbL) via `node tools/build-pois.mjs`, which writes `data/geo/places/pois.json`. 29 of 31 districts have at least one; Mangalsen and Chainpur have none mapped.
+- The door is put on the kerb of the nearest mapped street, so it can always be walked to. It marks where the place is, not where its real entrance is.
+- Hotels sell a bed, clinics treat you, cafes and shops sell food, tailors sell headwear, banks are a branch of your savings account. Real businesses cannot be bought and offer no jobs. The game is not affiliated with any of them.
+- Check: `python tools/check-district-places.py [screenshot-dir] [place-id]`.
+
 ## Rules
 
 - **Trading days.** One trading day passes every real hour, also while the browser is closed. A business you own fills its till at its daily rate for up to 24 trading days; come back and empty it.
@@ -38,6 +47,6 @@ Everything is saved in the browser with the rest of the street save, per player 
 ## Limits
 
 - Rooms are simple furnished boxes kept below the street, not the insides of the facades you see. There is no staff figure behind the counter yet.
-- Buildings in the 31 mapped districts are not enterable yet.
+- In the mapped districts only the signed places (up to 12 per district) can be entered, and their rooms are generic stand-ins.
 - The garage does not repair or respray your car yet.
 - Prices and odds are a first balance pass and have not been play-tested for long sessions.
