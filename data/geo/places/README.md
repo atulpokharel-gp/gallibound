@@ -15,7 +15,7 @@ locally in `backups/osm-raw/`, are not served, and are not part of the published
 Query data: ways tagged highway, building, natural=water, waterway, leisure/landuse/natural green, and tree nodes, plus building relations (outer rings only).
 
 ## Honest limits
-- Place geometry stores horizontal coordinates. V4 adds a separate offline elevation layer in Darjeeling, Udaipur, Pokhara, Butwal and the Kathmandu Valley. The other maps are flat.
+- Place geometry stores horizontal coordinates. V4 adds a separate offline elevation layer in Darjeeling, Udaipur, Pokhara, Butwal, the Kathmandu Valley and all nine Far-Western locations. The other maps are flat.
 - **Heights are partly estimated.** Real `height` / `building:levels` are used when mapped (`hs:1`); otherwise a labelled estimate (`hs:0`). Facade textures and windows are generic art, not photographs of the real buildings.
 - **Coverage depends on what OSM contributors have mapped.** Several Indian old-city areas have few mapped building footprints, so they look sparse. Multipolygon holes, inner courtyards and split relation rings are omitted.
 - **Water is visual only** (no collision). Bridges and tunnels are skipped.

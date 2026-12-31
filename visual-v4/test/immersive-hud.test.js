@@ -20,9 +20,9 @@ test('menu toggles focus, clears held controls and cancels unsent microphone on 
  const fragment=code.slice(code.indexOf('const gameMenu='),code.indexOf('let isTextTarget='));
  const run=new Function('$','keys','document','walking','focusGame','doorTransition',fragment+';return {setGameMenu,clearInput};');
  const {setGameMenu}=run(nodes,keys,document,walking,()=>focus++,null);
- setGameMenu(true);assert.equal(nodes('#game-menu').hidden,false);assert.equal(nodes('#map-toggle')['aria-expanded'],'true');assert.ok(nodes('#menu-close').focused);assert.equal(keys.forward,false);assert.equal(keys.brake,false);assert.equal(cleared,1);
+ setGameMenu(true);assert.equal(nodes('#game-menu').hidden,false);assert.equal(nodes('#hud-menu')['aria-expanded'],'true');assert.ok(nodes('#menu-close').focused);assert.equal(keys.forward,false);assert.equal(keys.brake,false);assert.equal(cleared,1);
  setGameMenu(true,{conversation:true});assert.equal(nodes('#chat-drawer').open,true);assert.ok(nodes('#npc-message').focused);
- setGameMenu(false);assert.equal(nodes('#game-menu').hidden,true);assert.equal(focus,1);assert.equal(dismiss,1);assert.equal(nodes('#map-toggle')['aria-expanded'],'false');
+ setGameMenu(false);assert.equal(nodes('#game-menu').hidden,true);assert.equal(focus,1);assert.equal(dismiss,1);assert.equal(nodes('#hud-menu')['aria-expanded'],'false');
 });
 test('text focus protects typing, H/Esc menu, F mode and E conversation remain explicit',()=>{
  assert.ok(code.indexOf('if(isTextTarget(e.target))return;')<code.indexOf("if(e.code==='KeyV'&&walking?.active)"));

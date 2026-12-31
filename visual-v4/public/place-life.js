@@ -1,5 +1,6 @@
 // Local ambient traffic. Place routes are independent of the Asan loop and its parked fleet.
 import {buildingIndex,boxPolygon} from './places.js';
+import {gatesFor,circuitStop} from './road-network.js';
 import {TRAFFIC_TYPES} from './traffic-sim.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -40,6 +41,7 @@ function corridors(roads){
 export function buildRoutes(place,boxes){
  const index=buildingIndex({buildings:boxes?boxes.map(b=>({p:boxPolygon(b)})):place.buildings},12);
  const cars=[],walks=[];
+ const corridor=circuitStop(place.id)&&gatesFor(place.id)[1];
  function trace(road,side,walking){
   const half=road.w/2,offset=walking?side*(half+.32):road.o||road.w<4.6?0:side*half*.5;
   const path=side<0&&!walking?road.p.slice().reverse():road.p;
@@ -47,7 +49,17 @@ export function buildRoutes(place,boxes){
   for(let i=1;i<path.length;i++){
    const [x,z]=path[i-1],dx=path[i][0]-x,dz=path[i][1]-z,len=Math.hypot(dx,dz);
    if(len<.05)continue;
-   const shift=walking?offset:Math.abs(offset),steps=Math.ceil(len/2);
+   // Leave room to pass through a wide one-way gate. Keep its traffic
+   // to the left of the signed line, even on a slightly curved carriageway.
+   let shift=walking?offset:Math.abs(offset);
+   if(corridor&&!walking&&road.o&&road.w>=7.5){
+    const alignment=(dx*corridor.dx+dz*corridor.dz)/len;
+    const lateral=(x-corridor.x)*corridor.dz-(z-corridor.z)*corridor.dx;
+    if(Math.abs(alignment)>.97&&Math.abs(lateral)<2){
+     shift=clamp(2.55-lateral*Math.sign(alignment),1.5,road.w/2-1.15);
+    }
+   }
+   const steps=Math.ceil(len/2);
    for(let k=0;k<=steps;k++)points.push({x:x+dx*k/steps+dz*shift/len,z:z+dz*k/steps-dx*shift/len});
   }
   let run=[];
@@ -106,6 +118,7 @@ export function createPlaceLife(place,boxes,terrain){
    for(const route of routes){
     for(let s=4+random()*4;s<route.length-4;s+=walking?12:19){
      const p=pose(route,s),d=distance(p,player);
+     if(player.parked&&inside(p,player.parked,walking?1:4))continue;
      if(d<(initial?(walking?4:10):(walking?16:23))||d>160)continue;
      if(initial&&!walking&&d<16&&((p.x-player.x)*Math.sin(player.heading)+(p.z-player.z)*Math.cos(player.heading))<0)continue;
      if(!initial&&d<(walking?42:77)&&inView(p))continue;
@@ -150,7 +163,7 @@ export function createPlaceLife(place,boxes,terrain){
    const next=a.s+dt*a.cruise*a.dir;
    if(next<0||next>a.route.length){a.dir*=-1;a.wait=.6+random()*1.4;}
    const p=pose(a.route,a.s+a.dir*.65,a.dir);
-   const blocked=inside(p,player,.65)||vehicles.some(v=>inside(p,v,.55))||
+   const blocked=inside(p,player,.65)||(player.parked&&inside(p,player.parked,.65))||vehicles.some(v=>inside(p,v,.55))||
     people.some(b=>a!==b&&distance(p,b)<.58);
    if(blocked&&a.wait===0){a.dir*=-1;a.wait=.45;}
    a.speed=a.wait>0?0:a.cruise;
@@ -191,7 +204,7 @@ export function createPlaceLife(place,boxes,terrain){
    // Probe the upcoming lane rather than the straight heading on winding roads.
    for(let d=v.length*.5;d<Math.min(end+v.length*.5,16);d+=.9){
     const p=pose(v.route,v.s+d),width=v.width/2+.22;
-    if(inside(p,player,width)||nearby.some(o=>inside(p,o,width))||
+    if(inside(p,player,width)||(player.parked&&inside(p,player.parked,width))||nearby.some(o=>inside(p,o,width))||
        walkers.some(a=>distance(a,p)<width+.4)){
      gap=d-v.length*.5;break;
     }

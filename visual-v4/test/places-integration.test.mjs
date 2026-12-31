@@ -36,20 +36,23 @@ test('path traversal, unknown ids and non-GET are refused; CSP is unchanged and 
 });
 
 test('every module the places layer imports is served (no 404 at runtime)',async()=>{
- const seen=new Set(),queue=['/place-mode.js','/place-world.js','/places.js','/vendor/loaders/HDRLoader.js'];
+ const seen=new Set(),queue=['/atlas.js','/gps.js','/asan-city.js','/road-network.js','/road-gate.js','/pipal-danda.js','/travel-stop.js','/world-graph.js','/place-mode.js','/place-world.js','/places.js','/vendor/loaders/HDRLoader.js'];
  while(queue.length){const p=queue.shift();if(seen.has(p))continue;seen.add(p);const r=await get(p);assert.equal(r.status,200,p);assert.match(r.type,/javascript/);
   for(const m of r.body.toString().matchAll(/(?:from\s+|import\()\s*'(\/[^']+)'/g))queue.push(m[1]);}
  assert.ok(seen.has('/vendor/three.module.js')&&seen.has('/vendor/utils/BufferGeometryUtils.js'));
 });
 
-test('drive.js wiring: places hooks present, original minimap function untouched, street controls guarded in place mode',()=>{
+test('drive.js wiring: places hooks present, shared navigation for street and mapped districts, street controls guarded in place mode',()=>{
  const src=readFileSync(new URL('public/drive.js',root),'utf8');
  assert.ok(src.includes("import('/place-mode.js')"));
- assert.ok(src.includes('function renderMap(p,heading){if(placeMode?.active&&placeMode.drawMap(map,p,heading))return;drawMap(p,heading);}'));
+ assert.ok(src.includes('atlas.update(placeMode,p,heading,travelStop?.site,worldGraph,actors)'));
+ assert.ok(src.includes('const actors=placeMode?.active?placeMode.mapActors:'));
  assert.equal((src.match(/groundSize:activeGround/g)||[]).length,3);assert.equal((src.match(/groundSize:500/g)||[]).length,0);
- assert.match(src,/async function toggleWalk\(\)\{\r?\n if\(placeMode\?\.active\)/);assert.match(src,/async function toggleAuto\(\)\{\r?\n if\(placeMode\?\.active\)/);
+ assert.ok(src.includes('createWalkWorld(placeMode?.place??quarter'));
+ assert.ok(src.includes('walking.setTraffic([...frame.vehicles,...law.units].map(toWalkObstacle),[currentVehicle()],frame.people)'));
+ assert.match(src,/async function toggleAuto\(\)\{\r?\n if\(placeMode\?\.active\)/);
  assert.match(src,/function cityFrame\([^)]*\)\{cityTime\(clockMinutes\+dt\*\.45\);if\(placeMode\?\.active\)/);
- assert.ok(src.includes('keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup])'));
+ assert.ok(src.includes('keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup,stopLayer])'));
  assert.ok(src.includes('createTrafficRenderer(streetActors,22,vehicleArt)'));
  const html=readFileSync(new URL('public/index.html',root),'utf8');assert.match(html,/id="place-respawn"/);
 });

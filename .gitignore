@@ -26,6 +26,7 @@
 /visual-v4/npc-voice-smoke.mjs
 /visual-v4/*.md
 !/visual-v4/PLACES.md
+!/visual-v4/WORLD.md
 !/visual-v4/MULTIPLAYER.md
 !/visual-v4/WEATHER.md
 !/visual-v4/LOCAL_RELEASE.md

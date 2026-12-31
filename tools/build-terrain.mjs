@@ -8,8 +8,8 @@ await mkdir(cache,{recursive:true});
 const catalog=JSON.parse(await readFile(new URL('../data/geo/places/index.json',import.meta.url)));
 const spacing=20,half=320,metres=6371008.8*Math.PI/180;
 const tiles=new Map(),sources={},places={};
-for(const {id,lat,lon} of catalog.places){
- if(!/^(kathmandu|patan|bhaktapur|pokhara|butwal|darjeeling|udaipur)-/.test(id))continue;
+for(const {id,lat,lon,region} of catalog.places){
+ if(region!=='Sudurpashchim'&&!/^(kathmandu|patan|bhaktapur|pokhara|butwal|darjeeling|udaipur)-/.test(id))continue;
  const north=Math.floor(lat),east=Math.floor(lon),code='N'+north+'E'+String(east).padStart(3,'0');
  if(!tiles.has(code)){
   const name=code+'.hgt.gz',file=new URL(name,cache);

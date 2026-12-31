@@ -39,19 +39,20 @@ export const CHAT_RANGE=3.2,WAIT_RANGE=4.8;
 export function npcWait(distance,now,state,engaged=false){if(engaged||distance<=WAIT_RANGE){state.waitUntil=now+3000;return true;}return now<(state.waitUntil??0);}
 
 export const ENTER_RANGE=1.15;
-export function planExit(snapshot,obstacles=[],people=[],dimensions=null,doorSide=1){
+export function planExit(snapshot,obstacles=[],people=[],dimensions=null,doorSide=1,world=null){
  const p=snapshot?.position,q=snapshot?.rotation;
  if(!p||!q||!Number.isFinite(snapshot.speedMps)||Math.abs(snapshot.speedMps)>.25||Math.abs(snapshot.velocity?.y??0)>.35)return{ok:false,reason:'Stop the car completely before exiting.'};
- if(1-2*(q.x*q.x+q.z*q.z)<.90||p.y>Math.max(1.7,Number(dimensions?.height??0)*.8+.5))return{ok:false,reason:'The vehicle must be upright and settled.'};
+ if(1-2*(q.x*q.x+q.z*q.z)<.90||p.y-(world?.height(p.x,p.z)??0)>Math.max(1.7,Number(dimensions?.height??0)*.8+.5))return{ok:false,reason:'The vehicle must be upright and settled.'};
  const heading=Math.atan2(2*(q.x*q.z+q.w*q.y),1-2*(q.x*q.x+q.y*q.y)),c=Math.cos(heading),s=Math.sin(heading);
  const w=Number.isFinite(dimensions?.width)?dimensions.width:2.18,d=Number.isFinite(dimensions?.length)?dimensions.length:4.15;
  const body={x:p.x,z:p.z,w,d,heading};
  const side=(w/2+.48)*(doorSide===-1?-1:1),seatZ=snapshot.preset==='motorcycle'||snapshot.preset==='rickshaw'||snapshot.preset==='tempo'?0:snapshot.preset==='bus'?d*.25:dimensions?(-d*.12-.28):.48;
  const exit={x:p.x+side*c+seatZ*s,z:p.z-side*s+seatZ*c,heading:heading+(doorSide===-1?-1:1)*Math.PI/2,speed:0};
- const clear=[...obstacles,body];if(!canStand(exit.x,exit.z,clear,people,WORLD_WALK_LIMITS))return{ok:false,reason:'Driver-side exit blocked. Park with room beside the car.'};
- return {ok:true,exit,body,heading,preset:snapshot.preset,position:{...p},rotation:{...q},damage:snapshot.damage?structuredClone(snapshot.damage):null};
+ const limits=world?.limits??WORLD_WALK_LIMITS;
+ const clear=[...obstacles,body];if(!canStand(exit.x,exit.z,clear,people,limits))return{ok:false,reason:'Driver-side exit blocked. Park with room beside the car.'};
+ return {ok:true,exit,body,heading,limits,preset:snapshot.preset,position:{...p},rotation:{...q},damage:snapshot.damage?structuredClone(snapshot.damage):null};
 }
-export function canReenter(player,park,obstacles=[],people=[]){if(!park?.ok)return false;const d=Math.hypot(player.x-park.exit.x,player.z-park.exit.z);if(d>ENTER_RANGE)return false;const all=[...obstacles,park.body];for(let i=0;i<=10;i++){const t=i/10;if(!canStand(player.x+(park.exit.x-player.x)*t,player.z+(park.exit.z-player.z)*t,all,people,WORLD_WALK_LIMITS))return false;}return true;}
+export function canReenter(player,park,obstacles=[],people=[]){if(!park?.ok)return false;const d=Math.hypot(player.x-park.exit.x,player.z-park.exit.z);if(d>ENTER_RANGE)return false;const all=[...obstacles,park.body];for(let i=0;i<=10;i++){const t=i/10;if(!canStand(player.x+(park.exit.x-player.x)*t,player.z+(park.exit.z-player.z)*t,all,people,park.limits??WORLD_WALK_LIMITS))return false;}return true;}
 // Find the nearest clear, stopped vehicle seat without teleporting the pedestrian.
 export function vehicleEntryPlan(vehicle){
  if(!vehicle||!Number.isFinite(vehicle.x)||!Number.isFinite(vehicle.z)||!Number.isFinite(vehicle.heading)||!Number.isFinite(vehicle.speed)||Math.abs(vehicle.speed)>.15)return null;
@@ -67,7 +68,7 @@ export function selectEntryVehicle(player,vehicles=[],obstacles=[],people=[]){
  const h=plan.heading,c=Math.cos(h),s=Math.sin(h),side=plan.body.w/2+.48,dx=plan.exit.x-plan.body.x,dz=plan.exit.z-plan.body.z;
  const along=dx*s+dz*c,positions=vehicle.type==='motorcycle'?[-.32,0,.32]:[along];
  for(const lateral of [-1,1])for(const forward of positions)plans.push({...plan,exit:{...plan.exit,x:plan.body.x+lateral*side*c+forward*s,z:plan.body.z-lateral*side*s+forward*c,heading:h+lateral*Math.PI/2}});
- for(const candidate of plans){if(!canReenter(player,candidate,others,people)||!doorSweepClear(vehicle,doorSideAt(vehicle,candidate.exit),others,people))continue;
+ for(const candidate of plans){if(!canReenter(player,candidate,others,people)||!doorSweepClear(vehicle,doorSideAt(vehicle,candidate.exit),others,people,candidate.limits))continue;
  const distance=Math.hypot(player.x-candidate.exit.x,player.z-candidate.exit.z);
  if(!best||distance<best.distance||(distance===best.distance&&vehicle.id<best.vehicle.id))best={vehicle,plan:candidate,distance};}
  }return best;
@@ -93,10 +94,10 @@ export function driverProfile(vehicle){const n=Math.max(0,(Number(String(vehicle
 export const hasHingedDoor=type=>!['motorcycle','rickshaw','tempo'].includes(type);
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 export function doorSideAt(vehicle,point){const dx=point.x-vehicle.x,dz=point.z-vehicle.z;return dx*Math.cos(vehicle.heading)-dz*Math.sin(vehicle.heading)>=0?1:-1;}
-export function doorSweepClear(vehicle,side,obstacles=[],people=[]){
+export function doorSweepClear(vehicle,side,obstacles=[],people=[],limits=WORLD_WALK_LIMITS){
  if(!hasHingedDoor(vehicle.type))return true;
  const c=Math.cos(vehicle.heading),s=Math.sin(vehicle.heading),hinge=vehicle.length*(vehicle.type==='bus'?.43:vehicle.id==='player-initial'?.27:.17),span=vehicle.length*(vehicle.type==='bus'?.19:vehicle.id==='player-initial'?.28:.29);
- const others=obstacles.filter(o=>o.id!==vehicle.id),bounds={...WORLD_WALK_LIMITS,radius:.11};
+ const others=obstacles.filter(o=>o.id!==vehicle.id),bounds={...limits,radius:.11};
  for(let a=0;a<=8;a++){const angle=a/8*1.14;for(let t=1;t<=6;t++){const length=span*t/6,lx=side*(vehicle.width/2+length*Math.sin(angle)),lz=hinge-length*Math.cos(angle),x=vehicle.x+lx*c+lz*s,z=vehicle.z-lx*s+lz*c;
  if(!canStand(x,z,others,people,bounds))return false;}}
  return true;
@@ -163,7 +164,7 @@ export function moveTaskNpc(task,npc,target,dt,obstacles,people,speed=1.05){if(!
 
 // Original in-game lane assistance, using only simulated world geometry and actual
 // Rapier controls. It deliberately stops before the small loop's U-turns.
-export const DEFAULT_AUTO_ROAD=Object.freeze({laneX:2.55,turnSouth:-26,turnNorth:128,crosswalkZ:63,stopOffset:3.5,speedLimit:30/3.6,wetLimit:24/3.6,bumpLimit:3.4,speedBumps:[23,96],roadHalfWidth:5.75});
+export const DEFAULT_AUTO_ROAD=Object.freeze({laneX:2.55,turnSouth:-30,turnNorth:128,crosswalkZ:63,stopOffset:3.5,speedLimit:30/3.6,wetLimit:24/3.6,bumpLimit:3.4,speedBumps:[23,96],roadHalfWidth:5.75});
 const angleWrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
 const vehicleYaw=q=>Math.atan2(2*(q.x*q.z+q.w*q.y),1-2*(q.x*q.x+q.y*q.y));
 function autoPose(snapshot){
@@ -256,4 +257,41 @@ export class NpcConversation {
  valid(actor,name){return !!this.actor&&this.actor===actor&&this.name===name&&this.now()<this.expires&&this.count<8;}
  begin(actor,name){return this.valid(actor,name)?{generation:this.generation,turns:this.turns.map(t=>({...t})),language:this.language}:null;}
  record(token,user,assistant,language){if(!token||token.generation!==this.generation||!this.valid(this.actor,this.name))return false;this.count++;this.language=language||this.language;this.expires=this.now()+120000;const pair=memoryPair({user,assistant});if(pair)this.turns=[...this.turns,pair].slice(-MEMORY_PAIR_CAP);return !!pair;}
+}
+
+// Share the active driving world's colliders. Query a small neighbourhood for
+// movement, camera and door sweeps instead of testing every building per step.
+export function createWalkWorld(place,terrain,boxes,streetProps=[]){
+ const district=place.id!=='street',half=place.half-.4;
+ const limits={minX:-half,maxX:half,minZ:-half,maxZ:half,radius:.28};
+ const height=district?(x,z)=>(terrain?.height(x,z)??0)+.055:
+  (x,z)=>Math.abs(x)<8.5&&z>=-35&&z<=136?groundHeight(x,z):.04;
+ const walls=boxes.filter(b=>b.height>.2).map(b=>({
+  x:b.x,z:b.z,w:b.width,d:b.depth,heading:b.yaw??0
+ }));
+ if(!district){
+  walls.push(...streetProps);
+  for(const [x,z] of place.trees??[])walls.push({x,z,w:.44,d:.44});
+ }
+ const grid=new Map(),cell=n=>Math.floor(n/16);
+ for(const wall of walls){
+  const r=Math.hypot(wall.w,wall.d)/2+10;
+  for(let i=cell(wall.x-r);i<=cell(wall.x+r);i++)for(let j=cell(wall.z-r);j<=cell(wall.z+r);j++){
+   const key=i+','+j;
+   if(!grid.has(key))grid.set(key,[]);
+   grid.get(key).push(wall);
+  }
+ }
+ const nearby=({x,z})=>grid.get(cell(x)+','+cell(z))??[];
+ function adjustCamera(eye,focus){
+  const walls=nearby(focus),dx=eye.x-focus.x,dz=eye.z-focus.z,dy=eye.y-focus.y;
+  const bounds={...limits,radius:.16};
+  for(let i=1;i<=32;i++){
+   const t=i/32,x=focus.x+dx*t,z=focus.z+dz*t;
+   if(canStand(x,z,walls,null,bounds)&&focus.y+dy*t>=height(x,z)+.25)continue;
+   const k=(i-1)/32;
+   eye.set(focus.x+dx*k,focus.y+dy*k,focus.z+dz*k);break;
+  }
+ }
+ return {district,limits,height,nearby,adjustCamera};
 }

@@ -1,6 +1,6 @@
 # V4 multiplayer
 
-Choose **Go online** under Multiplayer or open `/?mp=1`. The Asan street and each of the 22 places have separate rooms. Changing place reconnects to the matching room. The local server binds to 127.0.0.1, so two tabs on the same computer can play together.
+Choose **Go online** under Multiplayer or open `/?mp=1`. Each of the 33 places has its own room. Changing place reconnects to the matching room. The local server binds to 127.0.0.1, so two tabs on the same computer can play together.
 
 ## Driving together
 

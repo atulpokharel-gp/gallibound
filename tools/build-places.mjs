@@ -21,6 +21,15 @@ export const PLACES=[
  {id:'janakpur-dham',name:'Janakpur Dham',country:'Nepal',lat:26.7288,lon:85.9260,blurb:'Temple town with a large pond ring road.'},
  {id:'biratnagar-centre',name:'Biratnagar Centre',country:'Nepal',lat:26.4525,lon:87.2718,blurb:'Eastern Terai city grid.'},
  {id:'chitwan-sauraha',name:'Sauraha, Chitwan',country:'Nepal',lat:27.5780,lon:84.4960,blurb:'Jungle-edge village streets.'},
+ {id:'dhangadhi-chauraha',name:'Dhangadhi, Kailali',country:'Nepal',lat:28.7046,lon:80.5657,region:'Sudurpashchim',local:'धनगढी',blurb:'Kailali district, Far-Western Nepal.'},
+ {id:'mahendranagar-centre',name:'Mahendranagar, Kanchanpur',country:'Nepal',lat:28.9707,lon:80.1792,region:'Sudurpashchim',local:'महेन्द्रनगर',blurb:'Kanchanpur district, Far-Western Nepal.'},
+ {id:'dadeldhura-amargadhi',name:'Amargadhi, Dadeldhura',country:'Nepal',lat:29.29728,lon:80.59064,region:'Sudurpashchim',local:'अमरगढी',blurb:'Dadeldhura district, Far-Western Nepal.'},
+ {id:'doti-dipayal',name:'Dipayal Silgadhi, Doti',country:'Nepal',lat:29.2498,lon:80.94397,region:'Sudurpashchim',local:'दिपायल सिलगढी',blurb:'Doti district, Far-Western Nepal.'},
+ {id:'achham-mangalsen',name:'Mangalsen, Achham',country:'Nepal',lat:29.1412,lon:81.2568,region:'Sudurpashchim',local:'मंगलसेन',blurb:'Achham district, Far-Western Nepal.'},
+ {id:'bajura-martadi',name:'Martadi, Bajura',country:'Nepal',lat:29.458,lon:81.47951,region:'Sudurpashchim',local:'मार्तडी',blurb:'Bajura district, Far-Western Nepal.'},
+ {id:'bajhang-chainpur',name:'Chainpur, Bajhang',country:'Nepal',lat:29.55089,lon:81.19632,region:'Sudurpashchim',local:'चैनपुर',blurb:'Bajhang district, Far-Western Nepal.'},
+ {id:'baitadi-gothalapani',name:'Gothalapani, Baitadi',country:'Nepal',lat:29.56083,lon:80.41898,region:'Sudurpashchim',local:'गोठलापानी',blurb:'Baitadi district, Far-Western Nepal.'},
+ {id:'darchula-khalanga',name:'Khalanga, Darchula',country:'Nepal',lat:29.846,lon:80.542,region:'Sudurpashchim',local:'खलंगा',blurb:'Darchula district, Far-Western Nepal.'},
  {id:'delhi-chandni-chowk',name:'Chandni Chowk, Delhi',country:'India',lat:28.6562,lon:77.2300,blurb:'Old Delhi bazaar, extreme density.'},
  {id:'delhi-connaught',name:'Connaught Place, Delhi',country:'India',lat:28.6315,lon:77.2167,blurb:'Colonnaded circular market and avenues.'},
  {id:'mumbai-colaba',name:'Colaba, Mumbai',country:'India',lat:18.9220,lon:72.8330,blurb:'Seafront city streets near the Gateway.'},
@@ -123,6 +132,6 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
      ...n};await writeFile(file,JSON.stringify(doc));console.log('wrote',place.id,`${infill} infill; ${n.roads.length}r ${n.paths.length}p ${n.buildings.length}b ${n.water.length}w ${n.green.length}g ${n.trees.length}t`);}
    catch(e){console.error('FAILED',place.id,e.message);}
    if(!cached)await new Promise(r=>setTimeout(r,8000));}
-  if(doc)index.push({id:doc.id,name:doc.name,country:doc.country,blurb:doc.blurb,lat:doc.origin.lat,lon:doc.origin.lon,buildings:doc.buildings.length,roads:doc.roads.length});}
+  if(doc)index.push({id:doc.id,name:doc.name,country:doc.country,region:place.region,local:place.local,blurb:doc.blurb,lat:doc.origin.lat,lon:doc.origin.lon,buildings:doc.buildings.length,roads:doc.roads.length});}
  await writeFile(join(outDir,'index.json'),JSON.stringify({schemaVersion:2,attribution:'© OpenStreetMap contributors, ODbL 1.0',places:index}));console.log('index',index.length,'places');
 }

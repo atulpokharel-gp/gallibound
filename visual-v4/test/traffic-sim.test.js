@@ -56,7 +56,8 @@ test('player blocking the lane causes stop; removing obstacle allows progress',(
 });
 test('occupied marked crossing yields before stop line even on green',()=>{
  const sim=createTrafficSimulation({count:2});let queued=false;
- for(let i=0;i<30*15;i++){
+ // The longer loop starts traffic farther from the stop line. Watch the full approach.
+ for(let i=0;i<30*16;i++){
    const {vehicles}=sim.step(1/30,{pedestrians:[{x:0,z:R.crosswalkZ}]});
    const v=vehicles.find(v=>v.id==='traffic-1');
    assert.ok(v.z+v.length/2<=R.crosswalkZ-R.stopOffset+.001);

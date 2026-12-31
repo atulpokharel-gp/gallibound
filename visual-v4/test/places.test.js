@@ -5,7 +5,7 @@ import {validatePlace,orientedBox,decomposeFootprint,boxPolygon,buildColliders,p
 import {createVehicleSimulation} from '../public/vehicle-physics.js';
 
 const dir=new URL('../../data/geo/places/',import.meta.url);
-const files=(await readdir(dir)).filter(f=>f.endsWith('.json')&&f!=='index.json');
+const files=(await readdir(dir)).filter(f=>f.endsWith('.json')&&f!=='index.json'&&f!=='landmarks.json');
 const places=await Promise.all(files.map(async f=>JSON.parse(await readFile(new URL(f,dir),'utf8'))));
 const index=JSON.parse(await readFile(new URL('index.json',dir),'utf8'));
 const run=(s,n,input={},dt=1/60)=>{for(let i=0;i<n;i++)s.step(dt,input);return s.getSnapshot();};

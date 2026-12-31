@@ -9,6 +9,11 @@ export function validatePlace(place){
  if(!place||place.schemaVersion!==2)throw Error('Unsupported place schema');
  if(!/^[a-z0-9-]{3,48}$/.test(place.id))throw Error('Bad place id');
  if(!place.source||place.source.license!=='ODbL 1.0'||!/OpenStreetMap contributors/.test(place.source.attribution||''))throw Error('Place lacks OSM/ODbL attribution');
+ return validateGeometry(place);
+}
+
+// Authored districts share the geometry checks without claiming OSM provenance.
+export function validateGeometry(place){
  if(!Number.isFinite(place.half)||place.half<50||place.half>600)throw Error('Bad place extent');
  for(const k of ['roads','paths','buildings','water','waterways','green','trees'])if(!Array.isArray(place[k]))throw Error('Missing '+k);
  const H=place.half+1;

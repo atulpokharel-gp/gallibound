@@ -6,4 +6,4 @@ The public game uses scripted local replies. Choose **Enable local voice** for s
 
 The standard server launches without a voice provider and ignores any OpenAI key in the environment. The external microphone and AI conversation controls stay disabled. The optional provider adapter remains available for development with explicit dependency injection. Its automated tests use simulated responses. Do not put credentials in browser code, map files, configuration files or commits.
 
-In the 22 mapped places, pedestrians are ambient characters. Return to Asan to walk and talk to them.
+In the 31 mapped places and Pipal Danda, pedestrians are ambient characters. Return to Asan to walk and talk to them.

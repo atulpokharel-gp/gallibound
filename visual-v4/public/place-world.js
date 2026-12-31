@@ -3,6 +3,8 @@ import * as T from '/vendor/three.module.js';
 import {mergeGeometries} from '/vendor/utils/BufferGeometryUtils.js';
 
 import {drape} from './place-terrain.js';
+import {buildFlora} from './place-flora.js';
+import {createRoofKit} from './place-roofs.js';
 const CHUNK=96,STOREY=3.2,TILE_W=8;
 const rng=seed=>{let s=seed>>>0||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};};
 const hashStr=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h>>>0;};
@@ -68,12 +70,22 @@ function ribbon(points,width,y,vTile){
  return g;
 }
 
-export function buildPlaceWorld(place,sets,{lamps=true,terrain=null}={}){
+const regionOf=terrain=>terrain&&terrain.max-terrain.min>20?'hills':'plains'; // relief decides tile roofs and conifers
+export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=null}={}){
  const height=terrain?.height??(()=>0);
  const root=new T.Group();root.name='place:'+place.id;const H=place.half,disposables=[];
  const walls=makeWallMaterials(sets);disposables.push(...walls.all);
  // Ground
  const groundMat=new T.MeshStandardMaterial({map:tiled(sets.Ground111.color,H/6,H/6),normalMap:tiled(sets.Ground111.normal,H/6,H/6),roughnessMap:tiled(sets.Ground111.rough,H/6,H/6),color:0xa09584,roughness:1});
+ if(satellite){ // Real land colour (Sentinel-2) under a photographed soil detail layer. Display only; geometry stays OSM/DEM.
+  satellite.colorSpace=T.SRGBColorSpace;satellite.anisotropy=4;satellite.wrapS=satellite.wrapT=T.ClampToEdgeWrapping;
+  const detail=tiled(sets.Ground111.color,H/6,H/6);detail.colorSpace=T.SRGBColorSpace;
+  groundMat.map=satellite;groundMat.color.set(0xffffff);groundMat.userData.detail=detail;
+  groundMat.onBeforeCompile=sh=>{sh.uniforms.detailMap={value:detail};
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D detailMap;')
+    .replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=mix(vec3(1.),texture2D(detailMap,vMapUv*'+(H/6).toFixed(2)+').rgb*1.9,.55);');};
+  disposables.push(satellite,detail);
+ }
  let groundGeometry;
  if(terrain){
   groundGeometry=new T.BufferGeometry();
@@ -106,23 +118,27 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null}={}){
  // Buildings: chunked, per-material merged. Ground storey = shopfront, upper storeys = window bays.
  const buckets=new Map();
  const add=(cx,cz,matKey,geo)=>{if(!geo)return;const k=Math.floor(cx/CHUNK)+':'+Math.floor(cz/CHUNK)+':'+matKey;(buckets.get(k)??buckets.set(k,[]).get(k)).push(geo);};
- const roofGeos=[];const roofMat=new T.MeshStandardMaterial({color:0x8d8479,roughness:.95,normalMap:tiled(sets.Concrete048.normal,1,1),normalScale:new T.Vector2(.6,.6)});disposables.push(roofMat);
+ const roofKit=createRoofKit({sets,region:regionOf(terrain),rand:rng(hashStr(place.id)^0x2f1e)});disposables.push({dispose:()=>roofKit.dispose()});
+ const roofGeos=[];const roofMat=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,1,1),color:0xa59c90,roughness:.95,normalMap:tiled(sets.Concrete048.normal,1,1),normalScale:new T.Vector2(.6,.6)});disposables.push(roofMat);
  place.buildings.forEach((b,bi)=>{const r=rng(hashStr(place.id)+bi*7919),mi=Math.floor(r()*walls.upper.length),h=b.h,floors=Math.max(1,Math.round(h/STOREY)),gh=Math.min(h,STOREY);
   const cx=b.p[0][0],cz=b.p[0][1];
   const levels=b.p.map(([x,z])=>height(x,z)),base=Math.max(...levels);
   const ground=wallGeometry(b.p,Math.min(...levels)-(terrain?.25:0),gh+base,TILE_W,STOREY);
   if(ground)for(let i=0;i<ground.attributes.uv.count;i++)ground.attributes.uv.array[2*i+1]-=base/STOREY;add(cx,cz,'s'+mi,ground);
   if(h>gh+.5){add(cx,cz,'u'+mi,wallGeometry(b.p,gh,h,TILE_W,STOREY)?.translate(0,base,0));}
-  const roof=flatGeometry(b.p,base+h+.02);if(roof){roofGeos.push(roof);} });
+  if(roofKit.add(b,base,h))return;
+  const roof=flatGeometry(b.p,base+h+.02);if(roof){roofGeos.push(roof);}
+  if(h>=5){const rim=wallGeometry(b.p,base+h,base+h+.7,4,4);if(rim)roofGeos.push(rim);} });
+ roofKit.finish(root);
  for(const [k,geos] of buckets){const [,,tag]=k.split(':'),i=Number(tag.slice(1)),m=new T.Mesh(mergeGeometries(geos),tag[0]==='s'?walls.shop[i]:walls.upper[i]);m.castShadow=m.receiveShadow=true;m.name='buildings:'+k;m.userData.wall=true;root.add(m);geos.forEach(g=>g.dispose());}
  if(roofGeos.length){for(let i=0;i<roofGeos.length;i+=800){const m=new T.Mesh(mergeGeometries(roofGeos.slice(i,i+800)),roofMat);m.name='roofs';m.receiveShadow=true;root.add(m);}roofGeos.forEach(g=>g.dispose());}
  // Trees (OSM nodes + seeded scatter inside wooded areas)
  const trees=[...place.trees];const tr=rng(hashStr(place.id)^0x5bd1);
  for(const z of place.green){if(z.k!=='wood'&&z.p.length<4)continue;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9;for(const p of z.p){minx=Math.min(minx,p[0]);maxx=Math.max(maxx,p[0]);minz=Math.min(minz,p[1]);maxz=Math.max(maxz,p[1]);}
   const tries=Math.min(60,Math.floor((maxx-minx)*(maxz-minz)/(z.k==='wood'?60:300)));for(let i=0;i<tries&&trees.length<700;i++){const x=minx+tr()*(maxx-minx),y=minz+tr()*(maxz-minz);let c=false;for(let a=0,b=z.p.length-1;a<z.p.length;b=a++){const P=z.p[a],Q=z.p[b];if((P[1]>y)!==(Q[1]>y)&&x<(Q[0]-P[0])*(y-P[1])/(Q[1]-P[1])+P[0])c=!c;}if(c)trees.push([x,y]);}}
- if(trees.length){const trunk=new T.InstancedMesh(new T.CylinderGeometry(.14,.2,2.6,6),new T.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),trees.length),crown=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:0x4f7436,roughness:1,flatShading:true}),trees.length),m=new T.Matrix4(),q=new T.Quaternion(),s=new T.Vector3(),p=new T.Vector3();
-  trees.forEach((t,i)=>{const sc=2.2+tr()*1.8;m.compose(p.set(t[0],height(...t)+1.3,t[1]),q,s.set(1,1,1));trunk.setMatrixAt(i,m);m.compose(p.set(t[0],height(...t)+2.6+sc*.7,t[1]),q,s.set(sc,sc*1.1,sc));crown.setMatrixAt(i,m);});
-  trunk.name='tree-trunks';crown.name='tree-crowns';root.add(trunk,crown);disposables.push(trunk.material,crown.material,trunk.geometry,crown.geometry);}
+ const nearRoad=(x,z)=>{for(const r of place.roads){const lim=r.w/2+.9;for(let i=1;i<r.p.length;i++){const A=r.p[i-1],B=r.p[i],dx=B[0]-A[0],dz=B[1]-A[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((x-A[0])*dx+(z-A[1])*dz)/L2));if(Math.hypot(x-A[0]-t*dx,z-A[1]-t*dz)<lim)return true;}}return false;};
+ for(let i=trees.length-1;i>=0;i--)if(nearRoad(trees[i][0],trees[i][1]))trees.splice(i,1); // OSM tree nodes are sometimes snapped onto the carriageway
+ if(trees.length){const flora=buildFlora(trees,{height,rand:tr,region:regionOf(terrain)});root.add(flora.group);disposables.push({dispose:flora.dispose});}
  // Street lamps on drivable roads (pole + emissive head), every ~34 m
  let lampHeads=null;
  if(lamps){const spots=[];for(const r of place.roads){if(r.w<5)continue;let acc=0;for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L;for(let s=acc?34-acc:6;s<L;s+=34){spots.push([a[0]+dx*s-dz*(r.w/2+.8),a[1]+dz*s+dx*(r.w/2+.8)]);}acc=(acc+L)%34;}}
@@ -139,21 +155,4 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null}={}){
 export async function loadEnvironment(renderer,url){
  const {HDRLoader}=await import('/vendor/loaders/HDRLoader.js'),tex=await new HDRLoader().loadAsync(url);tex.mapping=T.EquirectangularReflectionMapping;
  const pm=new T.PMREMGenerator(renderer),env=pm.fromEquirectangular(tex).texture;tex.dispose();pm.dispose();return env;
-}
-
-// Minimap: static layer (buildings, roads, water) is rendered once per place/size; only the arrow is drawn per update. North up.
-const mapLayers=new WeakMap();
-function staticMapLayer(place,tf,w,h){
- const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#1b292a';ctx.fillRect(0,0,w,h);
- const path=pts=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(tf.x(q[0]),tf.y(q[1])):ctx.moveTo(tf.x(q[0]),tf.y(q[1])));};
- ctx.fillStyle='#2f6b8a';for(const z of place.water){path(z.p);ctx.closePath();ctx.fill();}
- ctx.fillStyle='#3a4a47';for(const b of place.buildings){path(b.p);ctx.closePath();ctx.fill();}
- ctx.strokeStyle='#8a8f86';ctx.lineCap='round';ctx.lineJoin='round';for(const r of place.roads){ctx.lineWidth=Math.max(1,r.w*tf.scale);path(r.p);ctx.stroke();}
- return c;
-}
-export function drawPlaceMap(ctx,place,tf,state){
- const {width:w,height:h}=ctx.canvas;let layer=mapLayers.get(place);if(!layer||layer.width!==w||layer.height!==h){layer=staticMapLayer(place,tf,w,h);mapLayers.set(place,layer);}
- ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(layer,0,0);
- for(const a of state.actors??[]){ctx.fillStyle=a.type?'#f5a85c':'#8ae3c5';ctx.beginPath();ctx.arc(tf.x(a.x),tf.y(a.z),a.type?2.2:1.4,0,Math.PI*2);ctx.fill();}
- ctx.save();ctx.translate(tf.x(state.x),tf.y(state.z));ctx.rotate(Math.PI-state.heading);ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(5,6);ctx.lineTo(-5,6);ctx.closePath();ctx.fillStyle='#f3d59d';ctx.fill();ctx.restore();
 }

@@ -1,11 +1,15 @@
 // Place mode: swaps the hand-built Asan street for an OSM-derived place (see places.js / place-world.js) and back.
 // Loaded on demand so a failure here can never block the original street from booting.
 import * as T from '/vendor/three.module.js';
-import {validatePlace,buildColliders,pickSpawns,mapTransform,nearestRoadName,placeSummary,PLACE_GROUND} from '/places.js';
-import {loadMaterialSet,buildPlaceWorld,loadEnvironment,drawPlaceMap} from '/place-world.js';
+import {validatePlace,buildColliders,pickSpawns,nearestRoadName,placeSummary,PLACE_GROUND} from '/places.js';
+import {loadMaterialSet,buildPlaceWorld,loadEnvironment} from '/place-world.js';
 
 import {createPlaceLife} from './place-life.js';
+import {gatesFor,gatePosts,circuitStop} from './road-network.js';
+import {VILLAGE,createVillage,villageElevation} from './pipal-danda.js';
 import {createTerrain} from './place-terrain.js';
+import {applyLandmarks,landmarkBoxes,mergeLandmarks} from './place-landmarks.js';
+import {buildLandmarks} from './landmark-models.js';
 import {attachRigged} from '/rigged.js';
 
 // Reuse a small set of rigged models across places. Their geometry is shared with Asan.
@@ -44,23 +48,39 @@ export const STREET_SPAWN=Object.freeze({x:0,z:-18,heading:0}),STREET_GROUND=500
 
 export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,getClock}){
  const pedestrians=pedestrianView(),frustum=new T.Frustum(),matrix=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),4);
- let elevation=null,index=null,materials=null,env=null,state=null,busy=false;
+ let landmarkTable=null,elevation=null,index=null,materials=null,env=null,state=null,busy=false;
  const api={
-  get terrain(){return state?.terrain??null;},get vehicles(){return state?.frame?.vehicles??[];},
+  get terrain(){return state?.terrain??null;},get vehicles(){return state?.frame?.vehicles??[];},get people(){return state?.frame?.people??[];},
   get active(){return !!state;},get place(){return state?.place??null;},get spawns(){return state?.spawns??[];},get summary(){return state?.summary??'';},get busy(){return busy;},
-  async list(){if(!index){const r=await fetch('/places/index.json',{cache:'no-store'});if(!r.ok)throw Error('Places index unavailable');index=(await r.json()).places;}return index;},
+  async list(){if(!index){const r=await fetch('/places/index.json',{cache:'no-store'});if(!r.ok)throw Error('Places index unavailable');index=[...(await r.json()).places,VILLAGE];}return index;},
   async enter(id,{spawnIndex=0,at=null}={}){
    if(busy)return false;if(!/^[a-z0-9-]{3,48}$/.test(id))throw Error('Bad place id');busy=true;let root=null,entered=false;
    try{
-    const res=await fetch('/places/'+id+'.json',{cache:'no-store'});if(!res.ok)throw Error('Place data unavailable');const place=validatePlace(await res.json());
-    if(!elevation){
+    const village=id===VILLAGE.id;
+    let place;
+    if(village)place=createVillage();
+    else{
+     const res=await fetch('/places/'+id+'.json',{cache:'no-store'});
+     if(!res.ok)throw Error('Place data unavailable');
+     place=validatePlace(await res.json());
+    }
+    if(!village&&!elevation){
      const response=await fetch('/assets/elevation.json');
      if(!response.ok)throw Error('Elevation data unavailable');
      elevation=await response.json();
     }
-    const terrain=createTerrain(place,elevation);
-    materials??=await loadMaterialSet(MATERIALS);root=buildPlaceWorld(place,materials,{terrain});
-    const colliders=buildColliders(place),spawns=pickSpawns(place,{count:10,colliders:colliders.boxes});if(!spawns.length)throw Error('No clear road spawn in this place');
+    landmarkTable??=await fetch('/places/landmarks.json').then(r=>r.ok?r.json():null).catch(()=>null).then(osm=>mergeLandmarks(osm)); // OSM-derived list; curated sites work without it
+    const landmarks=village?[]:applyLandmarks(place,landmarkTable); // before colliders: mapped buildings under a landmark are replaced
+    const terrain=createTerrain(place,village?villageElevation():elevation);
+    materials??=await loadMaterialSet(MATERIALS);
+    const satellite=village?null:await new Promise(ok=>new T.TextureLoader().load('/assets/satellite/'+id+'.jpg',ok,undefined,()=>ok(null)));
+    root=buildPlaceWorld(place,materials,{terrain,satellite});
+    if(landmarks.length){const lm=buildLandmarks(landmarks,{height:terrain?.height,brick:materials.Bricks105&&{map:materials.Bricks105.color,normalMap:materials.Bricks105.normal}});root.add(lm);const prior=root.userData.dispose;root.userData.dispose=()=>{lm.userData.dispose();prior();};}
+    const colliders=buildColliders(place);
+    colliders.boxes.push(...gatesFor(id).flatMap(gatePosts),...landmarks.flatMap(landmarkBoxes));
+    const spawns=pickSpawns(place,{count:10,colliders:colliders.boxes});if(!spawns.length)throw Error('No clear road spawn in this place');
+    const stop=circuitStop(id);
+    if(stop)spawns.splice(0,spawns.length,stop,...spawns.filter(p=>Math.hypot(p.x-stop.x,p.z-stop.z)>=35).slice(0,9));
     try{env??=await loadEnvironment(renderer,SKY);}catch(err){console.warn('HDRI sky unavailable, continuing without reflections',err);}
     const life=createPlaceLife(place,colliders.boxes,terrain);
     const saved=state?.saved??{fog:scene.fog,environment:scene.environment,far:camera.far,obstacles:[...obstacles],hidden:[]};
@@ -69,7 +89,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     scene.add(root,pedestrians.group);pedestrians.group.visible=false;if(env)scene.environment=env;scene.fog=new T.FogExp2(scene.fog?.color?.getHex?.()??0xbdb9ad,.0042);camera.far=800;camera.updateProjectionMatrix();
     obstacles.length=0;obstacles.push(...colliders.boxes);
     const sp=at?.(place,colliders.boxes)||spawns[Math.min(Math.max(0,spawnIndex),spawns.length-1)];
-    state={place,root,spawns,saved,colliders,terrain,life,summary:placeSummary(place,colliders)+(terrain?' · terrain relief '+Math.round(terrain.max-terrain.min)+' m':''),tf:null,spawn:sp};entered=true;
+    state={place,root,spawns,saved,colliders,terrain,life,summary:(village?'Pipal Danda · fictional hill village':placeSummary(place,colliders))+(terrain?' · terrain relief '+Math.round(terrain.max-terrain.min)+' m':''),spawn:sp};entered=true;
     await respawn({x:sp.x,z:sp.z,heading:sp.heading},PLACE_GROUND);root.userData.setNight(getClock());return true;
    }catch(err){
     if(entered){await api.exit().catch(()=>{});}else if(root){root.userData.dispose();}
@@ -77,10 +97,10 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    }finally{busy=false;}
   },
   async respawnAt(i){if(!state||busy)return false;busy=true;try{const sp=state.spawns[((i%state.spawns.length)+state.spawns.length)%state.spawns.length];state.spawn=sp;await respawn({x:sp.x,z:sp.z,heading:sp.heading},PLACE_GROUND);return true;}finally{busy=false;}},
-  async exit(){
+  async exit(spawn=STREET_SPAWN){
    if(!state)return false;const {saved,root}=state;state=null;scene.remove(root,pedestrians.group);root.userData.dispose();
    for(const o of saved.hidden)o.visible=true;scene.fog=saved.fog;scene.environment=saved.environment;camera.far=saved.far;camera.updateProjectionMatrix();
-   obstacles.length=0;obstacles.push(...saved.obstacles);await respawn(STREET_SPAWN,STREET_GROUND);return true;
+   obstacles.length=0;obstacles.push(...saved.obstacles);await respawn(spawn,STREET_GROUND);return true;
   },
   resetLife(spawn){if(state){state.life.reset(spawn,getClock());state.frame=null;}},
   frame(dt,player,wet,budget){
@@ -98,7 +118,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    return frame;
   },
   roadName(x,z){return state?nearestRoadName(state.place,x,z):'';},
-  drawMap(ctx,p,heading){if(!state)return false;const c=ctx.canvas;state.tf??=mapTransform(state.place,c.width,c.height);drawPlaceMap(ctx,state.place,state.tf,{x:p.x,z:p.z,heading,actors:state.frame?[...state.frame.vehicles,...state.frame.people]:[]});return true;}
+  get mapActors(){const frame=state?.frame;return frame?[...frame.vehicles,...frame.people]:[];}
  };
  return api;
 }

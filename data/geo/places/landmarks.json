@@ -1,0 +1,298 @@
+{
+ "schemaVersion": 1,
+ "attribution": "© OpenStreetMap contributors, ODbL 1.0",
+ "landmarks": {
+  "kathmandu-thamel": [
+   {
+    "id": "mahakala-temple",
+    "name": "Mahakala Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.715639,
+    "lon": 85.312555,
+    "osm": "node/3095071781"
+   }
+  ],
+  "kathmandu-durbar": [
+   {
+    "id": "mahendreshwar-temple",
+    "name": "Mahendreshwar Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.705326,
+    "lon": 85.307838,
+    "osm": "node/992595493"
+   },
+   {
+    "id": "atako-narayan-temple",
+    "name": "Atako Narayan Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.703017,
+    "lon": 85.306061,
+    "osm": "node/1496687887"
+   },
+   {
+    "id": "ganesh-temple",
+    "name": "Ganesh Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.703758,
+    "lon": 85.305992,
+    "osm": "node/2083743548"
+   }
+  ],
+  "kathmandu-boudha": [
+   {
+    "id": "guru-lhakhang-monastery",
+    "name": "Guru Lhakhang Monastery",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.722023,
+    "lon": 85.362115,
+    "osm": "node/5566335222"
+   },
+   {
+    "id": "tashi-samtenling-monastery",
+    "name": "Tashi Samtenling Monastery",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.721818,
+    "lon": 85.363085,
+    "osm": "node/12959355617"
+   }
+  ],
+  "kathmandu-newroad": [
+   {
+    "id": "ganesh-temple",
+    "name": "Ganesh Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.705364,
+    "lon": 85.312208,
+    "osm": "node/4763981721"
+   },
+   {
+    "id": "shree-sweta-ganesh-temple",
+    "name": "Shree Sweta Ganesh Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.703346,
+    "lon": 85.312882,
+    "osm": "node/9529639386"
+   }
+  ],
+  "patan-durbar": [
+   {
+    "id": "ganesh-mandir",
+    "name": "Ganesh Mandir",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.673923,
+    "lon": 85.324144,
+    "osm": "node/1904290347"
+   },
+   {
+    "id": "dhum-bahal",
+    "name": "Dhum Bahal",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.674706,
+    "lon": 85.325773,
+    "osm": "node/2224211581"
+   },
+   {
+    "id": "tri-ratna-bihar",
+    "name": "Tri Ratna Bihar",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.674901,
+    "lon": 85.327651,
+    "osm": "node/2224243790"
+   }
+  ],
+  "bhaktapur-durbar": [],
+  "pokhara-lakeside": [],
+  "pokhara-mahendrapul": [],
+  "butwal-centre": [
+   {
+    "id": "kalika-mandir",
+    "name": "Kalika Mandir",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 27.698914,
+    "lon": 83.463857,
+    "osm": "node/9796818925"
+   },
+   {
+    "id": "durga-temple",
+    "name": "Durga Temple",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 27.700698,
+    "lon": 83.465796,
+    "osm": "node/9796818928"
+   }
+  ],
+  "janakpur-dham": [
+   {
+    "id": "janki-mandir",
+    "name": "JANKI MANDIR",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 26.730411,
+    "lon": 85.92566,
+    "osm": "node/3595105449"
+   },
+   {
+    "id": "shree-rajarshi-janak-temple",
+    "name": "Shree Rajarshi Janak Temple",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 26.729154,
+    "lon": 85.928096,
+    "osm": "node/4706163396"
+   },
+   {
+    "id": "tetari-mai-mandir",
+    "name": "Tetari Mai Mandir",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 26.729375,
+    "lon": 85.925807,
+    "osm": "node/12909213822"
+   }
+  ],
+  "biratnagar-centre": [
+   {
+    "id": "elil-church-biratnagar",
+    "name": "Elil Church Biratnagar",
+    "type": "church",
+    "size": 12,
+    "lat": 26.452612,
+    "lon": 87.271803,
+    "osm": "node/9778487583"
+   }
+  ],
+  "chitwan-sauraha": [],
+  "dhangadhi-chauraha": [],
+  "mahendranagar-centre": [],
+  "dadeldhura-amargadhi": [
+   {
+    "id": "bishnu-mandir-pipalbot",
+    "name": "Bishnu Mandir Pipalbot",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 29.296742,
+    "lon": 80.591087,
+    "osm": "node/2586543639"
+   }
+  ],
+  "doti-dipayal": [],
+  "achham-mangalsen": [],
+  "bajura-martadi": [],
+  "bajhang-chainpur": [],
+  "baitadi-gothalapani": [
+   {
+    "id": "ram-mandir",
+    "name": "Ram Mandir",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 29.560346,
+    "lon": 80.418432,
+    "osm": "node/12149697263"
+   }
+  ],
+  "darchula-khalanga": [],
+  "delhi-chandni-chowk": [],
+  "delhi-connaught": [
+   {
+    "id": "prachin-hanuman-mandir",
+    "name": "Prachin Hanuman Mandir",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 28.63035,
+    "lon": 77.215022,
+    "osm": "node/4881467124"
+   },
+   {
+    "id": "masjid-irvin-road",
+    "name": "Masjid Irvin Road",
+    "type": "dome",
+    "size": 12,
+    "lat": 28.630589,
+    "lon": 77.214366,
+    "osm": "node/13452417149"
+   }
+  ],
+  "mumbai-colaba": [],
+  "varanasi-ghats": [
+   {
+    "id": "kashi-vishwanath-temple",
+    "name": "Kashi Vishwanath Temple",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 25.310826,
+    "lon": 83.010571,
+    "osm": "node/5841246496"
+   },
+   {
+    "id": "maa-kashi-vishalakshi-temple",
+    "name": "Maa Kashi Vishalakshi Temple",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 25.309974,
+    "lon": 83.011962,
+    "osm": "node/7107002877"
+   }
+  ],
+  "jaipur-hawa-mahal": [
+   {
+    "id": "shree-chandra-bihari-ji",
+    "name": "shree chandra bihari ji",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 26.922673,
+    "lon": 75.827195,
+    "osm": "node/11693106483"
+   },
+   {
+    "id": "mandir-shri-goverdhan-nathji",
+    "name": "Mandir Shri Goverdhan Nathji",
+    "type": "shikhara",
+    "size": 10,
+    "gold": false,
+    "lat": 26.924352,
+    "lon": 75.826793,
+    "osm": "node/14058331324"
+   }
+  ],
+  "kolkata-park-street": [],
+  "bengaluru-mg-road": [],
+  "darjeeling-chowk": [],
+  "agra-taj-ganj": [],
+  "udaipur-city-palace": []
+ }
+}

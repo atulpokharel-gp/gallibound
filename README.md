@@ -16,7 +16,19 @@ We want the places to shape how you drive and what you do when you get out of th
 
 The long-term goal is a connected driving and exploration game. Pick up a passenger in Kathmandu, earn enough to repair your car, travel to Pokhara and keep the same vehicle, damage, money and progress. Friends should be able to join the trip and see the same road users and weather.
 
-**V4 is a playable prototype.** Use the menu to switch districts, or drive out through a connected edge of a mapped district to travel to the next one. Each district loads separately. Continuous roads between cities, persistent careers and hosted multiplayer are future work.
+**Drive to Far-Western Nepal.** At the Asan start, reverse about eight metres with **S** to cross the Dhangadhi gate. After the fade, press **W** again and follow the gold road markings. Each gold arch on the minimap leads to a different map. The turquoise ring is the travel stop.
+
+![Following the gold road arrows from Dhangadhi toward Dipayal Silgadhi](docs/dhangadhi-gate.jpg)
+
+The [gate circuit](visual-v4/WORLD.md) runs through all nine districts of Sudurpashchim. Drive from Dhangadhi to Dipayal Silgadhi, Mangalsen, Martadi, Chainpur, Amargadhi, Gothalapani, Khalanga and Mahendranagar. You can also open **H → World → Place → Nepal · Far West (Sudurpashchim)**.
+
+**Drive to Pipal Danda.** From Asan, drive straight past the turquoise stop. Follow the gold arrows through the gate marked **Pipal Danda · पीपल डाँडा**, 138 metres from the start. After a short transition, drive uphill to the market and turn by the pavilion for a lap around the lake. To return, head downhill and drive through the **Asan · असन** gate. Pipal Danda is a fictional village with an authored slope, separate from the 31 mapped districts.
+
+![Gold arrows point through the bilingual Pipal Danda gate on Asan street](docs/pipal-danda-gate.jpg)
+
+**Try a road trip.** Drive straight ahead from the Asan start for 56 metres. Brake inside the turquoise ring and press **E** or tap **Choose destination**. Pick a nearby district, or select **Other destinations** and press **Go**. You arrive at the next stop in the same vehicle. Use **Back to** for a return trip. The ring on the minimap marks the stop in each district.
+
+**V4 is a playable prototype.** You can also use the menu to switch districts or drive out through a connected edge of a mapped district. Each district loads separately. Continuous roads between cities, persistent careers and hosted multiplayer are future work.
 
 ## Run locally
 
@@ -33,9 +45,11 @@ Open [127.0.0.1:8791](http://127.0.0.1:8791/). The first command after cloning i
 
 ### Try a first drive
 
+Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. The dial shows speed, gear and vehicle condition. For a clearer view, turn off **Show driving instruments** in Settings. Touchscreens have steering buttons on the left and reverse, brake and forward on the right. See the [desktop dashboard](docs/driving-hud.jpg) and [mobile controls](docs/mobile-drive.jpg).
+
 1. Start on **Asan street**. Press **W** to accelerate, **Space** to brake and **C** to switch camera views.
 2. Stop, press **F** to leave the vehicle and approach a character. Press **E** and try `guide me to market`.
-3. Return to the car, open the menu with **H** and pick **Chowk Bazaar, Darjeeling** under **Place**. Try **Respawn elsewhere** for a different stretch of road. You can also [start directly in Darjeeling](http://127.0.0.1:8791/?place=darjeeling-chowk).
+3. Return to the car, open the menu with **H** and pick **Chowk Bazaar, Darjeeling** under **World → Place**. Try **Respawn elsewhere** for a different stretch of road. You can also [start directly in Darjeeling](http://127.0.0.1:8791/?place=darjeeling-chowk).
 4. To test multiplayer, open [two local tabs](http://127.0.0.1:8791/?mp=1) in the same place. Drive apart to clear spawn protection. Translucent cars become solid after two seconds and enough separation.
 
 | Control | Action |
@@ -44,25 +58,30 @@ Open [127.0.0.1:8791](http://127.0.0.1:8791/). The first command after cloning i
 | Space | Brake |
 | C | Change camera |
 | Mouse drag or J, L, I, K | Look around |
+| M or tap the minimap | Open navigation, search for a street or town and set a waypoint |
 | H or Esc | Open or close the menu |
 | R | Reset the starting vehicle |
-| F, E, P | Enter or exit a vehicle, talk, or toggle self-drive in Asan |
+| F | Get out or back in at a clear door in any district |
+| E, P | Talk or toggle self-drive in Asan |
 
 ## What works today
 
 - **Driving.** Thirteen vehicle presets include motorcycles, taxis, electric cars, vans, three-wheelers and a minibus. Rapier simulates suspension and collisions. Damage can affect steering, brakes and engine power. You can repair your vehicle.
-- **Places.** Explore 12 districts in Nepal and 10 in India. Each covers a 560 m square. Eleven have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
-- **Life in Asan.** The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the mapped districts are ambient characters.
-- **One connected world.** All 23 maps link by real geography. Drive off a map edge along a road and you arrive in the next map with the same car and damage. See [the world](visual-v4/WORLD.md).
+- **Places.** Explore 21 mapped areas in Nepal and 10 in India. Each covers a 560 m square. Twenty have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
+- **Explore on foot.** Park in any of the 33 locations. Press **F** or choose **Exit car** in the Drive menu. Walk with the arrows, WASD or touch controls. The gold **P** tracks your vehicle. Walk back to a clear door and press **F** or tap **Enter vehicle**. [See walking in Darjeeling](docs/walk-darjeeling.jpg).
+- **Life in Asan.** Turn at either of the two main crossroads to explore the [Asan neighborhood](docs/asan-navigation.jpg) and its ring road. The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the mapped districts are ambient characters.
+- **Police pursuits.** Stay under the posted 30 km/h limit. Police respond to sustained speeding, wrong-way driving on one-way roads, running Asan’s red light and hitting pedestrians. Open **M** to find the hospital or police station. See [the pursuit](docs/police-chase.jpg) and [how to escape or recover](visual-v4/POLICE.md).
+- **One connected world.** Drive through the 66 signed gates linking all 33 maps. You keep your vehicle and its damage. Mapped areas also have geographic shortcuts at the edges. See [the world](visual-v4/WORLD.md).
 - **Weather.** Pick Auto, Clear, Overcast, Rain or Monsoon downpour in the menu. Auto follows the clock and differs each game day. Rain adds streaks, splashes, fog, sound, lightning and thunder, and wet roads reduce grip. In multiplayer the room shares the weather choice. See [weather](visual-v4/WEATHER.md).
 - **Local multiplayer.** Each place has its own room for up to 16 drivers. Chat reaches players within 120 m. Vehicle mass affects knockback, and the server checks contact before awarding ram points. Player poses are client-reported. Each client simulates its own ambient traffic.
 - **Sound and clips.** Enable procedural engine and road sounds, then record short gameplay clips locally. NPCs use scripted replies, subtitles and optional local browser speech. The public server ignores ambient OpenAI credentials and leaves external voice features disabled.
 
 ### Where you can drive
 
-| Country | Districts |
+| Region | Mapped areas |
 | --- | --- |
 | Nepal | Thamel, Basantapur, Boudhanath, New Road, Patan, Bhaktapur, Lakeside and Mahendra Pul in Pokhara, Butwal, Janakpur, Biratnagar and Sauraha |
+| Nepal · Far West | Dhangadhi, Dipayal Silgadhi, Mangalsen, Martadi, Chainpur, Amargadhi, Gothalapani, Khalanga and Mahendranagar |
 | India | Chandni Chowk, Connaught Place, Colaba, Dashashwamedh Ghat, Hawa Mahal, Park Street, MG Road, Chowk Bazaar, Taj Ganj and Udaipur City Palace |
 
 Building heights and façades are approximate. Sparse areas use generated frontage lots. Elevation is smoothed and steep grades are limited to 18% for playability. Water is visual only. These districts are intended for play and are unsuitable for navigation.
@@ -72,7 +91,7 @@ Building heights and façades are approximate. Sparse areas use generated fronta
 | Priority | What we plan to build | How we’ll know it works |
 | --- | --- | --- |
 | 1. Bring Asan gameplay to the mapped streets | Start in Kathmandu with walkable routes, safe parking, character schedules and local jobs. | Finish a market delivery on foot, return to the same vehicle and drive away. |
-| 2. Connect districts | Add travel hubs, garages and saves. Start with Kathmandu and Pokhara. | Travel between two districts and keep vehicle condition, earnings and active jobs after reloading. |
+| 2. Connect districts | Add garages and saved journeys to the existing travel stops. Start with Kathmandu and Pokhara. | Travel between two districts and keep vehicle condition, earnings and active jobs after reloading. |
 | 3. Make driving jobs distinct | Build taxi, courier and passenger routes with weather, hills, fuel and charging stops. | The same journey calls for different decisions in a motorcycle, van or electric car. |
 | 4. Share a world | Synchronize traffic and weather, improve collision handling under latency and add hosted rooms. | Two drivers see the same traffic and can finish a cooperative trip without duplicate rewards. |
 | 5. Expand and refine | Extend the Delhi and Uttar Pradesh routes, explore Lucknow and Hyderabad, and improve scenery, accessibility and performance. | New districts pass driving, walking and frame-time checks before wider rollout. |
