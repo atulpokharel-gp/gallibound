@@ -394,3 +394,79 @@ test('a knock-down is a movement, not a snap: it starts standing, ends flat and 
  assert.ok(fallPose(.3).lift<0,'the knees give before the body lands');
  assert.equal(fallPose(5).pitch,FALL.pitch);assert.equal(Math.abs(fallPose(-1).pitch),0);
 });
+
+import {createStreetAudio} from '../public/street-audio.js';
+test('street sounds are synthesised, follow the sound switch and never throw without audio',()=>{
+ const made={osc:0,noise:0,stopped:0};
+ const param=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
+ const node=extra=>({connect(){},start(){},stop(){made.stopped++;},...extra});
+ class Fake{constructor(){this.currentTime=0;this.sampleRate=8000;this.state='running';this.destination={};}
+  createBuffer(c,n){return {getChannelData:()=>new Float32Array(n)};}
+  createBufferSource(){made.noise++;return node({buffer:null,loop:false});}
+  createOscillator(){made.osc++;return node({type:'sine',frequency:param()});}
+  createBiquadFilter(){return node({type:'',frequency:param(),Q:param()});}
+  createGain(){return node({gain:param()});}}
+ let on=false;const a=createStreetAudio({isOn:()=>on,volume:()=>.5,Context:Fake});
+ assert.equal(a.whoosh(),false);assert.equal(a.coins(),false);assert.equal(made.osc+made.noise,0,'silent while sound is off');
+ on=true;
+ assert.equal(a.whoosh(),true);assert.equal(made.noise,1);
+ assert.equal(a.crack(1),true);assert.equal(made.osc,1);
+ assert.equal(a.coins(),true);assert.equal(made.osc,4,'three coins');
+ assert.equal(a.thud(),true);
+ assert.equal(a.murmur(true),true);assert.equal(a.murmur(true),true);assert.equal(a.crowding,true);
+ const before=made.noise;a.murmur(true);assert.equal(made.noise,before,'one crowd loop, not one per frame');
+ a.murmur(false);assert.equal(a.crowding,false);
+ const none=createStreetAudio({isOn:()=>true,Context:undefined});
+ assert.equal(none.whoosh(),false);assert.equal(none.murmur(true),false);
+ const broken=createStreetAudio({isOn:()=>true,Context:class{constructor(){throw Error('blocked');}}});
+ assert.equal(broken.crack(),false);
+});
+
+import {HEADWEAR,HEADWEAR_KINDS,headwearFor} from '../public/street-wardrobe.js';
+test('headwear tells you who someone is: every kind is one the builder knows, and uniforms match the job',()=>{
+ for(const kind of Object.values(HEADWEAR))assert.ok(HEADWEAR_KINDS.includes(kind),kind);
+ const role=r=>headwearFor(NPC_PROFILES.find(p=>p.role===r));
+ assert.equal(role('police'),'cap-navy');assert.equal(role('guard'),'cap-khaki');assert.equal(role('nurse'),'nurse-cap');
+ assert.equal(role('driver'),'topi');assert.equal(role('bike_driver'),'helmet');assert.equal(role('tourist'),'sun-hat');
+ assert.equal(role('thug'),null,'not everyone wears a hat');assert.equal(headwearFor(null),null);
+ assert.ok(NPC_PROFILES.filter(p=>headwearFor(p)).length>=10);
+});
+
+import {STORIES_NE,STORY_LINES_NE} from '../public/street-stories-ne.js';
+test('every life story exists in Nepali, line for line, and is told when the player speaks Nepali',()=>{
+ const deva=/[\u0900-\u097F]/;
+ for(const p of NPC_PROFILES){
+  const ne=STORIES_NE[p.id];assert.ok(ne,'Nepali story for '+p.id);assert.equal(ne.length,5);
+  for(const line of ne){assert.match(line,deva);assert.ok(line.length>25,p.id);assert.doesNotMatch(line,/[A-Za-z]{4,}/,'no untranslated English in '+p.id);}
+ }
+ assert.equal(Object.keys(STORIES_NE).length,NPC_PROFILES.length);
+ const m=new StreetMemory(storage()),p=NPC_PROFILES.find(x=>x.id==='dinesh'),rel=m.rel('Rita',p.id);
+ const first=tellStory(p,rel,'more',{language:'ne'});
+ assert.equal(first.beat,0);assert.equal(first.text,STORIES_NE.dinesh[0]);assert.match(first.text,/सिन्धुपाल्चोक/);
+ assert.equal(tellStory(p,rel,'more',{language:'en'}).text,STORIES.dinesh.beats[1],'the same story continues in either language');
+ tellStory(p,rel,'more',{language:'ne'});
+ assert.equal(tellStory(p,rel,'dream',{language:'ne'}).text,STORY_LINES_NE.notYet);
+ assert.match(tellStory(p,rel,'dream',{language:'ne',returning:true}).text,/ट्याक्सीको पर्मिट/);
+ assert.match(tellStory({id:'alighted-traffic-3'},m.rel('Rita','x'),'more',{language:'ne'}).text,/[A-Za-z]/,'drivers without a translation fall back to English');
+});
+
+import {JUMP,jumpArc,KNOCK} from '../public/street-fight.js';
+test('a jump leaves and returns to the ground, peaks in the middle and a heavy punch knocks further back',()=>{
+ assert.equal(jumpArc(0),0);assert.equal(jumpArc(JUMP.time),0);assert.equal(jumpArc(-1),0);assert.equal(jumpArc(9),0);
+ assert.ok(Math.abs(jumpArc(JUMP.time/2)-JUMP.height)<1e-9);
+ assert.ok(jumpArc(JUMP.time*.25)>0&&jumpArc(JUMP.time*.25)<JUMP.height);
+ assert.ok(Math.abs(jumpArc(JUMP.time*.2)-jumpArc(JUMP.time*.8))<1e-9,'same height going up and coming down');
+ assert.ok(KNOCK.heavy>KNOCK.light&&KNOCK.light>KNOCK.blocked&&KNOCK.heavy<1.2);
+ const b=createBrawl();let jumps=0;while(b.tire(JUMP.cost))jumps++;assert.ok(jumps>=8&&jumps<=13,'stamina limits jumping');
+});
+
+import {FOOT_POLICE,arrestHold} from '../public/street-fight.js';
+test('an officer on foot arrests a player who stands still, and running breaks the hold',()=>{
+ let held=0,arrested=false,t=0;
+ while(!arrested&&t<10){({held,arrested}=arrestHold(held,{distance:1,dt:.1}));t+=.1;}
+ assert.ok(arrested&&Math.abs(t-FOOT_POLICE.hold)<.15,'arrest after about '+FOOT_POLICE.hold+' s, got '+t);
+ held=1.5;({held}=arrestHold(held,{distance:1,running:true,dt:.5}));assert.equal(held,.5,'running shakes the grip');
+ ({held}=arrestHold(1.5,{distance:6,dt:.5}));assert.equal(held,.5,'so does distance');
+ assert.equal(arrestHold(0,{distance:9,dt:1}).held,0);
+ assert.ok(FOOT_POLICE.speed<FIGHT.sprint*1.05,'a sprinting player can outrun an officer');assert.ok(FOOT_POLICE.speed>1.65,'a walking player cannot');
+});

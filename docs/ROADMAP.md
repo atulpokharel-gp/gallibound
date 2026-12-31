@@ -14,7 +14,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Characters remember you across days: visits, favours, fights
 - [x] Characters talk back in the manner you use, in English or Nepali
 - [x] Female and male characters use matching voices
-- [ ] Life stories written in Nepali and Hindi, checked by native speakers
+- [x] Life stories in Nepali (draft translation, not yet reviewed by a native speaker)
+- [ ] Life stories in Hindi, and a native-speaker review of both
 - [ ] Named characters in every mapped town, not only Asan
 - [ ] Daily routines you can follow: home, work, tea, the bus home
 - [x] Characters who know each other and react to what you did to their friends
@@ -41,6 +42,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Characters fight back, give up or run, each in their own way
 - [x] Trash talk that can start a fight
 - [x] Police respond to assault, speeding, red lights and crowd crimes
+- [x] Eased knock-downs and get-ups, and bodies that lean into punches
+- [x] Bystanders who run, and officers who step in when a fight starts
 - [ ] Proper fight animations (motion capture) instead of posed arms
 - [x] Dodge: a quick step back that makes the next punch miss
 - [ ] Grabs, and weapons picked up from the street (sticks, bottles)
@@ -56,6 +59,7 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Optional cinematic finish: bloom, film grade, vignette
 - [ ] Detailed building models with real shopfronts, signs and wiring
 - [ ] Street-level photos for façades from an open source (Mapillary or our own)
+- [x] Headwear by role: caps, Dhaka topi, nurse's cap, helmet, sun hat
 - [ ] High-quality character models with faces, clothes and hair variety
 - [ ] Interiors: tea shops, garages, homes, temples
 - [ ] Dynamic shadows, reflections in puddles and glass, lit windows at night
@@ -87,6 +91,7 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Engine, road, rain and thunder sounds
 - [ ] Radio stations with licensed Nepali and Indian music and talk shows
 - [ ] Street ambience per place: temple bells, hawkers, traffic
+- [x] Synthesised fight, payout and crowd sounds
 - [ ] Recorded effects for fights, crashes and crowds
 
 ## 8. Playing together
@@ -138,7 +143,7 @@ Every open item above falls into one of three groups. We work down the first gro
 - Building, shopfront and interior models; character faces, clothes and hair
 - Motion-captured fight, run, climb and swim animations; ragdoll tuning
 - Recorded voice acting and recorded sound effects
-- Life stories in Nepali and Hindi written or checked by native speakers
+- A native-speaker review of the Nepali life stories in `visual-v4/public/street-stories-ne.js`, and a Hindi version
 - Story missions with cutscenes, written as one plot
 - Street photographs for real façades (Mapillary or our own)
 

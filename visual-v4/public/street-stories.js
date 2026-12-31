@@ -1,5 +1,6 @@
 // The people of the street: who they are, what they remember about you, and how they talk back.
 // All characters and biographies are fictional. Pure data and rules; storage is injected.
+import {STORIES_NE,STORY_LINES_NE} from './street-stories-ne.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const pick=(list,random=Math.random)=>list[Math.min(list.length-1,Math.floor(random()*list.length))];
 
@@ -272,23 +273,26 @@ export class StreetMemory{
 }
 
 // Ask about a life. Each new beat needs a little more trust; the last ones need you to come back.
-export function tellStory(profile,rel,topic='more',{returning=false}={}){
- const story=storyFor(profile);
- if(!story)return {text:'There is not much to tell.',beat:null,fresh:false};
- if(rel.respect<=-20)return {text:rel.lastEvent==='hit-first'?'After what you did? I am not telling you a thing.':'I do not owe you my story.',beat:null,fresh:false,refused:true};
+const STORY_LINES_EN=Object.freeze({none:'There is not much to tell.',afterHit:'After what you did? I am not telling you a thing.',refuse:'I do not owe you my story.',
+ notYet:'That part I do not tell on a first meeting. Come by another day and ask me again.',
+ comeBack:'You already know most of it. Come back another day; there is one thing I have not told anyone.'});
+export function tellStory(profile,rel,topic='more',{returning=false,language='en'}={}){
+ const story=storyFor(profile),nepali=language==='ne'&&Object.hasOwn(STORIES_NE,profile?.id)?STORIES_NE[profile.id]:null,say=nepali?STORY_LINES_NE:STORY_LINES_EN;
+ if(!story)return {text:say.none,beat:null,fresh:false};
+ if(rel.respect<=-20)return {text:rel.lastEvent==='hit-first'?say.afterHit:say.refuse,beat:null,fresh:false,refused:true};
  let index=topic==='more'||!Object.hasOwn(TOPIC_BEAT,topic)?Math.min(rel.beats,4):TOPIC_BEAT[topic];
  if(index>rel.beats)index=rel.beats; // told in order: nobody opens with their dream
  const trusted=returning||rel.respect>=20||rel.meets>=3;
- if(index>=3&&!trusted)return {text:'That part I do not tell on a first meeting. Come by another day and ask me again.',beat:null,fresh:false,gated:true};
+ if(index>=3&&!trusted)return {text:say.notYet,beat:null,fresh:false,gated:true};
  if(index>=4){
-  if(!returning&&rel.meets<3)return {text:'You already know most of it. Come back another day; there is one thing I have not told anyone.',beat:null,fresh:false,gated:true};
+  if(!returning&&rel.meets<3)return {text:say.comeBack,beat:null,fresh:false,gated:true};
   const fresh=!rel.secret;rel.secret=true;rel.lastTopic='secret';
-  return {text:story.secret,beat:4,fresh};
+  return {text:nepali?nepali[4]:story.secret,beat:4,fresh};
  }
  const fresh=index>=rel.beats;
  if(fresh)rel.beats=index+1;
  rel.lastTopic=['origin','arrival','family','dream'][index];
- return {text:story.beats[index],beat:index,fresh};
+ return {text:nepali?nepali[index]:story.beats[index],beat:index,fresh};
 }
 
 const TOPIC_WORDS={origin:'where I grew up',arrival:'how I ended up here',family:'my family',dream:'what I am saving for',secret:'something I do not tell people'};

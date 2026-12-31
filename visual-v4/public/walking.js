@@ -6,10 +6,12 @@ import {detectNpcLanguage,classifyNpcTone,localizedNpcFallback,NPC_LANGUAGE_PROF
 import {MicCapture,pcmToWav,base64Pcm} from '/mic-capture.js';
 import {citySchedule,dayPart,chooseVisible,zoneAt} from '/city-schedule.js';
 import {createPedestrianImpact} from '/pedestrian-impact.js';
-import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL} from '/street-fight.js';
+import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL,JUMP,jumpArc,KNOCK,FOOT_POLICE,arrestHold} from '/street-fight.js';
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
+import {createStreetAudio} from '/street-audio.js';
+import {headwearFor,wearHeadwear} from '/street-wardrobe.js';
 import {pickStreetVoice,mannerOf,mirror,prosody} from '/street-voice.js';
 const $=s=>document.querySelector(s),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 function badge(profile){const canvas=document.createElement('canvas');canvas.width=384;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#101a20b8';ctx.fillRect(0,0,384,80);ctx.fillStyle='#fff2d5';ctx.font='bold 41px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(profile.name,192,40);const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map,depthWrite:false}));sprite.position.set(0,2.04,0);sprite.scale.set(1.18,.25,1);return sprite;}
@@ -120,7 +122,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
  let streetListener=()=>{},rivals=[],guess=null,placeId='street',destinations=[],fightMoves=new Map(),beefReply=null,beefReadyAt=0,swingAt=-1e9,swingMs=300,hurtUntil=0,barkAt=0,boardStatus='';
- const grudges=new Set(),beaten=new Set();let intervene=null,blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
+ const grudges=new Set(),beaten=new Set();let chaser=null,heldFor=0,reports=[],jumpAt=-1e9,spaceWas=false,intervene=null,blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
  // Hold Shift to run. Running spends stamina; you need some back before you can run again.
  addEventListener('keydown',e=>{if(e.key==='Shift')shiftHeld=true;if(e.key==='Control'&&!e.repeat&&active&&!keyTargetIsText(e.target)&&$('#game-menu').hidden)dodge();});addEventListener('keyup',e=>{if(e.key==='Shift')shiftHeld=false;});addEventListener('blur',()=>{shiftHeld=false;});
  // Ctrl: step back out of reach. Away from whoever is swinging, otherwise straight back.
@@ -135,9 +137,11 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(!shiftHeld||!moving||p.blocking||guess||pitchActor)running=false;
   else if(!running)running=p.stamina>=FIGHT.sprintFloor;
   if(running&&!brawl.tire(FIGHT.sprintCost*dt))running=false;
-  return p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1;
+  return (p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1)*(jumpArc((performance.now()-jumpAt)/1000)>0?JUMP.carry:1);
  }
- const emit=e=>{try{streetListener(e);}catch(err){console.error('Street listener failed',err);}};
+ const sfx=createStreetAudio({isOn:()=>$('#sound')?.textContent==='Mute sound'&&!document.hidden,volume:()=>Number($('#volume')?.value??42)/100});
+ const SOUNDS={whiff:()=>sfx.whoosh(),dodge:()=>sfx.whoosh(),punch:e=>sfx.crack(e.heavy?1:.5),'player-hit':e=>e.blocked?sfx.thud():sfx.crack(.4),'mission-complete':()=>sfx.coins()};
+ const emit=e=>{SOUNDS[e.type]?.(e);try{streetListener(e);}catch(err){console.error('Street listener failed',err);}};
  const relay=result=>{if(result)emit(result);return result;};
  const foeState=a=>brawl.foe(a?.profile?.id)?.state??'calm';
  const hostileTo=a=>foeState(a)!=='calm';
@@ -174,7 +178,8 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(brawl.player.down){poseDown(playerMesh,rigPlayer,player,dt);return;}
   const k=swingWeight(now,swingAt,swingMs),dodging=dodgeMove&&dodgeMove.left>0&&now<dodgeMove.until;
   // Lean into a punch, rock back from a hit, sway away on a dodge.
-  pose(playerMesh,rigPlayer,now<hurtUntil?{...player,pitch:-.2}:k>0?{...player,pitch:(swingMs>350?.3:.18)*k}:dodging?{...player,pitch:-.16}:player,dt,false);
+  const air=jumpArc((now-jumpAt)/1000),body=air>0?{...player,lift:air,speed:0}:player;
+  pose(playerMesh,rigPlayer,now<hurtUntil?{...body,pitch:-.2}:k>0?{...body,pitch:(swingMs>350?.3:.18)*k}:dodging?{...body,pitch:-.16}:air>0?{...body,pitch:.1}:body,dt,false);
   if(k>0)setArm(playerMesh,rigPlayer,'Right',ARM.punch,k);
   else if(brawl.player.blocking){setArm(playerMesh,rigPlayer,'Right',ARM.guard,1);setArm(playerMesh,rigPlayer,'Left',ARM.guard,1);}
  }
@@ -182,6 +187,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function fightActor(a,dt,now,near){
   const f=brawl.foe(a.profile.id);
   if(!f||f.state==='calm'){
+   if(a===chaser)return chaseActor(a,dt,now);
    if(inCrowd(a)){if(!a.away)a.away={x:a.p.x,z:a.p.z};return crowdActor(a,dt,now,near);}
    if(!a.away)return false;
    const limits=a.away.x<0?WEST_WALK_LIMITS:WALK_LIMITS,dx=a.away.x-a.p.x,dz=a.away.z-a.p.z,d=Math.hypot(dx,dz);
@@ -207,6 +213,12 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(k>0)setArm(a.mesh,a.rig,'Right',ARM.punch,k);
   else if(f.state==='fighting'){setArm(a.mesh,a.rig,'Right',ARM.guard,.75);setArm(a.mesh,a.rig,'Left',ARM.guard,.75);}
   return true;
+ }
+ // Push someone a short way along a direction, stopping at walls, cars and other people.
+ function shove(p,dx,dz,distance,others){
+  const d=Math.hypot(dx,dz);if(!(d>0)||!(distance>0))return;
+  const heading=p.heading,speed=p.speed;stepPerson(p,dx/d,dz/d,.1,playerObstacles(),others.filter(o=>o!==p),distance/.1,world?.limits??WORLD_WALK_LIMITS);
+  p.heading=heading;p.speed=speed;
  }
  function hurtPlayer(amount,now){
   const p=brawl.player;if(p.down)return;
@@ -241,6 +253,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(!r.hit){emit({type:'whiff',heavy});return true;}
   const a=actorById(r.hit);if(!a)return true;
   cancelPending();a.hurtUntil=now+280;player.heading=Math.atan2(a.p.x-player.x,a.p.z-player.z);
+  shove(a.p,a.p.x-player.x,a.p.z-player.z,heavy?KNOCK.heavy:KNOCK.light,[player]);
   if(r.unprovoked){
    grudges.add(r.hit);street.fight(name,r.hit,{hitFirst:true});street.ripple(name,r.hit,'hit');
    if(taskActor===a)endTask(a.profile.name+' wants nothing more to do with you.');
@@ -249,7 +262,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
     for(const id of crowd.runners){const o=actorById(id);if(o&&brawl.scare(id,o.profile.role)&&!shouted){shouted=true;bark(o,'flee',now,true);}}
     if(crowd.officer&&!seen.byVictim)intervene={id:crowd.officer,at:now+1800};}
    if(seen.reported)emit({type:'assault',name:a.profile.name,role:a.profile.role,law:seen.byVictim,witnesses:seen.count});
-   else emit({type:'notice',text:'Nobody saw that. '+a.profile.name+' will still remember it.'});
+   else{reports.push({id:r.hit,at:now+FOOT_POLICE.reportAfter*1000});emit({type:'notice',text:'Nobody saw that. '+a.profile.name+' will still remember it, and may find an officer.'});}
   }
   emit({type:'punch',heavy,damage:r.damage,result:r.result,name:a.profile.name,combo:r.combo});
   if(r.result==='ko'){bark(a,'down',now,true);wonFight(a,'ko',r.startedBy);}
@@ -295,7 +308,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function askStory(actor,topic='more'){
   if(!active||!actor||distance(actor)>CHAT_RANGE||hostileTo(actor))return null;
   const id=actor.profile.id,rel=street.rel(name,id),returning=!!actor.meetInfo&&(actor.meetInfo.days>=1||actor.meetInfo.kind==='later');
-  const out=tellStory(actor.profile,rel,topic,{returning});
+  const out=tellStory(actor.profile,rel,topic,{returning,language:streetLang});
   if(out.fresh)street.respect(name,id,4);else street.save();
   relay(missions.event('story',{id,fresh:out.fresh}));
   return out.text;
@@ -316,7 +329,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   const a=nearActor();if(!a){emit({type:'notice',text:'Walk up to someone first.'});return false;}
   cancelPending();
   const text=kind==='gossip'?gossip(a.profile,{rivals,names:actorNames}):askStory(a,'more');if(!text)return false;
-  responseField.textContent=a.profile.name+': '+text;showReply(a,text,performance.now(),12000);speak(text,'en',a);return true;
+  responseField.textContent=a.profile.name+': '+text;showReply(a,text,performance.now(),12000);speak(text,/[\u0900-\u097F]/.test(text)?'ne':'en',a);return true;
  }
  function buyTea(){
   const a=nearActor();
@@ -348,16 +361,35 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function onBrawl(e,now){
   const a=actorById(e.id);
   if(e.type==='foe-windup'&&a){a.swingAt=now;a.swingMs=(FIGHT.windup+.2)*1000;}
-  else if(e.type==='player-hit'){hurtUntil=now+260;hud.hit(e.blocked);if(conversation.actor||pending)cancelPending();bark(a,'hit',now);emit({type:'player-hit',damage:e.damage,blocked:e.blocked});}
+  else if(e.type==='player-hit'){if(a)shove(player,player.x-a.p.x,player.z-a.p.z,e.blocked?KNOCK.blocked:KNOCK.taken,people());hurtUntil=now+260;hud.hit(e.blocked);if(conversation.actor||pending)cancelPending();bark(a,'hit',now);emit({type:'player-hit',damage:e.damage,blocked:e.blocked});}
   else if(e.type==='player-ko')knockout(a,now);
   else if(e.type==='foe-up'){grudges.delete(e.id);beaten.delete(e.id);bark(a,'up',now,true);}
   else if(e.type==='foe-settled')beaten.delete(e.id);
  }
  function streetStep(dt,keys,now){
-  brawl.setBlock(!!keys.brake&&!guess);
+  // Space guards in a fight and jumps the rest of the time.
+  const space=!!keys.brake&&!guess&&!pitchActor;
+  brawl.setBlock(space&&brawl.fighting);
+  if(space&&!spaceWas&&!brawl.fighting&&!brawl.player.down&&now-jumpAt>JUMP.time*1000+120&&brawl.tire(JUMP.cost)){jumpAt=now;emit({type:'jump'});}
+  spaceWas=space;
   const out=brawl.step(dt,player,new Map(fighters().map(f=>[f.id,f])));fightMoves=out.moves;
   for(const e of out.events)onBrawl(e,now);
   answerBeef(now);rallyStep(now);
+  const calmState=id=>brawl.foe(id)?.state??'calm';
+  // An unseen crime catches up with you if the victim reaches an officer.
+  if(reports.length&&now>=reports[0].at){
+   const report=reports.shift(),victim=actorById(report.id);
+   if(victim&&calmState(report.id)==='calm'&&bystanders({id:report.id,x:victim.p.x,z:victim.p.z},fighters(),calmState).officer)emit({type:'assault',name:victim.profile.name,role:victim.profile.role,law:false,late:true});
+  }
+  // While you are wanted, the nearest officer on the street comes for you on foot.
+  if(($('#wanted')?.hidden??true)){chaser=null;heldFor=0;}
+  else if(!chaser||!chaser.enabled||hostileTo(chaser)){
+   const id=bystanders({id:'player',x:player.x,z:player.z},fighters(),calmState).officer;chaser=id?actorById(id):null;heldFor=0;
+   if(chaser){if(!chaser.away)chaser.away={x:chaser.p.x,z:chaser.p.z};bark(chaser,'law',now,true);emit({type:'notice',text:chaser.profile.name+' is coming to arrest you. Run, or get to your car.'});}
+  }else{
+   const step=arrestHold(heldFor,{distance:distance(chaser),running,dt});heldFor=step.held;
+   if(step.arrested){heldFor=0;chaser=null;emit({type:'arrest-on-foot'});$('#surrender')?.click();}
+  }
   if(intervene&&now>=intervene.at){const o=actorById(intervene.id);intervene=null;if(o&&brawl.ambush(o.profile.id,o.profile.role,'law')){bark(o,'law',now,true);emit({type:'notice',text:o.profile.name+' saw that and is coming for you.'});}}
   const a=nearActor();if(a)relay(missions.event('near',{id:a.profile.id}));
   if(guess&&(!nearest||nearest.profile!==guess.host||distance(nearest)>CHAT_RANGE+1.5||brawl.fighting))closeGuess();
@@ -368,7 +400,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(brawl.fighting)return 'X punch · Z heavy · Space block · Ctrl dodge · walk away to end it';
   const a=nearActor();
   if(a)return 'E talk · G guess who · T beef · X punch'+(rallyOn()?.stage===0?' · Q pitch':'')+(['shopkeeper','vendor'].includes(a.profile.role)?' · B tea रू20':'');
-  return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'Hold Shift to run';
+  return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'Hold Shift to run · Space to jump';
  }
  function refresh(now=Date.now()){
   relay(missions.event('tick'));
@@ -455,8 +487,21 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(chanting)setArm(a.mesh,a.rig,'Right',ARM_FIST,.6+.4*Math.abs(Math.sin(now/260+slot)));
   return true;
  }
+ function chaseActor(a,dt,now){
+  const dx=player.x-a.p.x,dz=player.z-a.p.z,d=Math.hypot(dx,dz)||.001;
+  if(d>1.25){
+   const bx=a.p.x,bz=a.p.z,dodging=now<(a.dodgeUntil??0);
+   stepPerson(a.p,dodging?a.dodge.x:dx/d,dodging?a.dodge.z:dz/d,dt,playerObstacles(),[player],FOOT_POLICE.speed,WORLD_WALK_LIMITS);
+   if(Math.hypot(a.p.x-bx,a.p.z-bz)<dt*.4){a.blocked=(a.blocked??0)+dt;if(a.blocked>.3){a.blocked=0;a.dodgeSide=-(a.dodgeSide??1);a.dodge={x:-dz/d*a.dodgeSide+dx/d*.25,z:dx/d*a.dodgeSide+dz/d*.25};a.dodgeUntil=now+800;}}else a.blocked=0;
+  }else{a.p.speed=0;a.p.heading=Math.atan2(dx,dz);}
+  if(a.badge)a.badge.visible=true;
+  pose(a.mesh,a.rig,a.p,dt,a.p.speed<.1);
+  if(d<=FOOT_POLICE.reach)setArm(a.mesh,a.rig,'Right',ARM.punch,.55);
+  return true;
+ }
  function rallyStep(now){
   const m=rallyOn();
+  sfx.murmur(m?.stage===2);
   if(!m){rallyMarker.visible=false;if(pitchActor)closePitch();return;}
   const rally=RALLIES[m.rally];
   rallyMarker.visible=m.stage>=1;rallyMarker.position.set(rally.spot.x,groundHeight(rally.spot.x,rally.spot.z)+.03,rally.spot.z);
@@ -474,7 +519,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const wardrobe=['#7b5343','#647a8e','#817354','#73886a','#633b53','#926d4b','#435e68'];
  function ensure(a){if(a.started)return;a.started=true;const model=new T.Group();a.mesh.add(model);a.rig=attachRigged(model,a.profile.kind);a.badge=badge(a.profile);a.mesh.add(a.badge);}
  function population(viewer,dt,now,interacting=false){audience={x:viewer.x,z:viewer.z};for(const a of actors)if(a.target&&Math.hypot(a.p.x-viewer.x,a.p.z-viewer.z)>30)applyPlan(a,a.target);const selected=chooseVisible(actors,viewer,visibleBudget,27);if(interacting&&activeTask?.status==='active'&&taskActor&&!selected.includes(taskActor)){if(selected.length>=visibleBudget)selected.pop();selected.push(taskActor);}if(interacting)for(const a of actors)if(a.enabled&&(hostileTo(a)||a.away||inCrowd(a))&&!selected.includes(a))selected.push(a);const visibleSet=new Set(selected);for(const a of actors){const visible=visibleSet.has(a),d=Math.hypot(a.p.x-viewer.x,a.p.z-viewer.z);a.mesh.visible=visible;if(visible)ensure(a);if(!visible||a.rig?.info.state!=='ready')continue;
-   if(!a.styled){a.styled=true;a.rig.model.traverse(m=>{if(m.isSkinnedMesh&&['Top_tee','Top_shirt'].includes(m.name)&&m.material?.color)m.material.color.set(wardrobe[a.index%wardrobe.length]);});}
+   if(!a.styled){a.styled=true;try{a.hat=wearHeadwear(T,a.mesh,a.rig.model,headwearFor(a.profile));}catch(err){console.warn('Headwear unavailable',err);}a.rig.model.traverse(m=>{if(m.isSkinnedMesh&&['Top_tee','Top_shirt'].includes(m.name)&&m.material?.color)m.material.color.set(wardrobe[a.index%wardrobe.length]);});}
    const peopleNear=actors.filter(b=>b!==a&&b.enabled&&Math.hypot(b.p.x-a.p.x,b.p.z-a.p.z)<3).map(b=>b.p);
    if(interacting&&fightActor(a,dt,now,peopleNear))continue;
    const engaged=interacting&&(now<a.talkUntil||!!pending&&a===nearest||microphoneTarget===a&&mic.state!=='idle'||conversation.actor===a&&conversation.valid(a,name));if(interacting&&activeTask?.status==='active'&&a===taskActor){const goal=taskTarget(activeTask,a.p,player,dt);if(goal)moveTaskNpc(activeTask,a.p,goal,dt,playerObstacles(),[player,...peopleNear],Math.max(.9,Math.min(1.05,a.profile.speed||1)));else{a.p.speed=0;if(d<6)a.p.heading=Math.atan2(player.x-a.p.x,player.z-a.p.z);}pose(a.mesh,a.rig,a.p,dt,now<a.talkUntil);continue;}
@@ -526,7 +571,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function setActive(value,nextPark=null){
   active=value;playerMesh.visible=value;for(const a of actors)a.mesh.visible=false;carMarker.visible=value;
   if(value){if(!rigPlayer||rigPlayer.info.state!=='ready')throw Error('Character is not ready');if(!nextPark?.ok)throw Error('No clear vehicle exit');park=nextPark;const doorSide=Math.sign((park.exit.x-park.body.x)*Math.cos(park.heading)-(park.exit.z-park.body.z)*Math.sin(park.heading))||1;walkOrbit={yaw:Math.atan2(doorSide*Math.cos(park.heading)*2.8-Math.sin(park.heading)*3,-doorSide*Math.sin(park.heading)*2.8-Math.cos(park.heading)*3),pitch:.45};walkCamMode=0;Object.assign(player,park.exit);impact.reset(player,entryVehicles);impactState={phase:"upright",controlLocked:false,impactCount:0};footPrevious={...player};lookHeight=1.03;lastReactionPhase="upright";playerMesh.rotation.set(0,player.heading,0);playerMesh.position.set(player.x,floor(player.x,player.z),player.z);playerMesh.rotation.y=player.heading;carMarker.position.set(park.exit.x,floor(park.exit.x,park.exit.z)+.035,park.exit.z);resetDialogue();hud.show(true);{const hp=street.player(name).hp;if(Number.isFinite(hp)&&hp>=1&&hp<=100)brawl.player.hp=hp;}prompt('Exited beside the car.');if(!world?.district)checkApi();}
-  else{closeGuess();closePitch();rallyMarker.visible=false;brawl.revive(brawl.player.down?60:brawl.player.hp);fightMoves=new Map();beefReply=null;for(const a of actors){a.away=null;a.irritation=0;}hud.show(false);impact.reset(player,entryVehicles);impactState={phase:'upright',controlLocked:false,impactCount:0};endTask('Task ended when you returned to the car.');subtitle.hidden=true;memoryCheck.checked=false;memoryUiKey=null;liveCheck.checked=false;liveCheck.disabled=true;aiCheck.checked=false;cancelPending();park=null;}
+  else{closeGuess();closePitch();chaser=null;heldFor=0;reports=[];sfx.murmur(false);rallyMarker.visible=false;brawl.revive(brawl.player.down?60:brawl.player.hp);fightMoves=new Map();beefReply=null;for(const a of actors){a.away=null;a.irritation=0;}hud.show(false);impact.reset(player,entryVehicles);impactState={phase:'upright',controlLocked:false,impactCount:0};endTask('Task ended when you returned to the car.');subtitle.hidden=true;memoryCheck.checked=false;memoryUiKey=null;liveCheck.checked=false;liveCheck.disabled=true;aiCheck.checked=false;cancelPending();park=null;}
  }
  setActive(false);schedule(minute,true);
  $('#walk-name').oninput=e=>{cancelPending();name=sanitizeName(e.target.value);memoryCheck.checked=false;memoryUi(true,'Name changed. Re-enable memory to use this fictional profile.');};
@@ -593,5 +638,5 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   look.set(player.x,ground+lookHeight,player.z);
   world?.adjustCamera(desired,look);} ,
  map(){return{x:player.x,y:floor(player.x,player.z),z:player.z,heading:player.heading,park,taskGoal:activeTask?.status==='active'?activeTask.goal:null};},
- telemetry(){return{player:{...player},impact:{...impactState},renderPose:{x:playerMesh.position.x,y:playerMesh.position.y,z:playerMesh.position.z,pitch:playerMesh.rotation.x,roll:playerMesh.rotation.z},task:activeTask?{...activeTask}:null,taskActor:taskActor?.profile.name??null,explorationPoints,camera:{...walkOrbit,mode:walkCamMode},park:park?{...park,doorDistance:Math.hypot(player.x-park.exit.x,player.z-park.exit.z),canEnter:canEnter(),entry:entryCandidate()?.vehicle.id??null}:null,nearest:nearest?{...nearest.profile,p:{...nearest.p},rig:nearest.rig?.info}:null,actors:world?.district?[]:actors.map(a=>({id:a.profile.id,role:a.profile.role,behavior:a.profile.behavior,position:{...a.p},visible:a.mesh.visible,enabled:a.enabled,place:a.place,activity:a.activity,state:a.rig?.info.state??'distant'})),alightedDrivers:[...alightedDrivers.values()].map(a=>({name:a.profile.name,role:a.profile.role,temperament:a.profile.temperament,position:{...a.p},visible:a.mesh.visible,rig:a.rig.info.state})),playerRig:rigPlayer?.info,greetings,line,voiceEnabled,voiceStatus,localVoiceCount:voices().length,apiAvailable,aiOptIn:aiCheck.checked,micState:mic.state,liveVoice:{enabled:liveCheck.checked,phase:live.phase},inside:playerObstacles().filter(o=>!canStand(player.x,player.z,[o],[],world?.limits??WORLD_WALK_LIMITS)).map(o=>({id:o.id??null,x:o.x,z:o.z,w:o.w,d:o.d,heading:o.heading??0})),crowded:people().filter(p=>Math.hypot(p.x-player.x,p.z-player.z)<.68).length,running,street:streetApi.snapshot(),conversation:{active:!!conversation.actor,count:conversation.count,language:conversation.language},memoryEnabled:memoryCheck.checked,active};}};
+ telemetry(){return{player:{...player},impact:{...impactState},renderPose:{x:playerMesh.position.x,y:playerMesh.position.y,z:playerMesh.position.z,pitch:playerMesh.rotation.x,roll:playerMesh.rotation.z},task:activeTask?{...activeTask}:null,taskActor:taskActor?.profile.name??null,explorationPoints,camera:{...walkOrbit,mode:walkCamMode},park:park?{...park,doorDistance:Math.hypot(player.x-park.exit.x,player.z-park.exit.z),canEnter:canEnter(),entry:entryCandidate()?.vehicle.id??null}:null,nearest:nearest?{...nearest.profile,p:{...nearest.p},rig:nearest.rig?.info}:null,actors:world?.district?[]:actors.map(a=>({id:a.profile.id,role:a.profile.role,behavior:a.profile.behavior,position:{...a.p},visible:a.mesh.visible,enabled:a.enabled,place:a.place,activity:a.activity,state:a.rig?.info.state??'distant',hat:a.hat?.name??null})),alightedDrivers:[...alightedDrivers.values()].map(a=>({name:a.profile.name,role:a.profile.role,temperament:a.profile.temperament,position:{...a.p},visible:a.mesh.visible,rig:a.rig.info.state})),playerRig:rigPlayer?.info,greetings,line,voiceEnabled,voiceStatus,localVoiceCount:voices().length,apiAvailable,aiOptIn:aiCheck.checked,micState:mic.state,liveVoice:{enabled:liveCheck.checked,phase:live.phase},inside:playerObstacles().filter(o=>!canStand(player.x,player.z,[o],[],world?.limits??WORLD_WALK_LIMITS)).map(o=>({id:o.id??null,x:o.x,z:o.z,w:o.w,d:o.d,heading:o.heading??0})),crowded:people().filter(p=>Math.hypot(p.x-player.x,p.z-player.z)<.68).length,running,chaser:chaser?.profile.id??null,heldFor,street:streetApi.snapshot(),conversation:{active:!!conversation.actor,count:conversation.count,language:conversation.language},memoryEnabled:memoryCheck.checked,active};}};
 }
