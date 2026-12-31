@@ -21,6 +21,7 @@ try:
         page.on("console",lambda m: print(m.type,m.text[:400],flush=True) if m.type in ('error','warning') else None)
         page.set_default_timeout(150000)
         page.goto(f'http://127.0.0.1:{port}/',wait_until='domcontentloaded')
+        page.click("#start-drive")
         def wait_for(predicate,arg=None):
             stop=time.monotonic()+100
             while time.monotonic()<stop:

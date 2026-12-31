@@ -179,6 +179,31 @@ export function storyTopic(message){
  return null;
 }
 
+// Who looks out for whom. Word travels along these lines.
+export const FRIENDS=Object.freeze({
+ 'inspector-maya':['tara','arjun'],arjun:['inspector-maya'],tara:['inspector-maya','sushma'],
+ anita:['kamala','sunita'],kamala:['anita','laxmi'],sunita:['sushma','anita'],sushma:['sunita','tara'],
+ biraj:['raju'],raju:['biraj','milan'],milan:['kiran','raju'],kiran:['milan'],
+ dinesh:['ramesh','gopal'],ramesh:['dinesh','laxmi'],laxmi:['kamala','ramesh'],gopal:['dinesh'],
+ nabin:['asha'],asha:['nabin','alex'],alex:['asha'],rekha:['bikash'],bikash:['rekha'],prakash:['nabin']
+});
+const HEARSAY=Object.freeze({
+ en:{hit:w=>`I heard what you did to ${w}. Keep your hands where I can see them.`,
+  rival:w=>`I heard you laid hands on ${w}. I should not smile about it. I am smiling.`,
+  helped:w=>`${w} told me what you did for them. That was decent of you.`},
+ ne:{hit:w=>`${w}लाई के गर्‍यौ, मैले सुनेँ। हात आफ्नै ठाउँमा राख।`,
+  rival:w=>`तिमीले ${w}लाई हात हाल्यौ रे। हाँस्नु हुँदैन। तर हाँसो उठ्यो।`,
+  helped:w=>`${w}ले तिमीले गरेको सहयोग सुनाए। राम्रो गर्‍यौ।`},
+ hi:{hit:w=>`${w} के साथ जो किया, मैंने सुना। हाथ अपनी जगह रखो।`,
+  rival:w=>`सुना तुमने ${w} पर हाथ उठाया। हँसना नहीं चाहिए। पर हँसी आ रही है।`,
+  helped:w=>`${w} ने बताया तुमने उनके लिए क्या किया। अच्छा किया।`}
+});
+// What a character has heard about you since you last spoke. Said once, then forgotten.
+export function hearsayLine(rel,names={},language='en'){
+ const h=rel?.heard;if(!h||!h.about||!HEARSAY.en[h.what])return null;
+ rel.heard=null;
+ return (HEARSAY[language]??HEARSAY.en)[h.what](names[h.about]??'them');
+}
 const DAY=86400000;
 export const MEMORY_KEY='gallibound.street.v1';
 const blankPlayer=()=>({npcs:{},wallet:120,cred:0,missions:{done:{},active:null}});
@@ -230,6 +255,15 @@ export class StreetMemory{
   const r=this.rel(name,id);r.fights++;if(won)r.won++;if(lost)r.lost++;if(hitFirst)r.hitFirst++;
   r.lastEvent=hitFirst?'hit-first':won?'beat-them':lost?'beat-you':'fought';
   r.respect=clamp(r.respect+(hitFirst?-25:won?6:lost?-2:0),-100,100);this.save();return r;
+ }
+ // What you do to one person reaches the people around them: friends take it personally,
+ // rivals enjoy it. Each of them brings it up the next time you meet.
+ ripple(name,about,kind){
+  const touched=[];
+  const tell=(id,what,delta)=>{if(id===about)return;const r=this.rel(name,id);r.respect=clamp(r.respect+delta,-100,100);r.heard={about,what};touched.push({id,what,delta});};
+  for(const id of FRIENDS[about]??[])tell(id,kind==='helped'?'helped':'hit',kind==='helped'?3:-10);
+  if(kind==='hit')for(const [id,story] of Object.entries(STORIES))if(story.rival===about&&!(FRIENDS[about]??[]).includes(id))tell(id,'rival',4);
+  this.save();return touched;
  }
  pay(name,amount){const p=this.player(name);if(p.wallet+amount<0)return false;p.wallet=Math.round(p.wallet+amount);this.save();return true;}
  cred(name,delta){const p=this.player(name);p.cred=Math.max(0,Math.round(p.cred+delta));this.save();return p.cred;}

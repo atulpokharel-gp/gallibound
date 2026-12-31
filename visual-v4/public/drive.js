@@ -18,7 +18,7 @@ const $=s=>document.querySelector(s), scene=new T.Scene();
 const streetActors=new T.Group(),vehicleArt=new T.Group();
 scene.add(streetActors,vehicleArt);
 scene.background=new T.Color(0xc8bba7);scene.fog=new T.FogExp2(0xbdb9ad,.0077);
-const baseline=new URLSearchParams(location.search).get('profile')==='baseline';let renderer;try{renderer=new T.WebGLRenderer({antialias:!baseline&&!matchMedia('(pointer:coarse)').matches,powerPreference:'high-performance'});}catch(err){$('#boot-status strong').textContent='3D renderer unavailable';$('#boot-status span').textContent='The browser could not create WebGL. Reload or try another supported browser.';throw err;}renderer.setPixelRatio(Math.min(1,devicePixelRatio,1600/innerWidth,900/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;$('#scene').append(renderer.domElement);renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','Game view. Click to focus, WASD or arrows to move, C camera, F enter or exit vehicle.');const focusGame=()=>{try{renderer.domElement.focus({preventScroll:true});}catch{renderer.domElement.focus();}};
+const baseline=new URLSearchParams(location.search).get('profile')==='baseline';let renderer;try{renderer=new T.WebGLRenderer({antialias:!baseline&&!matchMedia('(pointer:coarse)').matches,powerPreference:'high-performance'});}catch(err){throw Object.assign(new Error('WebGL unavailable',{cause:err}),{name:'RendererError'});}renderer.setPixelRatio(Math.min(1,devicePixelRatio,1600/innerWidth,900/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;$('#scene').append(renderer.domElement);renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','Game view. Click to focus, WASD or arrows to move, C camera, F enter or exit vehicle.');const focusGame=()=>{try{renderer.domElement.focus({preventScroll:true});}catch{renderer.domElement.focus();}};
 const profiler=new FrameProfiler(renderer);const gameAudio=new VehicleAudio();
 const soundButton=document.querySelector('#sound'),volumeSlider=document.querySelector('#volume'),recordButton=document.querySelector('#record'),clipLink=document.querySelector('#clip'),recordStatus=document.querySelector('#record-status'),saveClip=document.querySelector('#save-clip');
 const recorder=createGameRecorder({canvas:renderer.domElement,audio:gameAudio,onState:(state,url,size,metrics)=>{
@@ -414,7 +414,7 @@ async function toggleAuto(){
 autoButton.onclick=()=>{toggleAuto();focusGame();};
 let isTextTarget=t=>{const tag=String(t?.tagName??'').toUpperCase(),type=String(t?.type??'text').toLowerCase();return Boolean(t?.isContentEditable||tag==='TEXTAREA'||tag==='SELECT'||tag==='INPUT'&&!['button','checkbox','radio','range','submit','reset','color','file','image','hidden'].includes(type));};
 addEventListener('keydown',e=>{
- if(law.outcome)return;
+ if(!$('#boot-status').hidden||law.outcome)return;
  if(atlas.active){
   if(e.code==='KeyM'&&!isTextTarget(e.target)&&!e.repeat){e.preventDefault();atlas.close();}
   return;
@@ -605,7 +605,7 @@ function present(){if(cinematicOn){cinematic??=createCinematic(T,renderer);if(ci
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=visualMode==='detail'&&day&&cityPressure<8;if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);sunlight.position.set(shadowX-24,26+sy,viewer.z+13);renderer.shadowMap.needsUpdate=true;}if(visualMode==='detail'&&!shadows&&day)$('#visual-status').textContent='Detail · shadows reduced for performance';}
- function animate(now){requestAnimationFrame(animate);if(law.outcome||atlas.active){last=now;return;}if(doorTransition){try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;if(!$('#boot-status').hidden){$('#boot-status').hidden=true;syncModeButton();focusGame();setTimeout(ensureCity,300);}let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;
+ function animate(now){requestAnimationFrame(animate);if(law.outcome||atlas.active){last=now;return;}if(doorTransition){try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;
  if(document.hasFocus()){cityPressure=Math.max(0,Math.min(16,cityPressure+(rawDt>.12?1:-1)));if(cityPressure>=8)cityBudget=2;else if(cityPressure===0)cityBudget=4;}
  if(walkingPending)return;
  const orbitX=Number(keys.lookRight)-Number(keys.lookLeft),orbitY=Number(keys.lookUp)-Number(keys.lookDown);if(orbitX||orbitY)orbitView(orbitX*dt*1.8,orbitY*dt*.8);
@@ -754,13 +754,26 @@ loadWorld().then(refreshExits).catch(err=>console.warn('World graph unavailable'
   say.onkeyup=e=>e.stopPropagation();};
  const toggle=async()=>{await start();if(mp.enabled){mp.disable();bar.hidden=true;tgl.textContent='Go online';}else{mp.enable($('#mp-name').value);bar.hidden=false;line('Online. Solid cars can collide. Translucent cars are spawn-protected.','sys');tgl.textContent='Go offline';}focusGame();};
  tgl.onclick=()=>toggle().catch(err=>{console.error(err);stat.textContent='Multiplayer unavailable';});
- if(new URLSearchParams(location.search).get('mp')==='1')toggle().catch(()=>{});
+ if(new URLSearchParams(location.search).get('mp')==='1')$('#boot-status').addEventListener('close',()=>{if($('#boot-status').hidden)tgl.click();});
 })();
 (async()=>{const select=$('#place');if(!select)return;try{const pm=await placeController(),list=await pm.list();const groups=new Map();for(const p of list){const region=p.region?'Nepal · Far West (Sudurpashchim)':p.country;const g=groups.get(region)||groups.set(region,Object.assign(document.createElement('optgroup'),{label:region})).get(region);const o=document.createElement('option');o.value=p.id;o.textContent=p.name;g.append(o);}for(const g of groups.values())select.append(g);
  select.onchange=()=>choosePlace(select.value);$('#place-respawn').onclick=async()=>{if(!placeMode?.active||changingPreset||doorTransition||walkingPending||walking?.active)return;try{await placeMode.respawnAt(++placeSpawnCursor);}catch(err){console.error(err);}focusGame();};
  const wanted=new URLSearchParams(location.search).get('place');if(wanted){const t=Date.now();while(!sim&&Date.now()-t<20000)await new Promise(r=>setTimeout(r,100));if(list.some(p=>p.id===wanted))await choosePlace(wanted);}
  }catch(err){select.disabled=true;$('#place-status').textContent='Places unavailable';console.warn('Places unavailable',err);}})();
-(async()=>{try{const results=await Promise.all([createVehicleSimulation({spawn:{x:0,y:1.2,z:-18,heading:0},obstacles,groundSize:activeGround,preset:'sedan'}),loadCar()]);sim=results[0];collectPaint();snap=sim.getSnapshot();$('#status').textContent='Ready · live 3D wheel suspension and collision';requestAnimationFrame(animate);}catch(err){$('#status').textContent='Unable to load drive lab: '+err.message;$('#boot-status strong').textContent='Game failed to load';$('#boot-status span').textContent='A local renderer or asset failed. Reload the current game at port 8793.';console.error(err);}})();
+export async function prepareGame(stage){
+ const results=await Promise.all([createVehicleSimulation({spawn:{x:0,y:1.2,z:-18,heading:0},obstacles,groundSize:activeGround,preset:'sedan'}),loadCar()]);
+ sim=results[0];collectPaint();snap=sim.getSnapshot();
+ $('#status').textContent='Ready · live 3D wheel suspension and collision';
+ stage(3,'Preparing traffic and characters…');
+ const city=ensureCity();
+ // Optional city modules must never strand a player on the start screen.
+ await Promise.race([city,new Promise(resolve=>setTimeout(resolve,4000))]);
+ return options=>{
+  if(options.sound)soundButton.click();
+  city.then(ready=>{if(ready)walking.configurePlayer(options);});
+  syncModeButton();focusGame();requestAnimationFrame(animate);
+ };
+}
 
 
 

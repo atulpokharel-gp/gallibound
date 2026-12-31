@@ -25,6 +25,7 @@ try:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.set_default_timeout(60000)
         page.goto(f"http://127.0.0.1:{port}/?place=darjeeling-chowk", wait_until="domcontentloaded")
+        page.click("#start-drive")
 
         def arrived(expected):
             deadline = time.monotonic() + 80

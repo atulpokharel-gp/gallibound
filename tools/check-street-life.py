@@ -105,6 +105,7 @@ try:
             wait(lambda: walk()["nearest"] and walk()["nearest"]["id"] == name and walk()["nearest"]["rig"]["state"] == "ready", name + " ready")
 
         def step_out():
+            page.click("#start-drive")  # the start screen comes back on every load
             wait(lambda: page.evaluate("() => document.querySelector('#build-status').textContent.includes('ready')"), "city build", 90)
             page.locator("canvas").first.click()
             page.keyboard.press("f")
@@ -193,7 +194,7 @@ try:
 
         # Work the crowd: three people talked into blocking the road, then hold it.
         start_mission("Work the crowd")
-        assert page.locator("#mission-board .mission").count() == 9
+        assert page.locator("#mission-board .mission").count() == 10
         levers = page.evaluate("async () => (await import('/missions.js')).LEVERS")
         order = ["money", "pride", "justice", "family"]
         before, recruited = street()["wallet"], []

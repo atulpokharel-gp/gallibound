@@ -1,5 +1,7 @@
 # The road to a GTA-scale GalliBound
 
+Read the [GalliBound V4 comparison with GTA V](GTA-V-GAP-ANALYSIS.md) for the biggest gameplay gaps, production needs and a proposed first playable route.
+
 People ask how far GalliBound is from a game like GTA 6. Honestly: a very long way. That game is the work of thousands of people over many years. GalliBound is a small open project that runs in a browser tab.
 
 We are not trying to match its budget. We are trying to match what makes that kind of game feel alive, in our own streets: people with lives, a city that reacts to you, and vehicles that feel right. This list is what stands between today's prototype and that. Tick marks show what already works.
@@ -15,7 +17,7 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Life stories written in Nepali and Hindi, checked by native speakers
 - [ ] Named characters in every mapped town, not only Asan
 - [ ] Daily routines you can follow: home, work, tea, the bus home
-- [ ] Characters who know each other and react to what you did to their friends
+- [x] Characters who know each other and react to what you did to their friends
 - [ ] Recorded voice acting for the main characters
 - [ ] Story missions with cutscenes that carry one plot across towns
 
@@ -24,7 +26,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Guess who, timed errands, road trips, listening missions
 - [x] Work the crowd: talk people into a bandh, walkout, sit-down or toll
 - [x] Money, respect and health saved in the browser
-- [ ] Taxi, courier and bus jobs with fares, fuel and tips
+- [x] Taxi fares with tips for smooth driving, and courier errands on foot
+- [ ] Bus routes, fuel and fares outside Asan
 - [ ] Shops: buy food, clothes, phone, vehicle parts
 - [ ] Garages and a home to store vehicles
 - [ ] Rival crews and territory that changes hands
@@ -39,10 +42,11 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Trash talk that can start a fight
 - [x] Police respond to assault, speeding, red lights and crowd crimes
 - [ ] Proper fight animations (motion capture) instead of posed arms
-- [ ] Grabs, dodges, weapons picked up from the street (sticks, bottles)
+- [x] Dodge: a quick step back that makes the next punch miss
+- [ ] Grabs, and weapons picked up from the street (sticks, bottles)
 - [ ] Police on foot who chase, search and arrest
 - [ ] Wanted levels with roadblocks, and ways to lose them (respray, bribes, hiding)
-- [ ] Witnesses who call it in, and crimes nobody saw going unreported
+- [x] Witnesses who call it in, and crimes nobody saw going unreported
 - [ ] Players fighting each other on foot online
 
 ## 4. How it looks
@@ -65,7 +69,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Tyre model with proper slip, drifting and hill starts
 - [ ] Visible crash deformation, broken glass, doors and bumpers that come off
 - [ ] Ragdoll falls for people hit or knocked out
-- [ ] Running, jumping, climbing and swimming on foot
+- [x] Running on foot
+- [ ] Jumping, climbing and swimming on foot
 - [ ] Motorcycle and bicycle riding you balance yourself
 - [ ] Buses and tempos you can ride as a passenger
 
@@ -100,6 +105,49 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Gamepad support
 - [ ] Accessibility: remappable keys, subtitle sizes, colour-safe HUD
 - [ ] Translations of the whole interface
+
+## How the remaining work breaks down
+
+Every open item above falls into one of three groups. We work down the first group in order and push each one as it is finished.
+
+### A. Code we can build now, in this order
+
+1. ✅ Sprint on foot, limited by stamina (hold Shift)
+2. ✅ Witnesses: a crime nobody saw is not reported
+3. ✅ Characters who react to what you did to their friends and rivals
+4. Pay a fine to clear a low wanted level
+5. Gamepad support
+6. ✅ Taxi fares: pick up, drive, drop off, get paid and tipped (Asan street)
+7. Subtitle size setting
+8. ✅ Dodge in fights (Ctrl). Still open: things to pick up and swing
+9. A phone: contacts, messages, map shortcut
+10. Shops with more than tea, and vehicle parts
+11. Named characters and stories in a second town (Pokhara Lakeside first)
+12. Police officers on foot who chase and arrest
+13. Roadblocks at higher wanted levels, respray to lose them
+14. Garages and a saved home vehicle
+15. Co-op missions and on-foot players online
+16. Remappable keys and interface translations
+17. Tyre slip model, hill starts and drifting
+18. Lit windows at night, puddle reflections, dynamic shadows
+19. Street ambience per place generated in the browser
+20. Streaming larger map tiles and continuous roads between towns
+
+### B. Needs people with other skills
+
+- Building, shopfront and interior models; character faces, clothes and hair
+- Motion-captured fight, run, climb and swim animations; ragdoll tuning
+- Recorded voice acting and recorded sound effects
+- Life stories in Nepali and Hindi written or checked by native speakers
+- Story missions with cutscenes, written as one plot
+- Street photographs for real façades (Mapillary or our own)
+
+### C. Needs money, hosting or licences
+
+- A public website and hosted multiplayer servers
+- Accounts, cloud saves and anti-cheat
+- Licensed radio music and talk shows
+- Phone and tablet performance work across real devices
 
 ## What we need most
 

@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url';
 const assets=new Map([
 ['/',['./public/index.html','text/html']],
 ['/drive.css',['./public/drive.css','text/css']],
+['/startup.js',['./public/startup.js','text/javascript']],
+['/assets/asan-drive.jpg',['./public/assets/asan-drive.jpg','image/jpeg']],
 ['/drive-audio.js',['./public/drive-audio.js','text/javascript']],
 ['/frame-profiler.js',['./public/frame-profiler.js','text/javascript']],
 ['/wheel-presentation.js',['./public/wheel-presentation.js','text/javascript']],

@@ -288,3 +288,109 @@ test('crowd mission: recruit, lead, hold, and only then is the crime reported',(
  missions.start('work-the-crowd',{zone:'office'});missions.event('rally-join',{id:'nabin'});
  assert.equal(missions.event('knockout').type,'mission-failed');
 });
+
+test('running spends stamina, stops when it is gone and needs some back before it starts again',()=>{
+ const b=createBrawl();
+ let seconds=0;while(b.tire(FIGHT.sprintCost*.05)){b.step(.05,face,new Map());seconds+=.05;}
+ assert.ok(seconds>4&&seconds<12,'a sprint lasts a few seconds, got '+seconds);
+ assert.ok(b.player.stamina<FIGHT.sprintFloor);
+ rest(b,3);assert.ok(b.player.stamina>FIGHT.sprintFloor);
+ assert.ok(FIGHT.sprint>2);
+});
+
+import {witnesses,WITNESS_RANGE} from '../public/street-fight.js';
+test('a crime is only reported when somebody saw it, or the victim wears a uniform',()=>{
+ const victim={id:'raju',role:'thief',x:0,z:0};
+ assert.equal(witnesses(victim,[victim]).reported,false,'the victim alone is not a witness');
+ assert.equal(witnesses(victim,[victim,{id:'far',x:0,z:WITNESS_RANGE+1}]).reported,false);
+ const seen=witnesses(victim,[victim,{id:'anita',x:3,z:4},{id:'far',x:40,z:0}]);
+ assert.equal(seen.reported,true);assert.equal(seen.count,1);assert.equal(seen.byVictim,false);
+ assert.equal(witnesses(victim,[{id:'biraj',x:1,z:1}],id=>id==='biraj'?'down':'calm').reported,false,'someone knocked out saw nothing');
+ const officer=witnesses({id:'inspector-maya',role:'police',x:0,z:0},[]);
+ assert.equal(officer.reported,true);assert.equal(officer.byVictim,true);
+});
+
+import {FRIENDS,hearsayLine} from '../public/street-stories.js';
+test('word gets around: friends resent it, rivals enjoy it, and each says so once',()=>{
+ for(const [id,list] of Object.entries(FRIENDS)){assert.ok(STORIES[id],id);for(const f of list){assert.ok(STORIES[f],f);assert.notEqual(f,id);}}
+ const m=new StreetMemory(storage()),names=Object.fromEntries(NPC_PROFILES.map(p=>[p.id,p.name]));
+ const touched=m.ripple('Rita','biraj','hit');
+ assert.deepEqual(touched.find(t=>t.id==='raju'),{id:'raju',what:'hit',delta:-10});
+ assert.equal(touched.find(t=>t.id==='inspector-maya').what,'rival','Maya has no love for Biraj');
+ assert.ok(!touched.some(t=>t.id==='biraj'));
+ assert.equal(m.rel('Rita','raju').respect,-10);assert.equal(m.rel('Rita','inspector-maya').respect,4);
+ assert.match(hearsayLine(m.rel('Rita','raju'),names),/what you did to Biraj/);
+ assert.equal(hearsayLine(m.rel('Rita','raju'),names),null,'said once');
+ assert.match(hearsayLine(m.rel('Rita','inspector-maya'),names,'ne'),/Biraj/);
+ assert.equal(hearsayLine(m.rel('Rita','tara'),names),null);
+ const missions=createMissions({memory:m,getName:()=>'Rita'});
+ missions.start('chiya-run');missions.event('near',{id:'anita'});missions.event('near',{id:'kiran'});
+ assert.match(hearsayLine(m.rel('Rita','milan'),names),/Kiran told me/);
+ assert.equal(m.rel('Rita','milan').respect,3);
+});
+
+import {FARE_STOPS,FARE,RIDERS,farePay} from '../public/missions.js';
+test('taxi fare: stop in the ring to pick up, drive, stop to drop off; hard stops cost the tip',()=>{
+ let clock=0;const m=new StreetMemory(storage(),()=>clock),missions=createMissions({memory:m,getName:()=>'Rita',now:()=>clock,random:()=>0});
+ assert.equal(missions.start('taxi-fare',{place:'pokhara-lakeside'}).ok,false);
+ assert.equal(missions.start('taxi-fare',{place:'street'}).ok,true);
+ const from=missions.target();assert.equal(from.id,FARE_STOPS[0].id);
+ const drive=(x,z,ms=200)=>{clock+=ms;return missions.event('car',{x,z});};
+ assert.equal(drive(from.x,from.z-40),null);
+ assert.equal(drive(from.x,from.z-30),null,'driving past at speed is not a stop');
+ drive(from.x,from.z-1);
+ const pickup=drive(from.x,from.z-1);
+ assert.equal(pickup.type,'mission-progress');assert.match(pickup.text,/gets in/);
+ const to=missions.target();assert.notEqual(to.id,from.id);assert.ok(Math.abs(to.z-from.z)>=30);
+ let z=from.z-1;while(z<to.z-12){z+=2;assert.equal(drive(to.x,z),null);}        // 10 m/s
+ drive(to.x,z+.1);                                                            // slammed to a stop: one jolt
+ let done=null;while(!done&&z<to.z+2){z+=.2;done=drive(to.x,z);}                 // crawl into the ring
+ assert.ok(Math.hypot(z-to.z)<=FARE.reach);
+ assert.equal(done.type,'mission-complete');assert.equal(done.fare.jolts,1);
+ assert.equal(done.fare.tip,FARE.tip-FARE.joltCost+10);assert.equal(done.pay,done.fare.fare+done.fare.tip);
+ assert.equal(m.player('Rita').wallet,120+done.pay);
+ missions.start('taxi-fare',{place:'street'});const a=missions.target();drive(a.x,a.z);drive(a.x,a.z);clock+=(FARE.patience+1)*1000;
+ assert.equal(drive(a.x,a.z+3).type,'mission-failed');
+ assert.ok(RIDERS.every(r=>r.who&&r.line));
+ assert.equal(farePay({from:'old-town',to:'market',jolts:5,picked:0},60000).tip,0);
+});
+
+test('a dodge makes the next punch miss, costs stamina and has a cooldown',()=>{
+ const hitAt=evade=>{const b=createBrawl({random:()=>.5});b.ambush('biraj','thug');const pose=new Map([['biraj',{x:0,z:1}]]);const events=[];
+  for(let t=0;t<2;t+=.05){const out=b.step(.05,face,pose).events;if(evade&&out.some(e=>e.type==='foe-windup'))setTimeout(()=>{},0);events.push(...out);if(evade&&out.some(e=>e.type==='foe-windup')){for(let i=0;i<5;i++)events.push(...b.step(.05,face,pose).events);assert.equal(b.dodge(),true);}if(events.some(e=>e.type==='player-hit'||e.type==='player-dodged'))break;}
+  return {events,b};};
+ assert.ok(hitAt(false).events.some(e=>e.type==='player-hit'));
+ const {events,b}=hitAt(true);
+ assert.ok(events.some(e=>e.type==='player-dodged'));assert.ok(!events.some(e=>e.type==='player-hit'));
+ assert.equal(b.player.hp,100);assert.equal(Math.round(b.player.stamina)<100,true);
+ assert.equal(b.dodge(),false,'cooldown');
+ rest(b,FIGHT.dodgeCooldown+.2);assert.equal(b.dodge(),true);
+ const tired=createBrawl();while(tired.tire(5));assert.equal(tired.dodge(),false,'no breath, no dodge');
+});
+
+import {bystanders,REACT} from '../public/street-fight.js';
+test('the street reacts to a punch: timid people scatter and the nearest officer steps in',()=>{
+ const victim={id:'raju',x:0,z:0},crowd=[victim,{id:'tara',role:'nurse',x:2,z:2},{id:'alex',role:'tourist',x:0,z:REACT.scatter+3},{id:'biraj',role:'thug',x:1,z:1},
+  {id:'arjun',role:'guard',x:0,z:20},{id:'inspector-maya',role:'police',x:0,z:12},{id:'far',role:'police',x:0,z:60}];
+ const r=bystanders(victim,crowd);
+ assert.deepEqual(r.runners,['tara'],'only timid people close by run');assert.equal(r.officer,'inspector-maya','the nearest officer responds');
+ assert.equal(bystanders(victim,crowd,id=>id==='inspector-maya'?'fighting':'calm').officer,'arjun');
+ assert.equal(bystanders(victim,[victim]).officer,null);
+ const b=createBrawl();
+ assert.equal(b.scare('tara','nurse'),true);assert.equal(b.foe('tara').state,'fleeing');
+ assert.equal(b.scare('biraj','thug'),false,'a brawler does not scatter');
+ assert.equal(b.ambush('inspector-maya','police','law'),true);assert.equal(b.foe('inspector-maya').startedBy,'law');
+ const m=new StreetMemory(storage()),missions=createMissions({memory:m,getName:()=>'Rita'});
+ missions.start('stand-your-ground');
+ assert.equal(missions.event('fight-won',{startedBy:'law'}),null,'beating the officer you provoked is not standing your ground');
+});
+
+import {fallPose,FALL} from '../public/street-fight.js';
+test('a knock-down is a movement, not a snap: it starts standing, ends flat and never jumps',()=>{
+ for(const v of Object.values(fallPose(0)))assert.equal(Math.abs(v),0);
+ const flat=fallPose(1);assert.equal(flat.pitch,FALL.pitch);assert.ok(Math.abs(flat.lift-FALL.lift)<1e-9);assert.equal(flat.slide,FALL.pivot);
+ let last=fallPose(0);
+ for(let t=.05;t<=1.0001;t+=.05){const p=fallPose(t);assert.ok(p.pitch<=last.pitch+1e-9,'keeps tipping back');assert.ok(Math.abs(p.pitch-last.pitch)<.25,'no jump at '+t);last=p;}
+ assert.ok(fallPose(.3).lift<0,'the knees give before the body lands');
+ assert.equal(fallPose(5).pitch,FALL.pitch);assert.equal(Math.abs(fallPose(-1).pitch),0);
+});

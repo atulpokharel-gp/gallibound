@@ -4,6 +4,8 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 export const FIGHT=Object.freeze({
+ sprint:2.6,sprintCost:30,sprintFloor:12,
+ dodgeCost:18,dodgeTime:.38,dodgeCooldown:.9,dodgeSpeed:4.2,
  reach:1.55,arc:1.2,
  punchCooldown:.42,heavyCooldown:.95,punchCost:11,heavyCost:27,
  light:[8,13],heavy:[17,25],
@@ -42,9 +44,32 @@ export const TEMPERS=Object.freeze({
 });
 export const temperFor=role=>TEMPERS[role]??TEMPERS.driver;
 
+// Going down and getting up, as a share of the way to the ground (0 standing, 1 flat on the back).
+// Knees give first, then the body tips: slow start, quick middle, soft landing.
+export const FALL={down:.5,up:.75,pitch:-1.45,lift:.14,pivot:.78};
+export function fallPose(progress){
+ const t=clamp(progress,0,1),ease=t*t*(3-2*t);
+ return {pitch:FALL.pitch*ease,lift:FALL.lift*ease-.1*Math.sin(Math.PI*t)*(1-t),slide:FALL.pivot*ease};
+}
+// How the street reacts to a punch it saw: timid people nearby run, and the closest officer or guard
+// in earshot comes to deal with whoever threw it.
+export const REACT={scatter:9,respond:26};
+export function bystanders(victim,others,states=()=>'calm'){
+ const calm=others.filter(o=>o.id!==victim.id&&states(o.id)==='calm').map(o=>({...o,d:Math.hypot(o.x-victim.x,o.z-victim.z)}));
+ const runners=calm.filter(o=>o.d<=REACT.scatter&&temperFor(o.role).style==='runner').map(o=>o.id);
+ const officer=calm.filter(o=>o.d<=REACT.respond&&temperFor(o.role).style==='law').sort((a,b)=>a.d-b.d)[0]?.id??null;
+ return {runners,officer};
+}
+// Who saw it? The police only hear about a crime from an officer or guard on the receiving end,
+// or from somebody else standing close enough to watch. People already on the ground see nothing.
+export const WITNESS_RANGE=16;
+export function witnesses(victim,bystanders,states=()=>'calm'){
+ const seen=bystanders.filter(b=>b.id!==victim.id&&states(b.id)!=='down'&&Math.hypot(b.x-victim.x,b.z-victim.z)<=WITNESS_RANGE);
+ return {reported:temperFor(victim.role).style==='law'||seen.length>0,count:seen.length,byVictim:temperFor(victim.role).style==='law'};
+}
 export function createBrawl({random=Math.random}={}){
  const between=([a,b])=>a+(b-a)*random();
- const player={hp:100,stamina:100,cooldown:0,blocking:false,sinceHit:99,combo:0,comboTimer:0,down:false};
+ const player={evade:0,dodgeWait:0,hp:100,stamina:100,cooldown:0,blocking:false,sinceHit:99,combo:0,comboTimer:0,down:false};
  const foes=new Map();
  let clock=0;
 
@@ -78,10 +103,16 @@ export function createBrawl({random=Math.random}={}){
   return {state:f.state,anger:f.anger,snapped};
  }
  // A character who picks the fight themselves; fighting back is then self-defence.
- function ambush(id,role){
+ function ambush(id,role,by='npc'){
   const f=foe(id,role);
   if(f.state!=='calm'||f.temper.style==='runner')return false;
-  return enrage(f,'npc');
+  return enrage(f,by);
+ }
+ // A timid bystander who sees a punch thrown gets out of the way.
+ function scare(id,role){
+  const f=foe(id,role);
+  if(f.state!=='calm'||f.temper.style!=='runner')return false;
+  f.state='fleeing';f.timer=FIGHT.fleeTime*.4;f.anger=0;f.startedBy=null;return true;
  }
 
  function punch(pose,targets,heavy=false){
@@ -117,6 +148,7 @@ export function createBrawl({random=Math.random}={}){
  function step(dt,pose,poses){
   dt=clamp(dt||0,0,.1);clock+=dt;
   const events=[],moves=new Map();
+  player.evade=Math.max(0,player.evade-dt);player.dodgeWait=Math.max(0,player.dodgeWait-dt);
   player.cooldown=Math.max(0,player.cooldown-dt);player.comboTimer=Math.max(0,player.comboTimer-dt);player.sinceHit+=dt;
   player.stamina=clamp(player.stamina+(player.blocking?FIGHT.blockRegen:FIGHT.staminaRegen)*dt,0,100);
   const inFight=active().some(hostile);
@@ -153,7 +185,8 @@ export function createBrawl({random=Math.random}={}){
     f.windup-=dt;moves.set(f.id,{dx:0,dz:0,speed:0,face});
     if(f.windup<=0){
      f.cooldown=between(FIGHT.foeCooldown);
-     if(d<=FIGHT.reach*1.12){
+     if(player.evade>0)events.push({type:'player-dodged',id:f.id});
+     else if(d<=FIGHT.reach*1.12){
       let damage=f.temper.power*(.8+.4*random());
       const blocked=player.blocking&&player.stamina>=FIGHT.blockDrain;
       if(blocked){damage*=1-FIGHT.blockCut;player.stamina-=FIGHT.blockDrain;}
@@ -175,13 +208,20 @@ export function createBrawl({random=Math.random}={}){
  }
 
  function revive(hp=60){
-  Object.assign(player,{hp,stamina:100,cooldown:0,blocking:false,sinceHit:99,combo:0,comboTimer:0,down:false});
+  Object.assign(player,{evade:0,dodgeWait:0,hp,stamina:100,cooldown:0,blocking:false,sinceHit:99,combo:0,comboTimer:0,down:false});
   for(const f of foes.values())if(f.state==='fighting'||f.state==='fleeing'){f.state='calm';f.anger=0;f.windup=0;f.startedBy=null;}
  }
+ // A quick step back. For a moment nothing lands, but it costs breath and cannot be spammed.
+ function dodge(){
+  if(player.down||player.dodgeWait>0||player.stamina<FIGHT.dodgeCost)return false;
+  player.stamina-=FIGHT.dodgeCost;player.evade=FIGHT.dodgeTime;player.dodgeWait=FIGHT.dodgeCooldown;player.blocking=false;return true;
+ }
+ // Running costs breath. Returns false once there is none left to spend.
+ function tire(amount){if(player.down||player.stamina<=amount)return false;player.stamina=clamp(player.stamina-amount,0,100);return true;}
  function heal(amount){if(!player.down)player.hp=clamp(player.hp+amount,0,100);return player.hp;}
  function forget(id){foes.delete(id);}
 
- return {provoke,ambush,punch,setBlock,step,revive,heal,forget,
+ return {scare,dodge,provoke,ambush,punch,setBlock,step,revive,heal,tire,forget,
   foe:id=>foes.get(id)??null,
   get player(){return player;},
   get fighting(){return active().some(hostile);},
