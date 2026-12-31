@@ -10,6 +10,7 @@ import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL,JUMP,jumpArc,KNOCK,
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
+import {createEstate} from '/estate.js';
 import {createStreetAudio} from '/street-audio.js';
 import {headwearFor,wearHeadwear} from '/street-wardrobe.js';
 import {pickStreetVoice,mannerOf,mirror,prosody} from '/street-voice.js';
@@ -38,7 +39,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const alightedDrivers=new Map();
  const people=()=>world?.district?locals:[...actors.filter(a=>a.enabled).map(a=>a.p),...[...alightedDrivers.values()].map(a=>a.p)];
  function setTraffic(list=[],vehicles=[],people=[]){locals=people;trafficObstacles=list;entryVehicles=vehicles;}
- function entryCandidate(id=null){return active&&!falling()?selectEntryVehicle(player,id?entryVehicles.filter(v=>v.id===id):entryVehicles,[...nearby(),...trafficObstacles],people()):null;}
+ function entryCandidate(id=null){return active&&!falling()&&!world?.interior?selectEntryVehicle(player,id?entryVehicles.filter(v=>v.id===id):entryVehicles,[...nearby(),...trafficObstacles],people()):null;}
  function setBudget(value){visibleBudget=Math.max(2,Math.min(4,Math.floor(value)||4));}
  function schedule(next,force=false){minute=next;const part=dayPart(minute);if(part===phase&&!force)return;if(force&&active){cancelPending();endTask('Time changed. Companion returned to their schedule.');}phase=part;const plans=citySchedule(NPC_PROFILES,minute);for(const a of actors){const p=plans.find(v=>v.id===a.profile.id);a.target=p;if(activeTask?.status==='active'&&a===taskActor)continue;if(!a.enabled||force||Math.hypot(a.p.x-audience.x,a.p.z-audience.z)>30){applyPlan(a,p);}}}
  function applyPlan(a,p){if(!p||activeTask?.status==='active'&&a===taskActor)return;if((active&&Math.hypot(p.x-player.x,p.z-player.z)<1.3)||!canStand(p.x,p.z,playerObstacles(),[],p.x<0?WEST_WALK_LIMITS:WALK_LIMITS)){a.enabled=false;a.mesh.visible=false;a.target=null;return;}a.enabled=p.enabled;a.place=p.place;a.activity=p.activity;a.anchor=p.z;Object.assign(a.p,{x:p.x,z:p.z,heading:Math.PI,speed:0});a.dir=-1;a.mesh.rotation.y=Math.PI;a.target=null;}
@@ -118,6 +119,15 @@ export function createWalking(scene,obstacles,playerLayer=scene){
 
  // ---- Street life: fights, beef, life stories, memory and missions ----
  const brawl=createBrawl(),street=new StreetMemory(browserStorage),missions=createMissions({memory:street,getName:()=>name}),hud=createStreetHud();
+ // Venues you can walk into: rooms, counters, businesses, jobs and savings (estate.js).
+ let outerWorld=null,playerHat=null;
+ function playerWear(kind){if(!rigPlayer||rigPlayer.info.state!=='ready')return;if(playerHat){playerHat.parent?.remove(playerHat);playerHat=null;}if(kind)try{playerHat=wearHeadwear(T,playerMesh,rigPlayer.model,kind);}catch(err){console.warn('Headwear unavailable',err);}}
+ const estate=createEstate({T,scene,memory:street,getName:()=>name,player,heal:n=>brawl.heal(n),hp:()=>brawl.player.hp,emit:e=>emit(e),wear:playerWear,
+  talker:()=>nearest?.enabled&&nearest.rig?.info.state==='ready'?distance(nearest):Infinity,
+  busy:()=>falling()||brawl.fighting||brawl.player.down||!!guess||!!pitchActor,
+  world:{outdoors:()=>!world?.district,set(room){outerWorld={world,locals};world=room;locals=[];},restore(){if(!outerWorld)return;world=outerWorld.world;locals=outerWorld.locals;outerWorld=null;}}});
+ // E at a door or a counter belongs to the venue; anywhere else it still starts a conversation.
+ addEventListener('keydown',e=>{if(!active||keyTargetIsText(e.target)||!$('#game-menu').hidden)return;if(estate.key(e)||e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&estate.use()){e.preventDefault();e.stopImmediatePropagation();}},true);
  const actorNames=Object.fromEntries(NPC_PROFILES.map(p=>[p.id,p.name]));
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
@@ -140,7 +150,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   return (p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1)*(jumpArc((performance.now()-jumpAt)/1000)>0?JUMP.carry:1);
  }
  const sfx=createStreetAudio({isOn:()=>$('#sound')?.textContent==='Mute sound'&&!document.hidden,volume:()=>Number($('#volume')?.value??42)/100});
- const SOUNDS={whiff:()=>sfx.whoosh(),dodge:()=>sfx.whoosh(),punch:e=>sfx.crack(e.heavy?1:.5),'player-hit':e=>e.blocked?sfx.thud():sfx.crack(.4),'mission-complete':()=>sfx.coins()};
+ const SOUNDS={whiff:()=>sfx.whoosh(),dodge:()=>sfx.whoosh(),punch:e=>sfx.crack(e.heavy?1:.5),'player-hit':e=>e.blocked?sfx.thud():sfx.crack(.4),'mission-complete':()=>sfx.coins(),estate:e=>{if(['collected','paid','sold','withdrew','bought'].includes(e.event))sfx.coins();}};
  const emit=e=>{SOUNDS[e.type]?.(e);try{streetListener(e);}catch(err){console.error('Street listener failed',err);}};
  const relay=result=>{if(result)emit(result);return result;};
  const foeState=a=>brawl.foe(a?.profile?.id)?.state??'calm';
@@ -395,7 +405,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(guess&&(!nearest||nearest.profile!==guess.host||distance(nearest)>CHAT_RANGE+1.5||brawl.fighting))closeGuess();
  }
  function streetHint(){
-  if(world?.district)return 'Named characters, fights and guess who are on Asan street.';
+  if(world?.district)return world.interior?'Indoors. The street cannot see you in here.':'Named characters, fights and guess who are on Asan street.';
   if(brawl.player.down)return 'Knocked out.';
   if(brawl.fighting)return 'X punch · Z heavy · Space block · Ctrl dodge · walk away to end it';
   const a=nearActor();
@@ -420,7 +430,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  $('#journal-forget').onclick=()=>{street.forget(name);grudges.clear();beaten.clear();boardStatus='Street history cleared for '+name+'.';refresh();};
  $('#npc-story').onclick=()=>talk('story');$('#npc-gossip').onclick=()=>talk('gossip');$('#npc-guess').onclick=()=>guessStart();$('#npc-tea').onclick=()=>buyTea();
  $('#act-punch').onclick=()=>punch(false);$('#act-beef').onclick=()=>beef();$('#act-guess').onclick=()=>guessStart();
- const streetApi={pitch,punch,beef,guess:guessStart,buyTea,talk,refresh,
+ const streetApi={estate,pitch,punch,beef,guess:guessStart,buyTea,talk,refresh,
   setListener(fn){streetListener=typeof fn==='function'?fn:()=>{};},
   setRivals(list){rivals=Array.isArray(list)?list.slice(0,8):[];},
   setPlace(id,list){if(Array.isArray(list))destinations=list;if(id&&id!==placeId){placeId=id;relay(missions.event('place',{id}));}},
@@ -542,7 +552,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  }
  function resetDialogue(){memoryCheck.checked=false;memoryUiKey=null;for(const a of actors){a.gate.reset();a.talkUntil=0;a.waitUntil=0;a.resumeAfter=0;}nearest=null;line='';until=0;greetings=0;lastGreeting=-Infinity;subtitle.hidden=true;cancelPending();sessionId=crypto.randomUUID();}
  function prompt(text){parkPrompt=text;parkPromptUntil=performance.now()+3500;$('#park-status').textContent=text;}
- function canEnter(){return !falling()&&(Boolean(entryCandidate())||active&&canReenter(player,park,[...nearby(),...trafficObstacles],people()));}
+ function canEnter(){return !falling()&&!world?.interior&&(Boolean(entryCandidate())||active&&canReenter(player,park,[...nearby(),...trafficObstacles],people()));}
  let firstWalkVoice=false;
  function configurePlayer({name:displayName,speech:readAloud,live:useLive}){
   name=sanitizeName(displayName);
@@ -570,8 +580,8 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function previewAlightedDriver(a,frame,dt){if(!a?.rig||a.rig.info.state!=='ready')return;a.mesh.visible=frame.visible;if(frame.visible)pose(a.mesh,a.rig,frame.position,dt,false);}
  function setActive(value,nextPark=null){
   active=value;playerMesh.visible=value;for(const a of actors)a.mesh.visible=false;carMarker.visible=value;
-  if(value){if(!rigPlayer||rigPlayer.info.state!=='ready')throw Error('Character is not ready');if(!nextPark?.ok)throw Error('No clear vehicle exit');park=nextPark;const doorSide=Math.sign((park.exit.x-park.body.x)*Math.cos(park.heading)-(park.exit.z-park.body.z)*Math.sin(park.heading))||1;walkOrbit={yaw:Math.atan2(doorSide*Math.cos(park.heading)*2.8-Math.sin(park.heading)*3,-doorSide*Math.sin(park.heading)*2.8-Math.cos(park.heading)*3),pitch:.45};walkCamMode=0;Object.assign(player,park.exit);impact.reset(player,entryVehicles);impactState={phase:"upright",controlLocked:false,impactCount:0};footPrevious={...player};lookHeight=1.03;lastReactionPhase="upright";playerMesh.rotation.set(0,player.heading,0);playerMesh.position.set(player.x,floor(player.x,player.z),player.z);playerMesh.rotation.y=player.heading;carMarker.position.set(park.exit.x,floor(park.exit.x,park.exit.z)+.035,park.exit.z);resetDialogue();hud.show(true);{const hp=street.player(name).hp;if(Number.isFinite(hp)&&hp>=1&&hp<=100)brawl.player.hp=hp;}prompt('Exited beside the car.');if(!world?.district)checkApi();}
-  else{closeGuess();closePitch();chaser=null;heldFor=0;reports=[];sfx.murmur(false);rallyMarker.visible=false;brawl.revive(brawl.player.down?60:brawl.player.hp);fightMoves=new Map();beefReply=null;for(const a of actors){a.away=null;a.irritation=0;}hud.show(false);impact.reset(player,entryVehicles);impactState={phase:'upright',controlLocked:false,impactCount:0};endTask('Task ended when you returned to the car.');subtitle.hidden=true;memoryCheck.checked=false;memoryUiKey=null;liveCheck.checked=false;liveCheck.disabled=true;aiCheck.checked=false;cancelPending();park=null;}
+  if(value){if(!rigPlayer||rigPlayer.info.state!=='ready')throw Error('Character is not ready');if(!nextPark?.ok)throw Error('No clear vehicle exit');park=nextPark;playerWear(estate.wear);const doorSide=Math.sign((park.exit.x-park.body.x)*Math.cos(park.heading)-(park.exit.z-park.body.z)*Math.sin(park.heading))||1;walkOrbit={yaw:Math.atan2(doorSide*Math.cos(park.heading)*2.8-Math.sin(park.heading)*3,-doorSide*Math.sin(park.heading)*2.8-Math.cos(park.heading)*3),pitch:.45};walkCamMode=0;Object.assign(player,park.exit);impact.reset(player,entryVehicles);impactState={phase:"upright",controlLocked:false,impactCount:0};footPrevious={...player};lookHeight=1.03;lastReactionPhase="upright";playerMesh.rotation.set(0,player.heading,0);playerMesh.position.set(player.x,floor(player.x,player.z),player.z);playerMesh.rotation.y=player.heading;carMarker.position.set(park.exit.x,floor(park.exit.x,park.exit.z)+.035,park.exit.z);resetDialogue();hud.show(true);{const hp=street.player(name).hp;if(Number.isFinite(hp)&&hp>=1&&hp<=100)brawl.player.hp=hp;}prompt('Exited beside the car.');if(!world?.district)checkApi();}
+  else{estate.reset();closeGuess();closePitch();chaser=null;heldFor=0;reports=[];sfx.murmur(false);rallyMarker.visible=false;brawl.revive(brawl.player.down?60:brawl.player.hp);fightMoves=new Map();beefReply=null;for(const a of actors){a.away=null;a.irritation=0;}hud.show(false);impact.reset(player,entryVehicles);impactState={phase:'upright',controlLocked:false,impactCount:0};endTask('Task ended when you returned to the car.');subtitle.hidden=true;memoryCheck.checked=false;memoryUiKey=null;liveCheck.checked=false;liveCheck.disabled=true;aiCheck.checked=false;cancelPending();park=null;}
  }
  setActive(false);schedule(minute,true);
  $('#walk-name').oninput=e=>{cancelPending();name=sanitizeName(e.target.value);memoryCheck.checked=false;memoryUi(true,'Name changed. Re-enable memory to use this fictional profile.');};
@@ -615,7 +625,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function cycleCamera(){walkCamMode=(walkCamMode+1)%3;orbit(walkCamMode===1?.55:walkCamMode===2?-.9:.35,walkCamMode===1?-.08:walkCamMode===2?.24:-.16);return ['Walk camera','Close view','Wide view'][walkCamMode];}
  return {setWorld,configurePlayer,street:streetApi,get active(){return active;},get recovering(){return falling()||brawl.player.down;},footPlayer(){return {x:player.x,z:player.z,previousX:footPrevious.x,previousZ:footPrevious.z,radius:.32,fallen:falling()};},impactSnapshot(){return {...impactState};},beginLive,releaseLive,cancelLive,get liveBusy(){return live?.busy??false;},orbit,cycleCamera,preparePlayer,previewPlayer,restorePlayerPreview,previewAlightedDriver,setActive,people,setTraffic,setBudget,schedule,updateAmbient:(viewer,dt,now)=>population(viewer,dt,now,false),canEnter,entryCandidate,occupantExitPlan,prepareAlightedDriver,discardAlightedDriver,commitAlightedDriver,prompt,dismissMenu:()=>{if(mic.state!=='idle')discardMic('Recording discarded when menu closed.');},interact:()=>say(performance.now(),true),update(dt,keys,now,trafficFrame){
   if(!active)return;{const everyone=world?.district?[]:[...actors.filter(a=>a.enabled),...alightedDrivers.values()],others=everyone.filter(a=>!inCrowd(a)),closest=list=>list.reduce((best,a)=>!best||distance(a)<distance(best)?a:best,null),free=closest(others);nearest=free&&distance(free)<=6?free:closest(everyone);}
-  const ready=rigPlayer.info.state==='ready';status.textContent=world?.district?'Explore on foot. Return to your parked car to drive.':ready?'Walk the street; approach a character to greet or chat.':rigPlayer.info.state==='failed'?'Local human asset unavailable.':'Loading local rigged human models...';
+  const ready=rigPlayer.info.state==='ready';status.textContent=world?.interior?'Indoors. Press E at the door to step back out.':world?.district?'Explore on foot. Return to your parked car to drive.':ready?'Walk the street; approach a character to greet or chat.':rigPlayer.info.state==='failed'?'Local human asset unavailable.':'Loading local rigged human models...';
   if(!ready)return;
   if(nearest?.profile?.id!==previousLanguageActor){previousLanguageActor=nearest?.profile?.id;languageUi(nearest);}
   const previousPlayer={...player};footPrevious=previousPlayer;const was=impactState.impactCount??0,wasLocked=falling();
@@ -626,6 +636,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   impactState=impact.step(dt,{previousPlayer,player:{...player},vehicles:trafficFrame?.vehicles??[],contacts:trafficFrame?.contacts??[],obstacles:[...nearby(),...entryVehicles.filter(v=>!(trafficFrame?.vehicles??[]).some(t=>t.id===v.id)).map(v=>({id:v.id,x:v.x,z:v.z,w:v.width,d:v.length,heading:v.heading})),...(park?[park.body]:[])],limits:world?.limits??WORLD_WALK_LIMITS});
   if(wasLocked||falling()){Object.assign(player,impactState.position,{heading:impactState.heading,speed:0});}reactToImpact(now,was);
   if(!world?.district)streetStep(dt,keys,now);
+  estate.step(dt,now);
   if(world?.district)updateFootShadows([],true);
   else{this.lastPopulation=population(player,dt,now,true);taskUi();}
   if(memoryRequestActor&&(nearest!==memoryRequestActor||!memoryRequestActor.enabled||distance(memoryRequestActor)>CHAT_RANGE))cancelPending();live.tick();if(conversation.actor&&(nearest!==conversation.actor||!conversation.actor.enabled||distance(conversation.actor)>CHAT_RANGE)){cancelPending();conversationUi('Conversation ended — moved away.');}else if(conversation.actor&&!conversationValid()&&!pending&&!live.busy&&!utterance&&!(audio&&!audio.paused)){endConversation('Conversation ended — time or turn limit.');}conversationUi();memoryUi();if(falling()){subtitle.hidden=false;poseFallen(dt);}else{if(!world?.district)say(now);if(now>until)subtitle.hidden=true;posePlayer(dt,now);}
@@ -638,5 +649,5 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   look.set(player.x,ground+lookHeight,player.z);
   world?.adjustCamera(desired,look);} ,
  map(){return{x:player.x,y:floor(player.x,player.z),z:player.z,heading:player.heading,park,taskGoal:activeTask?.status==='active'?activeTask.goal:null};},
- telemetry(){return{player:{...player},impact:{...impactState},renderPose:{x:playerMesh.position.x,y:playerMesh.position.y,z:playerMesh.position.z,pitch:playerMesh.rotation.x,roll:playerMesh.rotation.z},task:activeTask?{...activeTask}:null,taskActor:taskActor?.profile.name??null,explorationPoints,camera:{...walkOrbit,mode:walkCamMode},park:park?{...park,doorDistance:Math.hypot(player.x-park.exit.x,player.z-park.exit.z),canEnter:canEnter(),entry:entryCandidate()?.vehicle.id??null}:null,nearest:nearest?{...nearest.profile,p:{...nearest.p},rig:nearest.rig?.info}:null,actors:world?.district?[]:actors.map(a=>({id:a.profile.id,role:a.profile.role,behavior:a.profile.behavior,position:{...a.p},visible:a.mesh.visible,enabled:a.enabled,place:a.place,activity:a.activity,state:a.rig?.info.state??'distant',hat:a.hat?.name??null})),alightedDrivers:[...alightedDrivers.values()].map(a=>({name:a.profile.name,role:a.profile.role,temperament:a.profile.temperament,position:{...a.p},visible:a.mesh.visible,rig:a.rig.info.state})),playerRig:rigPlayer?.info,greetings,line,voiceEnabled,voiceStatus,localVoiceCount:voices().length,apiAvailable,aiOptIn:aiCheck.checked,micState:mic.state,liveVoice:{enabled:liveCheck.checked,phase:live.phase},inside:playerObstacles().filter(o=>!canStand(player.x,player.z,[o],[],world?.limits??WORLD_WALK_LIMITS)).map(o=>({id:o.id??null,x:o.x,z:o.z,w:o.w,d:o.d,heading:o.heading??0})),crowded:people().filter(p=>Math.hypot(p.x-player.x,p.z-player.z)<.68).length,running,chaser:chaser?.profile.id??null,heldFor,street:streetApi.snapshot(),conversation:{active:!!conversation.actor,count:conversation.count,language:conversation.language},memoryEnabled:memoryCheck.checked,active};}};
+ telemetry(){return{estate:estate.snapshot(),player:{...player},impact:{...impactState},renderPose:{x:playerMesh.position.x,y:playerMesh.position.y,z:playerMesh.position.z,pitch:playerMesh.rotation.x,roll:playerMesh.rotation.z},task:activeTask?{...activeTask}:null,taskActor:taskActor?.profile.name??null,explorationPoints,camera:{...walkOrbit,mode:walkCamMode},park:park?{...park,doorDistance:Math.hypot(player.x-park.exit.x,player.z-park.exit.z),canEnter:canEnter(),entry:entryCandidate()?.vehicle.id??null}:null,nearest:nearest?{...nearest.profile,p:{...nearest.p},rig:nearest.rig?.info}:null,actors:world?.district?[]:actors.map(a=>({id:a.profile.id,role:a.profile.role,behavior:a.profile.behavior,position:{...a.p},visible:a.mesh.visible,enabled:a.enabled,place:a.place,activity:a.activity,state:a.rig?.info.state??'distant',hat:a.hat?.name??null})),alightedDrivers:[...alightedDrivers.values()].map(a=>({name:a.profile.name,role:a.profile.role,temperament:a.profile.temperament,position:{...a.p},visible:a.mesh.visible,rig:a.rig.info.state})),playerRig:rigPlayer?.info,greetings,line,voiceEnabled,voiceStatus,localVoiceCount:voices().length,apiAvailable,aiOptIn:aiCheck.checked,micState:mic.state,liveVoice:{enabled:liveCheck.checked,phase:live.phase},inside:playerObstacles().filter(o=>!canStand(player.x,player.z,[o],[],world?.limits??WORLD_WALK_LIMITS)).map(o=>({id:o.id??null,x:o.x,z:o.z,w:o.w,d:o.d,heading:o.heading??0})),crowded:people().filter(p=>Math.hypot(p.x-player.x,p.z-player.z)<.68).length,running,chaser:chaser?.profile.id??null,heldFor,street:streetApi.snapshot(),conversation:{active:!!conversation.actor,count:conversation.count,language:conversation.language},memoryEnabled:memoryCheck.checked,active};}};
 }
