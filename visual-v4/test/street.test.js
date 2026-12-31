@@ -421,3 +421,13 @@ test('street sounds are synthesised, follow the sound switch and never throw wit
  const broken=createStreetAudio({isOn:()=>true,Context:class{constructor(){throw Error('blocked');}}});
  assert.equal(broken.crack(),false);
 });
+
+import {HEADWEAR,HEADWEAR_KINDS,headwearFor} from '../public/street-wardrobe.js';
+test('headwear tells you who someone is: every kind is one the builder knows, and uniforms match the job',()=>{
+ for(const kind of Object.values(HEADWEAR))assert.ok(HEADWEAR_KINDS.includes(kind),kind);
+ const role=r=>headwearFor(NPC_PROFILES.find(p=>p.role===r));
+ assert.equal(role('police'),'cap-navy');assert.equal(role('guard'),'cap-khaki');assert.equal(role('nurse'),'nurse-cap');
+ assert.equal(role('driver'),'topi');assert.equal(role('bike_driver'),'helmet');assert.equal(role('tourist'),'sun-hat');
+ assert.equal(role('thug'),null,'not everyone wears a hat');assert.equal(headwearFor(null),null);
+ assert.ok(NPC_PROFILES.filter(p=>headwearFor(p)).length>=10);
+});
