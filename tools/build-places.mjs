@@ -102,7 +102,7 @@ export function addInfill(n,{half=HALF,seed=1}={}){
 }
 async function overpass(query){
  const endpoints=['https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter'];let last;
- for(let attempt=0;attempt<8;attempt++)for(const ep of endpoints){try{const res=await fetch(ep,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','user-agent':'monsoon-roads-local-game/0.1 (one-off import)'},body:'data='+encodeURIComponent(query),signal:AbortSignal.timeout(90000)});if(res.ok){const text=await res.text();return {text,raw:JSON.parse(text)};}last=Error(ep+' '+res.status);}catch(e){last=e;}await new Promise(r=>setTimeout(r,6000*(attempt+1)));}
+ for(let attempt=0;attempt<8;attempt++)for(const ep of endpoints){try{const res=await fetch(ep,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','user-agent':'gallibound-local-game/0.1 (one-off import)'},body:'data='+encodeURIComponent(query),signal:AbortSignal.timeout(90000)});if(res.ok){const text=await res.text();return {text,raw:JSON.parse(text)};}last=Error(ep+' '+res.status);}catch(e){last=e;}await new Promise(r=>setTimeout(r,6000*(attempt+1)));}
  throw last;
 }
 

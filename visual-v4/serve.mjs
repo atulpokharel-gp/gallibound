@@ -103,11 +103,11 @@ async function saveRecording(req,res){
  try{const chunks=[];let total=0;for await(const chunk of req){total+=chunk.length;if(total>maxRecording||total>length){req.destroy();return;}chunks.push(chunk);}
   if(total!==length)return answer(400,{error:'Incomplete recording'});
   const data=Buffer.concat(chunks,total);if(data.readUInt32BE(0)!==0x1a45dfa3)return answer(400,{error:'Invalid WebM header'});
-  await mkdir(recordingDir,{recursive:true});const name='monsoon-'+randomUUID()+'.webm';const destination=new URL(name,recordingDir);await writeFile(destination,data,{flag:'wx'});
+  await mkdir(recordingDir,{recursive:true});const name='gallibound-'+randomUUID()+'.webm';const destination=new URL(name,recordingDir);await writeFile(destination,data,{flag:'wx'});
   console.log('Saved local game clip:',fileURLToPath(destination),total,'bytes');return answer(201,{saved:true,name,bytes:total});
  }catch(err){console.error('Local game clip save failed',err.code??err.name);return answer(500,{error:'Local save failed'});}
 }
-attachMultiplayer(createServer(async(req,res)=>{let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{res.writeHead(400);return res.end();}if(p==='/npc-voice')return npcVoice(req,res);if(req.method==='POST'&&p==='/recordings')return saveRecording(req,res);if(req.method!=='GET'||!assets.has(p)){res.writeHead(404,headers);return res.end('Not found');}try{const [path,type]=assets.get(p),file=await readFile(new URL(path,import.meta.url));res.writeHead(200,{...headers,'content-type':type,'content-length':file.length});res.end(file);}catch{res.writeHead(404,headers);res.end('Asset unavailable');}})).listen(port,'127.0.0.1',()=>console.log('Monsoon Roads V4 Drive Lab: http://127.0.0.1:'+port));
+attachMultiplayer(createServer(async(req,res)=>{let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{res.writeHead(400);return res.end();}if(p==='/npc-voice')return npcVoice(req,res);if(req.method==='POST'&&p==='/recordings')return saveRecording(req,res);if(req.method!=='GET'||!assets.has(p)){res.writeHead(404,headers);return res.end('Not found');}try{const [path,type]=assets.get(p),file=await readFile(new URL(path,import.meta.url));res.writeHead(200,{...headers,'content-type':type,'content-length':file.length});res.end(file);}catch{res.writeHead(404,headers);res.end('Asset unavailable');}})).listen(port,'127.0.0.1',()=>console.log('GalliBound V4 Drive Lab: http://127.0.0.1:'+port));
 
 
 

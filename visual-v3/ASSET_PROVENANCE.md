@@ -1,4 +1,4 @@
-# Human asset provenance — Monsoon Roads visual-v3
+# Human asset provenance — GalliBound visual-v3
 All asset use is local, fictional role casting. No claim of nationality or identity for either character. No paid service or GTA assets. Three.js 0.188.0 official npm package remains in sibling visual-v2/node_modules; copied GLTFLoader/SkeletonUtils/BufferGeometryUtils are official MIT files, only bare imports rewritten to local module route.
 
 ## Source: Avatar Studio

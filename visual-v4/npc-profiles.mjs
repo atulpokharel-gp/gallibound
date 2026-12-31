@@ -1,4 +1,4 @@
-// Canonical fictional Monsoon Roads characters. Schedules are preferences (local game hours),
+// Canonical fictional GalliBound characters. Schedules are preferences (local game hours),
 // not restrictions: a player may encounter a character outside their normal routine.
 import {classifyNpcIntent,taskDialogue} from './npc-task-intents.mjs';
 import {NPC_LANGUAGE_PROFILES,detectNpcLanguage,classifyNpcTone,localizedNpcFallback} from './npc-language.mjs';
@@ -47,7 +47,7 @@ export function localDialogue(profile, playerName, message, prior=[],context={})
   if(language!=='en'||tone==='firm')return localizedNpcFallback({language,tone,kind:prior.length&&/again|remember|earlier|याद|सम्झ|recuerda|recuerdo/i.test(lower)?'remember':'greeting',profile,name});
   if (/name|who are you/.test(lower)) line='I am '+profile.name+'. '+profile.greeting;
   else if (/what.*(doing|here)|what do you do|what.*your (job|occupation|profession)|why.*here|working|going home/.test(lower)) line=profile.activity;
-  else if (/rain|weather/.test(lower)) line=profile.role==='driver'?'Monsoon roads are no joke. Give yourself extra room.':profile.role==='commuter'?'Rain, traffic, delays. Typical.':'The rain just keeps coming. Stay somewhere sheltered if you can.';
+  else if (/rain|weather/.test(lower)) line=profile.role==='driver'?'Wet roads are no joke. Give yourself extra room.':profile.role==='commuter'?'Rain, traffic, delays. Typical.':'The rain just keeps coming. Stay somewhere sheltered if you can.';
   else if (/where|direction|road/.test(lower)) line=profile.role==='police'?'Follow the marked streets and take care at crossings.':'Try the main street, and watch out for the puddles.';
   else if (/how are you|how.s it going/.test(lower)) line=profile.role==='manager'?'Busy. Let us get straight to the point.':profile.role==='thug'?'I am fine. Why?':'Doing all right, despite this weather. How about you?';
   else if (/thank|bye|goodbye/.test(lower)) line='Take care on your way. See you around!';

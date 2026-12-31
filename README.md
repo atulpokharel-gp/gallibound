@@ -1,4 +1,6 @@
-# Monsoon Roads
+# GalliBound
+
+*Every lane has a story.*
 
 **A browser driving game set in Nepal and India.** Take a taxi through Thamel, follow the lakefront in Pokhara or try a hill start in Darjeeling. In the hand-built Asan district, park the car, step out and ask a local character to guide you to the market.
 
@@ -19,8 +21,8 @@ The long-term goal is a connected driving and exploration game. Pick up a passen
 Use Node.js 22.14 or newer, npm and a desktop browser with WebGL 2. Run these commands from a terminal.
 
 ```sh
-git clone https://github.com/atulpokharel-gp/monsoon-roads.git
-cd monsoon-roads
+git clone https://github.com/atulpokharel-gp/gallibound.git
+cd gallibound
 npm run setup
 npm start
 ```

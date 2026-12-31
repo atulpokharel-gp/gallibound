@@ -1,1 +1,1 @@
-{"name":"monsoon-roads-visual-v4","version":"0.1.0","private":true,"type":"module","scripts":{"test:physics":"node --test test/vehicle-physics.test.js"},"dependencies":{"@dimforge/rapier3d-compat":"0.21.0"}}
+{"name":"gallibound-visual-v4","version":"0.1.0","private":true,"type":"module","scripts":{"test:physics":"node --test test/vehicle-physics.test.js"},"dependencies":{"@dimforge/rapier3d-compat":"0.21.0"}}

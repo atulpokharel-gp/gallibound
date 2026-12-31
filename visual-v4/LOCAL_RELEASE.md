@@ -1,6 +1,6 @@
-# Monsoon Roads V4 local releases
+# GalliBound V4 local releases
 
-Use a release snapshot instead of serving the actively edited V4 folder. Keep the public-facing local game address at **http://127.0.0.1:8793/**. Do not run a second service on that port or stop a process unless you have identified it as the previous Monsoon Roads server.
+Use a release snapshot instead of serving the actively edited V4 folder. Keep the public-facing local game address at **http://127.0.0.1:8793/**. Do not run a second service on that port or stop a process unless you have identified it as the previous GalliBound server.
 
 ## Prepare a new release
 
@@ -27,7 +27,7 @@ Do not replace the existing release while testing. To test on a confirmed free l
 
 ## Launch the chosen release
 
-After the old, identified Monsoon process is stopped, launch explicitly:
+After the old, identified GalliBound process is stopped, launch explicitly:
 
 ```powershell
 node .\local-release.mjs launch "<release-dir>" 8793

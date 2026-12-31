@@ -1,4 +1,4 @@
-// Deterministic original traffic AI for the fictional Monsoon Roads bazaar.
+// Deterministic original traffic AI for the fictional GalliBound bazaar.
 // Coordinates match drive.js. Distances are metres, speeds are metres/second.
 export const TRAFFIC_ROAD=Object.freeze({
  laneX:2.55,turnSouth:-26,turnNorth:128,crosswalkZ:63,stopOffset:3.5,

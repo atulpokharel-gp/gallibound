@@ -249,7 +249,7 @@ async function main(){
   if(command==='verify'&&dir){const m=await verifyRelease(dir);console.log(JSON.stringify({buildId:m.buildId,files:m.files.length,routes:m.routes.length}));return;}
   if(command==='launch'&&dir){
     const {child,manifest,port}=await launchRelease(dir,{port:portStr?Number(portStr):8793});
-    console.log('Monsoon release '+manifest.buildId+' at http://127.0.0.1:'+port);
+    console.log('GalliBound release '+manifest.buildId+' at http://127.0.0.1:'+port);
     const stop=()=>child.kill();process.once('SIGINT',stop);process.once('SIGTERM',stop);
     child.once('error',()=>{process.exitCode=1;});child.once('exit',code=>{process.exitCode=code??1;});
     return;
