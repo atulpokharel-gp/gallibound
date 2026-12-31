@@ -431,3 +431,21 @@ test('headwear tells you who someone is: every kind is one the builder knows, an
  assert.equal(role('thug'),null,'not everyone wears a hat');assert.equal(headwearFor(null),null);
  assert.ok(NPC_PROFILES.filter(p=>headwearFor(p)).length>=10);
 });
+
+import {STORIES_NE,STORY_LINES_NE} from '../public/street-stories-ne.js';
+test('every life story exists in Nepali, line for line, and is told when the player speaks Nepali',()=>{
+ const deva=/[\u0900-\u097F]/;
+ for(const p of NPC_PROFILES){
+  const ne=STORIES_NE[p.id];assert.ok(ne,'Nepali story for '+p.id);assert.equal(ne.length,5);
+  for(const line of ne){assert.match(line,deva);assert.ok(line.length>25,p.id);assert.doesNotMatch(line,/[A-Za-z]{4,}/,'no untranslated English in '+p.id);}
+ }
+ assert.equal(Object.keys(STORIES_NE).length,NPC_PROFILES.length);
+ const m=new StreetMemory(storage()),p=NPC_PROFILES.find(x=>x.id==='dinesh'),rel=m.rel('Rita',p.id);
+ const first=tellStory(p,rel,'more',{language:'ne'});
+ assert.equal(first.beat,0);assert.equal(first.text,STORIES_NE.dinesh[0]);assert.match(first.text,/सिन्धुपाल्चोक/);
+ assert.equal(tellStory(p,rel,'more',{language:'en'}).text,STORIES.dinesh.beats[1],'the same story continues in either language');
+ tellStory(p,rel,'more',{language:'ne'});
+ assert.equal(tellStory(p,rel,'dream',{language:'ne'}).text,STORY_LINES_NE.notYet);
+ assert.match(tellStory(p,rel,'dream',{language:'ne',returning:true}).text,/ट्याक्सीको पर्मिट/);
+ assert.match(tellStory({id:'alighted-traffic-3'},m.rel('Rita','x'),'more',{language:'ne'}).text,/[A-Za-z]/,'drivers without a translation fall back to English');
+});

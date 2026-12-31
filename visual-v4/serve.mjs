@@ -22,6 +22,7 @@ const assets=new Map([
 ['/walk-state.js',['./public/walk-state.js','text/javascript']],
 ['/street-fight.js',['./public/street-fight.js','text/javascript']],
 ['/street-stories.js',['./public/street-stories.js','text/javascript']],
+['/street-stories-ne.js',['./public/street-stories-ne.js','text/javascript']],
 ['/street-hud.js',['./public/street-hud.js','text/javascript']],
 ['/missions.js',['./public/missions.js','text/javascript']],
 ['/street-voice.js',['./public/street-voice.js','text/javascript']],

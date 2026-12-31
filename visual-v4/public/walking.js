@@ -299,7 +299,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function askStory(actor,topic='more'){
   if(!active||!actor||distance(actor)>CHAT_RANGE||hostileTo(actor))return null;
   const id=actor.profile.id,rel=street.rel(name,id),returning=!!actor.meetInfo&&(actor.meetInfo.days>=1||actor.meetInfo.kind==='later');
-  const out=tellStory(actor.profile,rel,topic,{returning});
+  const out=tellStory(actor.profile,rel,topic,{returning,language:streetLang});
   if(out.fresh)street.respect(name,id,4);else street.save();
   relay(missions.event('story',{id,fresh:out.fresh}));
   return out.text;
@@ -320,7 +320,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   const a=nearActor();if(!a){emit({type:'notice',text:'Walk up to someone first.'});return false;}
   cancelPending();
   const text=kind==='gossip'?gossip(a.profile,{rivals,names:actorNames}):askStory(a,'more');if(!text)return false;
-  responseField.textContent=a.profile.name+': '+text;showReply(a,text,performance.now(),12000);speak(text,'en',a);return true;
+  responseField.textContent=a.profile.name+': '+text;showReply(a,text,performance.now(),12000);speak(text,/[\u0900-\u097F]/.test(text)?'ne':'en',a);return true;
  }
  function buyTea(){
   const a=nearActor();
