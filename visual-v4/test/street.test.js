@@ -449,3 +449,13 @@ test('every life story exists in Nepali, line for line, and is told when the pla
  assert.match(tellStory(p,rel,'dream',{language:'ne',returning:true}).text,/ट्याक्सीको पर्मिट/);
  assert.match(tellStory({id:'alighted-traffic-3'},m.rel('Rita','x'),'more',{language:'ne'}).text,/[A-Za-z]/,'drivers without a translation fall back to English');
 });
+
+import {JUMP,jumpArc,KNOCK} from '../public/street-fight.js';
+test('a jump leaves and returns to the ground, peaks in the middle and a heavy punch knocks further back',()=>{
+ assert.equal(jumpArc(0),0);assert.equal(jumpArc(JUMP.time),0);assert.equal(jumpArc(-1),0);assert.equal(jumpArc(9),0);
+ assert.ok(Math.abs(jumpArc(JUMP.time/2)-JUMP.height)<1e-9);
+ assert.ok(jumpArc(JUMP.time*.25)>0&&jumpArc(JUMP.time*.25)<JUMP.height);
+ assert.ok(Math.abs(jumpArc(JUMP.time*.2)-jumpArc(JUMP.time*.8))<1e-9,'same height going up and coming down');
+ assert.ok(KNOCK.heavy>KNOCK.light&&KNOCK.light>KNOCK.blocked&&KNOCK.heavy<1.2);
+ const b=createBrawl();let jumps=0;while(b.tire(JUMP.cost))jumps++;assert.ok(jumps>=8&&jumps<=13,'stamina limits jumping');
+});

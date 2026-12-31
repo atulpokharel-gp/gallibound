@@ -44,6 +44,11 @@ export const TEMPERS=Object.freeze({
 });
 export const temperFor=role=>TEMPERS[role]??TEMPERS.driver;
 
+// A standing jump: how high the feet are, t seconds after leaving the ground.
+export const JUMP={time:.56,height:.52,cost:8,carry:1.2};
+export function jumpArc(t){const k=t/JUMP.time;return k<=0||k>=1?0:4*JUMP.height*k*(1-k);}
+// A punch that lands moves the person it lands on.
+export const KNOCK={light:.3,heavy:.8,blocked:.1,taken:.28};
 // Going down and getting up, as a share of the way to the ground (0 standing, 1 flat on the back).
 // Knees give first, then the body tips: slow start, quick middle, soft landing.
 export const FALL={down:.5,up:.75,pitch:-1.45,lift:.14,pivot:.78};

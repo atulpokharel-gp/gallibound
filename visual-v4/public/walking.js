@@ -6,7 +6,7 @@ import {detectNpcLanguage,classifyNpcTone,localizedNpcFallback,NPC_LANGUAGE_PROF
 import {MicCapture,pcmToWav,base64Pcm} from '/mic-capture.js';
 import {citySchedule,dayPart,chooseVisible,zoneAt} from '/city-schedule.js';
 import {createPedestrianImpact} from '/pedestrian-impact.js';
-import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL} from '/street-fight.js';
+import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL,JUMP,jumpArc,KNOCK} from '/street-fight.js';
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
@@ -122,7 +122,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
  let streetListener=()=>{},rivals=[],guess=null,placeId='street',destinations=[],fightMoves=new Map(),beefReply=null,beefReadyAt=0,swingAt=-1e9,swingMs=300,hurtUntil=0,barkAt=0,boardStatus='';
- const grudges=new Set(),beaten=new Set();let intervene=null,blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
+ const grudges=new Set(),beaten=new Set();let jumpAt=-1e9,spaceWas=false,intervene=null,blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
  // Hold Shift to run. Running spends stamina; you need some back before you can run again.
  addEventListener('keydown',e=>{if(e.key==='Shift')shiftHeld=true;if(e.key==='Control'&&!e.repeat&&active&&!keyTargetIsText(e.target)&&$('#game-menu').hidden)dodge();});addEventListener('keyup',e=>{if(e.key==='Shift')shiftHeld=false;});addEventListener('blur',()=>{shiftHeld=false;});
  // Ctrl: step back out of reach. Away from whoever is swinging, otherwise straight back.
@@ -137,7 +137,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(!shiftHeld||!moving||p.blocking||guess||pitchActor)running=false;
   else if(!running)running=p.stamina>=FIGHT.sprintFloor;
   if(running&&!brawl.tire(FIGHT.sprintCost*dt))running=false;
-  return p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1;
+  return (p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1)*(jumpArc((performance.now()-jumpAt)/1000)>0?JUMP.carry:1);
  }
  const sfx=createStreetAudio({isOn:()=>$('#sound')?.textContent==='Mute sound'&&!document.hidden,volume:()=>Number($('#volume')?.value??42)/100});
  const SOUNDS={whiff:()=>sfx.whoosh(),dodge:()=>sfx.whoosh(),punch:e=>sfx.crack(e.heavy?1:.5),'player-hit':e=>e.blocked?sfx.thud():sfx.crack(.4),'mission-complete':()=>sfx.coins()};
@@ -178,7 +178,8 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(brawl.player.down){poseDown(playerMesh,rigPlayer,player,dt);return;}
   const k=swingWeight(now,swingAt,swingMs),dodging=dodgeMove&&dodgeMove.left>0&&now<dodgeMove.until;
   // Lean into a punch, rock back from a hit, sway away on a dodge.
-  pose(playerMesh,rigPlayer,now<hurtUntil?{...player,pitch:-.2}:k>0?{...player,pitch:(swingMs>350?.3:.18)*k}:dodging?{...player,pitch:-.16}:player,dt,false);
+  const air=jumpArc((now-jumpAt)/1000),body=air>0?{...player,lift:air,speed:0}:player;
+  pose(playerMesh,rigPlayer,now<hurtUntil?{...body,pitch:-.2}:k>0?{...body,pitch:(swingMs>350?.3:.18)*k}:dodging?{...body,pitch:-.16}:air>0?{...body,pitch:.1}:body,dt,false);
   if(k>0)setArm(playerMesh,rigPlayer,'Right',ARM.punch,k);
   else if(brawl.player.blocking){setArm(playerMesh,rigPlayer,'Right',ARM.guard,1);setArm(playerMesh,rigPlayer,'Left',ARM.guard,1);}
  }
@@ -211,6 +212,12 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(k>0)setArm(a.mesh,a.rig,'Right',ARM.punch,k);
   else if(f.state==='fighting'){setArm(a.mesh,a.rig,'Right',ARM.guard,.75);setArm(a.mesh,a.rig,'Left',ARM.guard,.75);}
   return true;
+ }
+ // Push someone a short way along a direction, stopping at walls, cars and other people.
+ function shove(p,dx,dz,distance,others){
+  const d=Math.hypot(dx,dz);if(!(d>0)||!(distance>0))return;
+  const heading=p.heading,speed=p.speed;stepPerson(p,dx/d,dz/d,.1,playerObstacles(),others.filter(o=>o!==p),distance/.1,world?.limits??WORLD_WALK_LIMITS);
+  p.heading=heading;p.speed=speed;
  }
  function hurtPlayer(amount,now){
   const p=brawl.player;if(p.down)return;
@@ -245,6 +252,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(!r.hit){emit({type:'whiff',heavy});return true;}
   const a=actorById(r.hit);if(!a)return true;
   cancelPending();a.hurtUntil=now+280;player.heading=Math.atan2(a.p.x-player.x,a.p.z-player.z);
+  shove(a.p,a.p.x-player.x,a.p.z-player.z,heavy?KNOCK.heavy:KNOCK.light,[player]);
   if(r.unprovoked){
    grudges.add(r.hit);street.fight(name,r.hit,{hitFirst:true});street.ripple(name,r.hit,'hit');
    if(taskActor===a)endTask(a.profile.name+' wants nothing more to do with you.');
@@ -352,13 +360,17 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function onBrawl(e,now){
   const a=actorById(e.id);
   if(e.type==='foe-windup'&&a){a.swingAt=now;a.swingMs=(FIGHT.windup+.2)*1000;}
-  else if(e.type==='player-hit'){hurtUntil=now+260;hud.hit(e.blocked);if(conversation.actor||pending)cancelPending();bark(a,'hit',now);emit({type:'player-hit',damage:e.damage,blocked:e.blocked});}
+  else if(e.type==='player-hit'){if(a)shove(player,player.x-a.p.x,player.z-a.p.z,e.blocked?KNOCK.blocked:KNOCK.taken,people());hurtUntil=now+260;hud.hit(e.blocked);if(conversation.actor||pending)cancelPending();bark(a,'hit',now);emit({type:'player-hit',damage:e.damage,blocked:e.blocked});}
   else if(e.type==='player-ko')knockout(a,now);
   else if(e.type==='foe-up'){grudges.delete(e.id);beaten.delete(e.id);bark(a,'up',now,true);}
   else if(e.type==='foe-settled')beaten.delete(e.id);
  }
  function streetStep(dt,keys,now){
-  brawl.setBlock(!!keys.brake&&!guess);
+  // Space guards in a fight and jumps the rest of the time.
+  const space=!!keys.brake&&!guess&&!pitchActor;
+  brawl.setBlock(space&&brawl.fighting);
+  if(space&&!spaceWas&&!brawl.fighting&&!brawl.player.down&&now-jumpAt>JUMP.time*1000+120&&brawl.tire(JUMP.cost)){jumpAt=now;emit({type:'jump'});}
+  spaceWas=space;
   const out=brawl.step(dt,player,new Map(fighters().map(f=>[f.id,f])));fightMoves=out.moves;
   for(const e of out.events)onBrawl(e,now);
   answerBeef(now);rallyStep(now);
@@ -372,7 +384,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(brawl.fighting)return 'X punch · Z heavy · Space block · Ctrl dodge · walk away to end it';
   const a=nearActor();
   if(a)return 'E talk · G guess who · T beef · X punch'+(rallyOn()?.stage===0?' · Q pitch':'')+(['shopkeeper','vendor'].includes(a.profile.role)?' · B tea रू20':'');
-  return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'Hold Shift to run';
+  return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'Hold Shift to run · Space to jump';
  }
  function refresh(now=Date.now()){
   relay(missions.event('tick'));
