@@ -196,6 +196,40 @@ export function approachIn(text){
 }
 export const RALLY_ASK=/(join (us|me)|come with (us|me)|protest|bandh|strike|walk ?out|block the road|chakka jam|toll|rally|stand with (us|me)|hamro sath|sath deu|andolan)|बन्द|आन्दोलन|साथ देऊ|हड्ताल/i;
 
+// ---- Taxi fares on Asan street: pick up, drive, drop off ----
+export const FARE_STOPS=Object.freeze([
+ {id:'old-town',name:'Old Town Homes',x:0,z:-22},{id:'market',name:'Asan Market',x:0,z:22},
+ {id:'spice-lane',name:'the spice lane',x:0,z:40},{id:'civic',name:'the Civic Quarter',x:0,z:66},
+ {id:'clinic',name:'the clinic corner',x:0,z:88},{id:'riverside',name:'Riverside Homes',x:0,z:112}
+]);
+export const RIDERS=Object.freeze([
+ {who:'A student with a cello case',line:'Gently, please. It cost more than the taxi.'},
+ {who:'Two aunties with shopping',line:'Slowly, babu. The eggs are on top.'},
+ {who:'A groom late for his own wedding',line:'Fast. But I must arrive with my hair like this.'},
+ {who:'A monk with a phone at one percent',line:'No hurry. Everything arrives.'},
+ {who:'A tourist holding a paper map upside down',line:'Is this the way? You would tell me, yes?'},
+ {who:'A cook carrying a pot of dal',line:'One hard brake and we are both wearing lunch.'}
+]);
+export const FARE={reach:7,stopSpeed:1.2,flag:40,perMetre:.6,tip:30,joltCost:12,jolt:5,patience:150,quick:5};
+function fareStep(a,car,t){
+ const target=FARE_STOPS.find(s=>s.id===(a.stage===0?a.from:a.to)),gap=Math.hypot(car.x-target.x,car.z-target.z);
+ const dt=a.last?Math.max(.001,(t-a.last.t)/1000):0,speed=a.last&&dt<1?Math.hypot(car.x-a.last.x,car.z-a.last.z)/dt:0;
+ let event=null;
+ if(a.stage===1){
+  if(a.last&&dt<1&&a.speed-speed>=FARE.jolt)a.jolts++;                  // a hard stop or a crash
+  if((t-a.picked)/1000>FARE.patience)event='left';
+ }
+ if(!event&&gap<=FARE.reach&&speed<=FARE.stopSpeed&&a.last)event=a.stage===0?'pickup':'drop';
+ a.last={x:car.x,z:car.z,t};a.speed=speed;a.gap=Math.round(gap);
+ return event;
+}
+export function farePay(a,t){
+ const from=FARE_STOPS.find(s=>s.id===a.from),to=FARE_STOPS.find(s=>s.id===a.to),metres=Math.hypot(to.x-from.x,to.z-from.z);
+ const fare=Math.round(FARE.flag+FARE.perMetre*metres),seconds=(t-a.picked)/1000;
+ const tip=Math.max(0,FARE.tip-FARE.joltCost*a.jolts)+(seconds<=metres/FARE.quick+12?10:0);
+ return {fare,tip,jolts:a.jolts,seconds:Math.round(seconds)};
+}
+
 export const MISSIONS=Object.freeze([
  {id:'guess-who',kind:'guess',title:'Guess who',brief:'Walk up to anyone and play: they think of a neighbour, you ask yes-or-no questions and name the person.',reward:'up to रू120',repeat:true},
  {id:'chiya-run',kind:'courier',title:'Chiya run',brief:'Carry a flask of hot tea from Anita to Kiran at the workshop before it goes cold.',from:'anita',to:'kiran',seconds:150,pay:60,cred:2,repeat:true},
@@ -204,6 +238,7 @@ export const MISSIONS=Object.freeze([
  {id:'road-trip',kind:'travel',title:'Road trip',brief:'Drive from here to another town. Leave by a gold gate or a turquoise travel stop.',pay:150,cred:4,repeat:true},
  {id:'listener',kind:'stories',title:'Three lives',brief:'Ask three different people how they ended up here, and listen to the answer.',need:3,pay:90,cred:5,repeat:false},
  {id:'stand-your-ground',kind:'fight',title:'Stand your ground',brief:'Win a fight that somebody else started. Trash talk does not count as starting it. Throwing the first punch does.',pay:80,cred:8,repeat:true},
+ {id:'taxi-fare',kind:'taxi',title:'Taxi fare',brief:'There are more passengers than taxis on Asan street. Drive to the gold ring, stop for your fare, and get them where they are going. Smooth driving earns the tip; hard braking and crashes lose it.',reward:'रू70–130 + tip',repeat:true},
  {id:'work-the-crowd',kind:'rally',title:'Work the crowd',brief:'Talk three people into breaking the law together. What you are selling depends on where you stand: a bandh in the market, a walkout in the office quarter, a sit-down by the old homes, a toll gate by the river. Press Q beside someone to make your pitch. What moves them is in their life story.',reward:'रू140–220 · respect · police',repeat:true},
  {id:'familiar-face',kind:'return',title:'A familiar face',brief:'Come back another day and let someone recognise you.',pay:100,cred:6,repeat:false}
 ]);
@@ -238,6 +273,11 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
   }
   if(m.kind==='stories')active.heard=[];
   if(m.kind==='guess')active.wins=0;
+  if(m.kind==='taxi'){
+   if(context.place!=='street')return {ok:false,text:'Fares are waiting on Asan street. Drive back there first.'};
+   const from=pick(FARE_STOPS,random),others=FARE_STOPS.filter(s=>s.id!==from.id&&Math.abs(s.z-from.z)>=30),to=pick(others,random),rider=RIDERS.indexOf(pick(RIDERS,random));
+   Object.assign(active,{from:from.id,to:to.id,rider,jolts:0,last:null,speed:0,gap:null});
+  }
   if(m.kind==='rally'){const rally=RALLIES[context.zone];if(!rally)return {ok:false,text:'Step out of the car on Asan street first; the plan depends on where you are standing.'};Object.assign(active,{rally:rally.zone,joined:[],tries:{}});}
   s.active=active;memory.save();
   return {ok:true,text:objective()};
@@ -253,6 +293,7 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
   if(a.kind==='fight')return 'Let someone else throw the first punch, then win.';
   if(a.kind==='return')return 'Come back another day and greet someone you have met.';
   if(a.kind==='guess')return 'Walk up to a character and press G.';
+  if(a.kind==='taxi'){const s=FARE_STOPS.find(x=>x.id===(a.stage===0?a.from:a.to));return (a.stage===0?'Pick up at ':'Drop at ')+s.name+(a.gap!==null?' · '+a.gap+' m':'')+' · stop inside the gold ring.';}
   if(a.kind==='rally'){const r=RALLIES[a.rally];return a.stage===0?r.title+': crowd '+a.joined.length+'/'+r.need+' · press Q beside someone to pitch.':a.stage===1?'Lead your crowd to the red ring in the road.':'Hold the road with them, then run · '+Math.max(0,Math.ceil(RALLY_HOLD-(now()-a.staged)/1000))+' s';}
   return '';
  }
@@ -278,6 +319,12 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
   if(a.kind==='fight'&&type==='fight-won'&&payload.startedBy==='npc')return finish('You stood your ground.',m.pay,m.cred);
   if(a.kind==='return'&&type==='recognised'&&payload.days>=1)return finish('They remembered you.',m.pay,m.cred);
   if(a.kind==='guess'&&type==='guess-won')return finish('Guessed it.',payload.reward,3);
+  if(a.kind==='taxi'&&type==='car'){
+   const what=fareStep(a,payload,now()),rider=RIDERS[a.rider];
+   if(what==='pickup'){a.stage=1;a.picked=now();a.jolts=0;a.gap=null;memory.save();return {type:'mission-progress',id:a.id,text:rider.who+' gets in: "'+rider.line+'"'};}
+   if(what==='left')return fail(rider.who+' gave up and got out. No fare.');
+   if(what==='drop'){const p=farePay(a,now());return {...finish('Fare रू'+p.fare+(p.tip?' + रू'+p.tip+' tip':' · no tip'+(p.jolts?' after '+p.jolts+(p.jolts===1?' hard stop':' hard stops'):'')),p.fare+p.tip,2),fare:p};}
+  }
   if(a.kind==='rally'){
    const r=RALLIES[a.rally];
    if(type==='rally-try'){a.tries[payload.id]=(a.tries[payload.id]??0)+1;memory.save();return null;}
@@ -295,5 +342,6 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
   const a=state().active;
   return MISSIONS.map(m=>({...m,done:done(m.id),active:a?.id===m.id,available:!a&&(m.repeat||!done(m.id))}));
  }
- return {start,drop,event,board,objective,get active(){return state().active;},mission:byId};
+ const target=()=>{const a=state().active;if(a?.kind!=='taxi')return null;return FARE_STOPS.find(s=>s.id===(a.stage===0?a.from:a.to));};
+ return {target,start,drop,event,board,objective,get active(){return state().active;},mission:byId};
 }

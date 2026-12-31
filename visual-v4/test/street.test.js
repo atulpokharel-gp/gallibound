@@ -328,3 +328,29 @@ test('word gets around: friends resent it, rivals enjoy it, and each says so onc
  assert.match(hearsayLine(m.rel('Rita','milan'),names),/Kiran told me/);
  assert.equal(m.rel('Rita','milan').respect,3);
 });
+
+import {FARE_STOPS,FARE,RIDERS,farePay} from '../public/missions.js';
+test('taxi fare: stop in the ring to pick up, drive, stop to drop off; hard stops cost the tip',()=>{
+ let clock=0;const m=new StreetMemory(storage(),()=>clock),missions=createMissions({memory:m,getName:()=>'Rita',now:()=>clock,random:()=>0});
+ assert.equal(missions.start('taxi-fare',{place:'pokhara-lakeside'}).ok,false);
+ assert.equal(missions.start('taxi-fare',{place:'street'}).ok,true);
+ const from=missions.target();assert.equal(from.id,FARE_STOPS[0].id);
+ const drive=(x,z,ms=200)=>{clock+=ms;return missions.event('car',{x,z});};
+ assert.equal(drive(from.x,from.z-40),null);
+ assert.equal(drive(from.x,from.z-30),null,'driving past at speed is not a stop');
+ drive(from.x,from.z-1);
+ const pickup=drive(from.x,from.z-1);
+ assert.equal(pickup.type,'mission-progress');assert.match(pickup.text,/gets in/);
+ const to=missions.target();assert.notEqual(to.id,from.id);assert.ok(Math.abs(to.z-from.z)>=30);
+ let z=from.z-1;while(z<to.z-12){z+=2;assert.equal(drive(to.x,z),null);}        // 10 m/s
+ drive(to.x,z+.1);                                                            // slammed to a stop: one jolt
+ let done=null;while(!done&&z<to.z+2){z+=.2;done=drive(to.x,z);}                 // crawl into the ring
+ assert.ok(Math.hypot(z-to.z)<=FARE.reach);
+ assert.equal(done.type,'mission-complete');assert.equal(done.fare.jolts,1);
+ assert.equal(done.fare.tip,FARE.tip-FARE.joltCost+10);assert.equal(done.pay,done.fare.fare+done.fare.tip);
+ assert.equal(m.player('Rita').wallet,120+done.pay);
+ missions.start('taxi-fare',{place:'street'});const a=missions.target();drive(a.x,a.z);drive(a.x,a.z);clock+=(FARE.patience+1)*1000;
+ assert.equal(drive(a.x,a.z+3).type,'mission-failed');
+ assert.ok(RIDERS.every(r=>r.who&&r.line));
+ assert.equal(farePay({from:'old-town',to:'market',jolts:5,picked:0},60000).tip,0);
+});

@@ -1,5 +1,7 @@
 # The road to a GTA-scale GalliBound
 
+Read the [GalliBound V4 comparison with GTA V](GTA-V-GAP-ANALYSIS.md) for the biggest gameplay gaps, production needs and a proposed first playable route.
+
 People ask how far GalliBound is from a game like GTA 6. Honestly: a very long way. That game is the work of thousands of people over many years. GalliBound is a small open project that runs in a browser tab.
 
 We are not trying to match its budget. We are trying to match what makes that kind of game feel alive, in our own streets: people with lives, a city that reacts to you, and vehicles that feel right. This list is what stands between today's prototype and that. Tick marks show what already works.
@@ -24,7 +26,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Guess who, timed errands, road trips, listening missions
 - [x] Work the crowd: talk people into a bandh, walkout, sit-down or toll
 - [x] Money, respect and health saved in the browser
-- [ ] Taxi, courier and bus jobs with fares, fuel and tips
+- [x] Taxi fares with tips for smooth driving, and courier errands on foot
+- [ ] Bus routes, fuel and fares outside Asan
 - [ ] Shops: buy food, clothes, phone, vehicle parts
 - [ ] Garages and a home to store vehicles
 - [ ] Rival crews and territory that changes hands
@@ -112,7 +115,7 @@ Every open item above falls into one of three groups. We work down the first gro
 3. ✅ Characters who react to what you did to their friends and rivals
 4. Pay a fine to clear a low wanted level
 5. Gamepad support
-6. Taxi fares: pick up, drive, drop off, get paid and tipped
+6. ✅ Taxi fares: pick up, drive, drop off, get paid and tipped (Asan street)
 7. Subtitle size setting
 8. Dodge in fights, and things to pick up and swing
 9. A phone: contacts, messages, map shortcut

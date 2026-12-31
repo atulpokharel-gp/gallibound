@@ -354,6 +354,9 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  }
  function refresh(now=Date.now()){
   relay(missions.event('tick'));
+  // While driving, the car's position feeds the taxi job and its gold ring.
+  if(!active&&missions.active?.kind==='taxi')relay(missions.event('car',{x:audience.x,z:audience.z}));
+  {const stop=missions.target();fareMarker.visible=!!stop&&!world?.district;if(stop)fareMarker.position.set(stop.x,groundHeight(stop.x,stop.z)+.04,stop.z);}
   const m=missions.active,purse=street.player(name);
   if(active&&!brawl.player.down&&Math.abs(brawl.player.hp-savedHp)>=1){savedHp=Math.round(brawl.player.hp);purse.hp=savedHp;street.save();}
   hud.mission(m?missions.mission(m.id)?.title:'',m?missions.objective(actorNames):'');
@@ -378,6 +381,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  let streetLang=/^ne\b/i.test(navigator.language??'')?'ne':'en',lastManner=null,pitchActor=null,chantAt=0,savedHp=-1;
  const ARM_FIST=[[.3,.85,.3],[0,1,.12]];
  const rallyMarker=new T.Mesh(new T.RingGeometry(1.5,1.85,40),new T.MeshBasicMaterial({color:0xff5964,side:T.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));rallyMarker.rotation.x=-Math.PI/2;rallyMarker.visible=false;scene.add(rallyMarker);
+ const fareMarker=new T.Mesh(new T.RingGeometry(5.6,6.4,48),new T.MeshBasicMaterial({color:0xffc161,side:T.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));fareMarker.rotation.x=-Math.PI/2;fareMarker.visible=false;scene.add(fareMarker);
  const rallyOn=()=>missions.active?.kind==='rally'?missions.active:null;
  const inCrowd=a=>!!rallyOn()?.joined.includes(a.profile.id);
  const say2=key=>key[streetLang==='ne'?'ne':'en'];
