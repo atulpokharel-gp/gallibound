@@ -3,8 +3,8 @@
 Pick a place in the menu (**Place** dropdown, or open `/?place=<id>`). The car, Rapier physics, damage, sound and camera are the normal V4 ones; places use their own traffic, pedestrians and ground surface.
 `Respawn elsewhere` moves the car to another clear road spawn in the same place. Choosing **Asan street** returns to the original hand-built street with its traffic and pedestrians.
 
-## Mapped areas (31)
-Nepal: Thamel, Basantapur Durbar Sq., Boudhanath, New Road (Kathmandu); Patan Durbar Sq.; Bhaktapur Durbar Sq.; Lakeside and Mahendra Pul (Pokhara); Butwal; Janakpur; Biratnagar; Sauraha (Chitwan).
+## Mapped areas (32)
+Nepal: Asan Bazaar (the real market square and its lanes), Thamel, Basantapur Durbar Sq., Boudhanath, New Road (Kathmandu); Patan Durbar Sq.; Bhaktapur Durbar Sq.; Lakeside and Mahendra Pul (Pokhara); Butwal; Janakpur; Biratnagar; Sauraha (Chitwan).
 
 Far-Western Nepal includes Dhangadhi, Mahendranagar, Amargadhi, Dipayal Silgadhi, Mangalsen, Martadi, Chainpur, Gothalapani and Khalanga. See [the driving circuit](WORLD.md) for the route.
 

@@ -293,6 +293,37 @@
   "bengaluru-mg-road": [],
   "darjeeling-chowk": [],
   "agra-taj-ganj": [],
-  "udaipur-city-palace": []
+  "udaipur-city-palace": [],
+  "kathmandu-asan": [
+   {
+    "id": "narayan-temple",
+    "name": "Narayan Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.708297,
+    "lon": 85.310338,
+    "osm": "node/2538142860"
+   },
+   {
+    "id": "kathesimbhu-stupa",
+    "name": "Kathesimbhu Stupa",
+    "type": "stupa",
+    "size": 10,
+    "lat": 27.709542,
+    "lon": 85.309756,
+    "osm": "node/3377725834"
+   },
+   {
+    "id": "annapurna-temple",
+    "name": "Annapurna Temple",
+    "type": "pagoda",
+    "size": 10,
+    "tiers": 2,
+    "lat": 27.707366,
+    "lon": 85.312224,
+    "osm": "node/3569849497"
+   }
+  ]
  }
 }
