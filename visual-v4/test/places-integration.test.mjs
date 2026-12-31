@@ -49,7 +49,7 @@ test('drive.js wiring: places hooks present, original minimap function untouched
  assert.equal((src.match(/groundSize:activeGround/g)||[]).length,3);assert.equal((src.match(/groundSize:500/g)||[]).length,0);
  assert.match(src,/async function toggleWalk\(\)\{\r?\n if\(placeMode\?\.active\)/);assert.match(src,/async function toggleAuto\(\)\{\r?\n if\(placeMode\?\.active\)/);
  assert.match(src,/function cityFrame\([^)]*\)\{cityTime\(clockMinutes\+dt\*\.45\);if\(placeMode\?\.active\)/);
- assert.ok(src.includes('keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup])'));
+ assert.ok(src.includes('keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup])'));
  assert.ok(src.includes('createTrafficRenderer(streetActors,22,vehicleArt)'));
  const html=readFileSync(new URL('public/index.html',root),'utf8');assert.match(html,/id="place-respawn"/);
 });

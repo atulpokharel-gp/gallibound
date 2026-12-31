@@ -44,6 +44,8 @@ const assets=new Map([
 ['/place-terrain.js',['./public/place-terrain.js','text/javascript']],
 ['/assets/elevation.json',['./public/assets/elevation.json','application/json']],
 ['/multiplayer.js',['./public/multiplayer.js','text/javascript']],
+['/weather.js',['./public/weather.js','text/javascript']],
+['/world-graph.js',['./public/world-graph.js','text/javascript']],
 ['/vehicle-presets.js',['./public/vehicle-presets.js','text/javascript']],
 ['/vendor/loaders/HDRLoader.js',['./vendor/loaders/HDRLoader.js','text/javascript']],
 ['/places-credits',['../data/geo/places/README.md','text/plain']],

@@ -111,9 +111,16 @@ function updatePair(room,a,b,t,out){
 // Pure hub: connections are {send(obj)}. Nothing here touches sockets, so it is unit-testable.
 export function createHub({now=()=>Date.now(),clockStart=Math.floor(Math.random()*1440)}={}){
   const rooms=new Map();let nextId=1;const epoch=now();
-  const clock=()=>(clockStart+(now()-epoch)/1000*.45)%1440; // same .45 min/s as the game
+  const total=()=>clockStart+(now()-epoch)/1000*.45,clock=()=>total()%1440,day=()=>Math.floor(total()/1440); // same .45 min/s as the game
+  const roomWeather=new Map(),WEATHER_MODES=['auto','clear','overcast','rain','monsoon'];
   const hub={
-    rooms,clock,
+    rooms,clock,day,roomWeather,
+    weather(conn,mode){
+      const p=conn.player;if(!p||!WEATHER_MODES.includes(mode))return false;const t=now();
+      if(t-(p.lastWeather??-1e9)<2000)return false;p.lastWeather=t;
+      if(mode==='auto')roomWeather.delete(p.room);else roomWeather.set(p.room,mode);
+      for(const o of rooms.get(p.room).values())o.conn.send({t:'weather',mode,by:p.name});return true;
+    },
     join(conn,room,name){
       if(conn.player)return {error:'already joined'};
       if(typeof room!=='string'||!ROOM_RE.test(room))return {error:'bad room'};
@@ -122,7 +129,7 @@ export function createHub({now=()=>Date.now(),clockStart=Math.floor(Math.random(
       if(r.size>=LIMITS.room)return {error:'room full'};
       const id=nextId++,p={id,room,name:cleanName(name,'Driver '+randomInt(100,1000)),x:0,y:0,z:0,qx:0,qy:0,qz:0,qw:1,speed:0,vx:0,vz:0,preset:'sedan',epoch:0,t:0,seen:false,warpUntil:0,lastChat:0,lastState:0,score:0,hits:0,conn};
       conn.player=p;r.set(id,p);
-      conn.send({t:'welcome',id,room,name:p.name,clock:clock(),players:[...r.values()].filter(o=>o!==p&&fresh(o,now())).map(o=>view(o,false,now()))});
+      conn.send({t:'welcome',id,room,name:p.name,clock:clock(),day:day(),weather:roomWeather.get(room)||'auto',players:[...r.values()].filter(o=>o!==p&&fresh(o,now())).map(o=>view(o,false,now()))});
       for(const o of r.values())if(o!==p)o.conn.send({t:'join',id,name:p.name});
       return {id};
     },
@@ -131,7 +138,7 @@ export function createHub({now=()=>Date.now(),clockStart=Math.floor(Math.random(
       const r=rooms.get(p.room);if(!r)return;r.delete(p.id);
       for(const o of r.values())r.pairs.delete(keyFor(p,o));
       for(const o of r.values())o.conn.send({t:'leave',id:p.id});
-      if(!r.size)rooms.delete(p.room);
+      if(!r.size){rooms.delete(p.room);roomWeather.delete(p.room);}
     },
     state(conn,m){
       const p=conn.player;if(!p)return false;const t=now();
@@ -167,7 +174,7 @@ export function createHub({now=()=>Date.now(),clockStart=Math.floor(Math.random(
         const ps=[...r.values()].filter(p=>p.seen);
         for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++)updatePair(r,ps[i],ps[j],t,out);
         for(const p of ps){
-          p.conn.send({t:'snap',clock:clock(),epoch:p.epoch,players:ps.filter(o=>o!==p&&fresh(o,t))
+          p.conn.send({t:'snap',clock:clock(),day:day(),epoch:p.epoch,players:ps.filter(o=>o!==p&&fresh(o,t))
             .map(o=>view(o,r.pairs.get(keyFor(p,o))?.solid===true,t))});
           p.previous={x:p.x,y:p.y,z:p.z};
         }
@@ -180,6 +187,7 @@ export function createHub({now=()=>Date.now(),clockStart=Math.floor(Math.random(
       if(m.t==='join')return !!hub.join(conn,m.room,m.name).id;
       if(m.t==='state')return hub.state(conn,m);
       if(m.t==='chat')return hub.chat(conn,m.text)!==false;
+      if(m.t==='weather')return hub.weather(conn,m.mode);
       return false;
     },
     get count(){let n=0;for(const r of rooms.values())n+=r.size;return n;}

@@ -201,3 +201,17 @@ test('real websocket: foreign origin, bad path and junk are refused',async()=>{
     const w=await next(ws,m=>m.t==='welcome');assert.ok(!/[<>]/.test(w.name));ws.close();
   }finally{server.close();server.closeAllConnections?.();}
 });
+
+test('room weather is shared, validated, rate limited and cleared with the room; day counter advances',()=>{
+  const hub=clockHub(),a=conn(),b=conn();hub.join(a,'varanasi-ghats','A');hub.join(b,'varanasi-ghats','B');
+  assert.equal(hub.weather(a,'hail'),false);assert.equal(hub.weather(a,'<script>'),false);
+  assert.equal(hub.weather(a,'monsoon'),true);
+  assert.ok(b.got.some(m=>m.t==='weather'&&m.mode==='monsoon'&&m.by==='A'));
+  assert.equal(hub.weather(a,'clear'),false,'rate limited');
+  hub.adv(2100);assert.equal(hub.weather(b,'rain'),true);
+  const c=conn();hub.join(c,'varanasi-ghats','C');assert.equal(c.got.find(m=>m.t==='welcome').weather,'rain','late joiner gets the room weather');
+  const d=conn();hub.join(d,'street','D');assert.equal(d.got.find(m=>m.t==='welcome').weather,'auto','other rooms unaffected');
+  hub.leave(a);hub.leave(b);hub.leave(c);assert.equal(hub.roomWeather.has('varanasi-ghats'),false);
+  const h2=createHub({now:(()=>{let t=0;return()=>t+=60000;})(),clockStart:0});const d0=h2.day();for(let i=0;i<100;i++)h2.day();assert.ok(h2.day()>d0);
+  assert.ok(Number.isInteger(h2.day()));
+});

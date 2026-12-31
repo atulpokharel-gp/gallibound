@@ -42,7 +42,7 @@ function remoteCar(T,id,name,preset){
   return g;
 }
 
-export function createMultiplayer({T,group,getRoom,getPose,onStatus=()=>{},onChat=()=>{},onHit=()=>{},onImpact=()=>{},onClock=()=>{},WebSocketImpl=globalThis.WebSocket,url=()=>(location.protocol==='https:'?'wss://':'ws://')+location.host+'/mp'}){
+export function createMultiplayer({T,group,getRoom,getPose,onStatus=()=>{},onChat=()=>{},onHit=()=>{},onImpact=()=>{},onClock=()=>{},onWeather=()=>{},WebSocketImpl=globalThis.WebSocket,url=()=>(location.protocol==='https:'?'wss://':'ws://')+location.host+'/mp'}){
   let ws=null,wantName='',room=null,me=null,sendAcc=0,retry=0,retryAt=0,enabled=false,lastClockSync=0;
   let epoch=0,solids=[];
   const remotes=new Map(); // id -> {mesh,name,cur,tgt,tgtAt}
@@ -69,10 +69,11 @@ export function createMultiplayer({T,group,getRoom,getPose,onStatus=()=>{},onCha
     sock.onmessage=ev=>{
       if(sock!==ws||room!==getRoom())return;
       let m;try{m=JSON.parse(ev.data);}catch{return;}const now=performance.now();
-      if(m.t==='welcome'){me=m.id;clear();for(const p of m.players)put(p,now);onClock(m.clock,true);lastClockSync=now;status(`Online · ${m.name} · ${remotes.size+1} in ${room}`);}
+      if(m.t==='welcome'){me=m.id;clear();for(const p of m.players)put(p,now);onClock(m.clock,true,m.day);onWeather(m.weather||'auto',null);lastClockSync=now;status(`Online · ${m.name} · ${remotes.size+1} in ${room}`);}
       else if(m.t==='snap'){if(m.epoch!==epoch)return;const seen=new Set();for(const p of m.players){seen.add(p.id);put(p,now);}for(const id of [...remotes.keys()])if(!seen.has(id))drop(id);
-        if(now-lastClockSync>60000){lastClockSync=now;onClock(m.clock,false);}status(`Online · ${remotes.size+1} in ${room}`);}
+        if(now-lastClockSync>60000){lastClockSync=now;onClock(m.clock,false,m.day);}status(`Online · ${remotes.size+1} in ${room}`);}
       else if(m.t==='leave')drop(m.id);
+      else if(m.t==='weather')onWeather(m.mode,m.by);
       else if(m.t==='chat')onChat(m);
       else if(m.t==='impact'&&m.epoch===epoch)onImpact(m);
       else if(m.t==='hit')onHit(m,m.by===me,m.to===me);
@@ -85,6 +86,7 @@ export function createMultiplayer({T,group,getRoom,getPose,onStatus=()=>{},onCha
     respawn(){epoch++;sendAcc=SEND_MS;clear();},
     enable(name){wantName=name||'';enabled=true;open();},
     disable(){enabled=false;if(ws){const s=ws;ws=null;s.close();}me=null;clear();status('Multiplayer off');},
+    setWeather(mode){if(ws?.readyState===1)ws.send(JSON.stringify({t:'weather',mode}));},
     say(text){if(ws?.readyState===1&&text.trim())ws.send(JSON.stringify({t:'chat',text}));},
     get enabled(){return enabled;},get id(){return me;},get peers(){return remotes.size;},
     // Call every rendered frame.

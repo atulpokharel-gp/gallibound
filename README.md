@@ -16,7 +16,7 @@ We want the places to shape how you drive and what you do when you get out of th
 
 The long-term goal is a connected driving and exploration game. Pick up a passenger in Kathmandu, earn enough to repair your car, travel to Pokhara and keep the same vehicle, damage, money and progress. Friends should be able to join the trip and see the same road users and weather.
 
-**V4 is a playable prototype.** You switch between separate districts from a menu today. Continuous journeys between cities, persistent careers and internet multiplayer are future work.
+**V4 is a playable prototype.** Use the menu to switch districts, or drive out through a connected edge of a mapped district to travel to the next one. Each district loads separately. Continuous roads between cities, persistent careers and hosted multiplayer are future work.
 
 ## Run locally
 
@@ -53,6 +53,8 @@ Open [127.0.0.1:8791](http://127.0.0.1:8791/). The first command after cloning i
 - **Driving.** Thirteen vehicle presets include motorcycles, taxis, electric cars, vans, three-wheelers and a minibus. Rapier simulates suspension and collisions. Damage can affect steering, brakes and engine power. You can repair your vehicle.
 - **Places.** Explore 12 districts in Nepal and 10 in India. Each covers a 560 m square. Eleven have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
 - **Life in Asan.** The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the mapped districts are ambient characters.
+- **One connected world.** All 23 maps link by real geography. Drive off a map edge along a road and you arrive in the next map with the same car and damage. See [the world](visual-v4/WORLD.md).
+- **Weather.** Pick Auto, Clear, Overcast, Rain or Monsoon downpour in the menu. Auto follows the clock and differs each game day. Rain adds streaks, splashes, fog, sound, lightning and thunder, and wet roads reduce grip. In multiplayer the room shares the weather choice. See [weather](visual-v4/WEATHER.md).
 - **Local multiplayer.** Each place has its own room for up to 16 drivers. Chat reaches players within 120 m. Vehicle mass affects knockback, and the server checks contact before awarding ram points. Player poses are client-reported. Each client simulates its own ambient traffic.
 - **Sound and clips.** Enable procedural engine and road sounds, then record short gameplay clips locally. NPCs use scripted replies, subtitles and optional local browser speech. The public server ignores ambient OpenAI credentials and leaves external voice features disabled.
 

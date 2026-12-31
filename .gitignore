@@ -27,6 +27,7 @@
 /visual-v4/*.md
 !/visual-v4/PLACES.md
 !/visual-v4/MULTIPLAYER.md
+!/visual-v4/WEATHER.md
 !/visual-v4/LOCAL_RELEASE.md
 !/visual-v4/ASSET_PROVENANCE.md
 !/visual-v4/NPC_WALK_VOICE.md

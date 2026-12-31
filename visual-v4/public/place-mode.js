@@ -49,7 +49,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
   get terrain(){return state?.terrain??null;},get vehicles(){return state?.frame?.vehicles??[];},
   get active(){return !!state;},get place(){return state?.place??null;},get spawns(){return state?.spawns??[];},get summary(){return state?.summary??'';},get busy(){return busy;},
   async list(){if(!index){const r=await fetch('/places/index.json',{cache:'no-store'});if(!r.ok)throw Error('Places index unavailable');index=(await r.json()).places;}return index;},
-  async enter(id,{spawnIndex=0}={}){
+  async enter(id,{spawnIndex=0,at=null}={}){
    if(busy)return false;if(!/^[a-z0-9-]{3,48}$/.test(id))throw Error('Bad place id');busy=true;let root=null,entered=false;
    try{
     const res=await fetch('/places/'+id+'.json',{cache:'no-store'});if(!res.ok)throw Error('Place data unavailable');const place=validatePlace(await res.json());
@@ -68,7 +68,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     else{for(const o of [...scene.children]){if(!o.isLight&&!keep.has(o)&&o.visible){o.visible=false;saved.hidden.push(o);}}}
     scene.add(root,pedestrians.group);pedestrians.group.visible=false;if(env)scene.environment=env;scene.fog=new T.FogExp2(scene.fog?.color?.getHex?.()??0xbdb9ad,.0042);camera.far=800;camera.updateProjectionMatrix();
     obstacles.length=0;obstacles.push(...colliders.boxes);
-    const sp=spawns[Math.min(Math.max(0,spawnIndex),spawns.length-1)];
+    const sp=at?.(place,colliders.boxes)||spawns[Math.min(Math.max(0,spawnIndex),spawns.length-1)];
     state={place,root,spawns,saved,colliders,terrain,life,summary:placeSummary(place,colliders)+(terrain?' · terrain relief '+Math.round(terrain.max-terrain.min)+' m':''),tf:null,spawn:sp};entered=true;
     await respawn({x:sp.x,z:sp.z,heading:sp.heading},PLACE_GROUND);root.userData.setNight(getClock());return true;
    }catch(err){
