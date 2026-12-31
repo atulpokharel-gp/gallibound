@@ -86,13 +86,13 @@ export async function playThamel({memory,name,onExit,files=null,css=null}){
   function leave(){stopVoice();if(actor&&world.clientWidth>=780)p.yaw-=.28;actor=null;chat.hidden=true;keys.clear();world.focus()}
   function clear(){drag=null;keys.clear()}
   function pause(){
-    leave();clear();active=false;sheet.hidden=false;mix(false);
+    leave();clear();active=false;sheet.hidden=false;mix(false);hud();
     $('#task').textContent=visit.task();
     const items=stops.filter(s=>visit.bag.items[s.id]).map(s=>s.item);
     $('#bag').textContent=name+'  ·  Rs '+visit.player.wallet+'  ·  '+visit.player.cred+' cred  /  '+(items.join(' • ')||'Empty bag');
     $('#resume').focus();
   }
-  function resume(){if(!renderer)return;active=true;sheet.hidden=true;world.focus();last=performance.now()}
+  function resume(){if(!renderer)return;active=true;sheet.hidden=true;world.focus();last=performance.now();hud()}
   function reset(){Object.assign(p,spawn());resting=dancing=false;cancelRoute();resume()}
   function exit(){
     controller.abort();stopVoice();cancelAnimationFrame(frame);
@@ -273,7 +273,7 @@ export async function playThamel({memory,name,onExit,files=null,css=null}){
     const dist=Math.hypot(x-p.x,y-p.y);
     stride+=dist*5.2;p.bob=dist?.026*Math.sin(stride):p.bob*.78;
     if(inside(p)?.id!=='pulse')dancing=false;
-    mix(dist>.001);
+    return dist>.001;
   }
   const ctx=$('#radar').getContext('2d');
   function radar(){
@@ -308,15 +308,22 @@ export async function playThamel({memory,name,onExit,files=null,css=null}){
   function loop(now){
     frame=requestAnimationFrame(loop);
     if(!active)return;
-    const dt=Math.max(0,Math.min(.1,(now-last)/1000));last=now;elapsed+=dt;
-    advance(dt);renderer.frame(p,elapsed,crowd(p,elapsed),visit.bag.items.loom,dancing,resting);
+    // Keep guided walks in real time on slow GPUs. Small substeps keep door
+    // turns and collision checks consistent. Bound manual input after a stall.
+    const frameMs=Math.max(0,now-last);last=now;
+    const dt=Math.min(path.length?1:.2,frameMs/1000);
+    const steps=Math.max(1,Math.ceil(dt*60));
+    let moving=false;
+    for(let i=0;i<steps;i++)moving=advance(dt/steps)||moving;
+    elapsed+=dt;mix(moving);
+    renderer.frame(p,elapsed,crowd(p,elapsed),visit.bag.items.loom,dancing,resting,frameMs);
     if(now>display){hud();display=now+90}
   }
   try{
     renderer=await createRenderer(world,resource);
     if(signal.aborted){renderer.destroy();return}
     $('#reset').disabled=false;$('#resume').disabled=false;$('#resume').textContent='Resume walk';
-    hud();resume();loop(last);
+    resume();loop(last);
   }catch(err){
     $('#task').textContent=err.message;$('#resume').textContent='Try again';
     $('#resume').disabled=false;$('#resume').onclick=()=>location.reload();

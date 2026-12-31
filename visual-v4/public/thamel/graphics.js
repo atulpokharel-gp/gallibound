@@ -1,6 +1,6 @@
 // WebGL 2 port of the film's renderer. The camera and actors use metres, Z up.
 export async function createRenderer(canvas, resource) {
-  const gl = canvas.getContext('webgl2', {alpha:true,antialias:true,powerPreference:'high-performance'});
+  const gl = canvas.getContext('webgl2', {alpha:true,antialias:false,powerPreference:'high-performance'});
   if (!gl) throw Error('WebGL 2 is unavailable. Enable hardware acceleration and reload.');
   const text = async path => (await resource(path)).text();
   const [vs,fs,index,packed,...images] = await Promise.all([
@@ -61,8 +61,17 @@ export async function createRenderer(canvas, resource) {
   texture(4);
   gl.enable(gl.DEPTH_TEST);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   let width,height,rw,rh;
-  function resize(){
-    const ratio=Math.min(devicePixelRatio,1440/canvas.clientWidth,900/canvas.clientHeight);
+  // Reduce fill rate and reflections only when sustained frame times require it.
+  let level=1,slow=0,fast=0;
+  function resize(frameMs){
+    if(frameMs>0){
+      slow=frameMs>55?slow+1:0;
+      fast=frameMs<24?fast+1:0;
+      if(slow>=5||frameMs>300){level=Math.max(0,level-1);slow=0}
+      if(fast>=90){level=Math.min(2,level+1);fast=0}
+    }
+    const limit=[540,1080,1440][level];
+    const ratio=Math.min(devicePixelRatio,limit/canvas.clientWidth,limit*.7/canvas.clientHeight);
     width=Math.max(2,Math.floor(canvas.clientWidth*ratio));
     height=Math.max(2,Math.floor(canvas.clientHeight*ratio));
     if(canvas.width===width&&canvas.height===height&&rw)return;
@@ -76,8 +85,8 @@ export async function createRenderer(canvas, resource) {
     gl.uniform3fv(un.tint,tint);
     gl.drawArrays(gl.TRIANGLES,...meshes[key]);
   }
-  function frame(p,t,people,hasHat,dancing,resting) {
-    resize();
+  function frame(p,t,people,hasHat,dancing,resting,frameMs=0) {
+    resize(frameMs);
     const s=Math.sin(p.yaw),c=Math.cos(p.yaw), a=Math.cos(p.pitch), b=Math.sin(p.pitch);
     const night=Math.min(1,Math.max(0,(p.y+3)/25));
     gl.uniform3f(un.eye,p.x,p.y,(resting?1.19:1.57)+p.bob+(dancing?.058*Math.sin(t*12.776):0));
@@ -85,7 +94,7 @@ export async function createRenderer(canvas, resource) {
     gl.uniform3f(un.res,width,height,0);gl.uniform1f(un.focal,Math.max(1.05,1.65*height/width));
     gl.uniform1f(un.aspect,width/height);gl.uniform1f(un.night,night);gl.uniform1f(un.tm,t);
     gl.clearColor(.2-.17*night,.29-.23*night,.47-.31*night,1);
-    const reflect=Math.abs(p.x)<4.5||p.y>20||p.x*s<0;
+    const reflect=level>0&&(Math.abs(p.x)<4.5||p.y>20||p.x*s<0);
     for(let pass=reflect?0:1;pass<2;pass++){
       gl.viewport(0,0,pass?width:rw,pass?height:rh);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -94,7 +103,8 @@ export async function createRenderer(canvas, resource) {
       if(!hasHat)draw('hat',8.01,.47,1.09,-Math.PI/2);
       for(const npc of people){
         const dx=npc.x-p.x,dy=npc.y-p.y;
-        if(dx*s+dy*c<-.8||dx*dx+dy*dy>625)continue;
+        const ahead=dx*s+dy*c;
+        if(ahead<-.8||dx*dx+dy*dy>625||Math.abs(dx*c-dy*s)>Math.max(0,ahead)+1.5)continue;
         const mode=npc.mode||3;
         const rate=mode===1?5.4:mode===2?12.776:2;
         draw((mode===2?'dance':'actor')+npc.skin,npc.x,npc.y,npc.z||0,

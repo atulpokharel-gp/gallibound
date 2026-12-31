@@ -6,6 +6,12 @@ const speech = $('setup-speech'), live = $('setup-live'), sound = $('setup-sound
 const Context = window.AudioContext || window.webkitAudioContext;
 let launch, test = null;
 
+// Keep a named walk attached to its save across refresh and Return to drive.
+try{
+  const prior=sessionStorage.getItem('gb-thamel-name');
+  if(prior&&!$('setup-name').value)$('setup-name').value=prior;
+  sessionStorage.removeItem('gb-thamel-name');
+}catch{}
 $('thamel-start').onclick=()=>{try{sessionStorage.setItem('gb-thamel-name',$('setup-name').value)}catch{}};
 screen.close();
 screen.showModal();
