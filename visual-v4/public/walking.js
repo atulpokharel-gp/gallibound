@@ -6,7 +6,7 @@ import {detectNpcLanguage,classifyNpcTone,localizedNpcFallback,NPC_LANGUAGE_PROF
 import {MicCapture,pcmToWav,base64Pcm} from '/mic-capture.js';
 import {citySchedule,dayPart,chooseVisible,zoneAt} from '/city-schedule.js';
 import {createPedestrianImpact} from '/pedestrian-impact.js';
-import {createBrawl,FIGHT,witnesses} from '/street-fight.js';
+import {createBrawl,FIGHT,witnesses,bystanders} from '/street-fight.js';
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {createStreetHud} from '/street-hud.js';
@@ -114,7 +114,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
  let streetListener=()=>{},rivals=[],guess=null,placeId='street',destinations=[],fightMoves=new Map(),beefReply=null,beefReadyAt=0,swingAt=-1e9,swingMs=300,hurtUntil=0,barkAt=0,boardStatus='';
- const grudges=new Set(),beaten=new Set();let blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
+ const grudges=new Set(),beaten=new Set();let intervene=null,blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
  // Hold Shift to run. Running spends stamina; you need some back before you can run again.
  addEventListener('keydown',e=>{if(e.key==='Shift')shiftHeld=true;if(e.key==='Control'&&!e.repeat&&active&&!keyTargetIsText(e.target)&&$('#game-menu').hidden)dodge();});addEventListener('keyup',e=>{if(e.key==='Shift')shiftHeld=false;});addEventListener('blur',()=>{shiftHeld=false;});
  // Ctrl: step back out of reach. Away from whoever is swinging, otherwise straight back.
@@ -238,6 +238,9 @@ export function createWalking(scene,obstacles,playerLayer=scene){
    grudges.add(r.hit);street.fight(name,r.hit,{hitFirst:true});street.ripple(name,r.hit,'hit');
    if(taskActor===a)endTask(a.profile.name+' wants nothing more to do with you.');
    const seen=witnesses({id:r.hit,role:a.profile.role,x:a.p.x,z:a.p.z},targets,id=>brawl.foe(id)?.state??'calm');
+   {const crowd=bystanders({id:r.hit,x:a.p.x,z:a.p.z},targets,id=>brawl.foe(id)?.state??'calm');let shouted=false;
+    for(const id of crowd.runners){const o=actorById(id);if(o&&brawl.scare(id,o.profile.role)&&!shouted){shouted=true;bark(o,'flee',now,true);}}
+    if(crowd.officer&&!seen.byVictim)intervene={id:crowd.officer,at:now+1800};}
    if(seen.reported)emit({type:'assault',name:a.profile.name,role:a.profile.role,law:seen.byVictim,witnesses:seen.count});
    else emit({type:'notice',text:'Nobody saw that. '+a.profile.name+' will still remember it.'});
   }
@@ -348,6 +351,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   const out=brawl.step(dt,player,new Map(fighters().map(f=>[f.id,f])));fightMoves=out.moves;
   for(const e of out.events)onBrawl(e,now);
   answerBeef(now);rallyStep(now);
+  if(intervene&&now>=intervene.at){const o=actorById(intervene.id);intervene=null;if(o&&brawl.ambush(o.profile.id,o.profile.role,'law')){bark(o,'law',now,true);emit({type:'notice',text:o.profile.name+' saw that and is coming for you.'});}}
   const a=nearActor();if(a)relay(missions.event('near',{id:a.profile.id}));
   if(guess&&(!nearest||nearest.profile!==guess.host||distance(nearest)>CHAT_RANGE+1.5||brawl.fighting))closeGuess();
  }

@@ -44,6 +44,15 @@ export const TEMPERS=Object.freeze({
 });
 export const temperFor=role=>TEMPERS[role]??TEMPERS.driver;
 
+// How the street reacts to a punch it saw: timid people nearby run, and the closest officer or guard
+// in earshot comes to deal with whoever threw it.
+export const REACT={scatter:9,respond:26};
+export function bystanders(victim,others,states=()=>'calm'){
+ const calm=others.filter(o=>o.id!==victim.id&&states(o.id)==='calm').map(o=>({...o,d:Math.hypot(o.x-victim.x,o.z-victim.z)}));
+ const runners=calm.filter(o=>o.d<=REACT.scatter&&temperFor(o.role).style==='runner').map(o=>o.id);
+ const officer=calm.filter(o=>o.d<=REACT.respond&&temperFor(o.role).style==='law').sort((a,b)=>a.d-b.d)[0]?.id??null;
+ return {runners,officer};
+}
 // Who saw it? The police only hear about a crime from an officer or guard on the receiving end,
 // or from somebody else standing close enough to watch. People already on the ground see nothing.
 export const WITNESS_RANGE=16;
@@ -87,10 +96,16 @@ export function createBrawl({random=Math.random}={}){
   return {state:f.state,anger:f.anger,snapped};
  }
  // A character who picks the fight themselves; fighting back is then self-defence.
- function ambush(id,role){
+ function ambush(id,role,by='npc'){
   const f=foe(id,role);
   if(f.state!=='calm'||f.temper.style==='runner')return false;
-  return enrage(f,'npc');
+  return enrage(f,by);
+ }
+ // A timid bystander who sees a punch thrown gets out of the way.
+ function scare(id,role){
+  const f=foe(id,role);
+  if(f.state!=='calm'||f.temper.style!=='runner')return false;
+  f.state='fleeing';f.timer=FIGHT.fleeTime*.4;f.anger=0;f.startedBy=null;return true;
  }
 
  function punch(pose,targets,heavy=false){
@@ -199,7 +214,7 @@ export function createBrawl({random=Math.random}={}){
  function heal(amount){if(!player.down)player.hp=clamp(player.hp+amount,0,100);return player.hp;}
  function forget(id){foes.delete(id);}
 
- return {dodge,provoke,ambush,punch,setBlock,step,revive,heal,tire,forget,
+ return {scare,dodge,provoke,ambush,punch,setBlock,step,revive,heal,tire,forget,
   foe:id=>foes.get(id)??null,
   get player(){return player;},
   get fighting(){return active().some(hostile);},

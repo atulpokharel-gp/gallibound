@@ -367,3 +367,20 @@ test('a dodge makes the next punch miss, costs stamina and has a cooldown',()=>{
  rest(b,FIGHT.dodgeCooldown+.2);assert.equal(b.dodge(),true);
  const tired=createBrawl();while(tired.tire(5));assert.equal(tired.dodge(),false,'no breath, no dodge');
 });
+
+import {bystanders,REACT} from '../public/street-fight.js';
+test('the street reacts to a punch: timid people scatter and the nearest officer steps in',()=>{
+ const victim={id:'raju',x:0,z:0},crowd=[victim,{id:'tara',role:'nurse',x:2,z:2},{id:'alex',role:'tourist',x:0,z:REACT.scatter+3},{id:'biraj',role:'thug',x:1,z:1},
+  {id:'arjun',role:'guard',x:0,z:20},{id:'inspector-maya',role:'police',x:0,z:12},{id:'far',role:'police',x:0,z:60}];
+ const r=bystanders(victim,crowd);
+ assert.deepEqual(r.runners,['tara'],'only timid people close by run');assert.equal(r.officer,'inspector-maya','the nearest officer responds');
+ assert.equal(bystanders(victim,crowd,id=>id==='inspector-maya'?'fighting':'calm').officer,'arjun');
+ assert.equal(bystanders(victim,[victim]).officer,null);
+ const b=createBrawl();
+ assert.equal(b.scare('tara','nurse'),true);assert.equal(b.foe('tara').state,'fleeing');
+ assert.equal(b.scare('biraj','thug'),false,'a brawler does not scatter');
+ assert.equal(b.ambush('inspector-maya','police','law'),true);assert.equal(b.foe('inspector-maya').startedBy,'law');
+ const m=new StreetMemory(storage()),missions=createMissions({memory:m,getName:()=>'Rita'});
+ missions.start('stand-your-ground');
+ assert.equal(missions.event('fight-won',{startedBy:'law'}),null,'beating the officer you provoked is not standing your ground');
+});
