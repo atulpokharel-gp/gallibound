@@ -552,6 +552,7 @@ function onStreet(e){
  else if(e.type==='assault'){law.incident(e.law?'Assaulting an officer':'Assault',e.law?2:1);showActionFeedback('You threw the first punch. '+e.name+' will remember, and so will the police.');}
  else if(e.type==='knockout'){gameAudio.pedestrianEvent?.('pedestrian-ground',.8,now);law.knockout(e.by?'Knocked out by '+e.by+(e.fee?' · hospital bill रू'+e.fee:''):'Knocked down in the street');}
  else if(e.type==='rally-started')showActionFeedback(e.text);
+ else if(e.type==='estate'){if(e.event==='entered')wxGroup.visible=false;else if(e.event==='left')wxGroup.visible=true;else if(e.text)showActionFeedback(e.text);}
  else if(e.type==='incitement'){law.incident('Incitement',1);showActionFeedback(e.name+' reports you for incitement.');}
  else if(e.type==='ambush')showActionFeedback(e.name+' is coming for you. Hold Space to block, X to hit back.');
  else if(e.type==='squared-up')showActionFeedback(e.name+' has had enough of your mouth. Space blocks, X punches.');

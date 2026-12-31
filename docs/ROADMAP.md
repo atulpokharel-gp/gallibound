@@ -29,7 +29,9 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Money, respect and health saved in the browser
 - [x] Taxi fares with tips for smooth driving, and courier errands on foot
 - [ ] Bus routes, fuel and fares outside Asan
-- [ ] Shops: buy food, clothes, phone, vehicle parts
+- [x] Shops you walk into: food and headwear ([how it works](ECONOMY.md))
+- [x] Businesses and a flat to own, shifts and parcel runs to work, savings, and stakes in characters' dreams
+- [ ] Shops: phone and vehicle parts
 - [ ] Garages and a home to store vehicles
 - [ ] Rival crews and territory that changes hands
 - [ ] Heists planned with the people you have befriended
@@ -61,7 +63,9 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Street-level photos for façades from an open source (Mapillary or our own)
 - [x] Headwear by role: caps, Dhaka topi, nurse's cap, helmet, sun hat
 - [ ] High-quality character models with faces, clothes and hair variety
-- [ ] Interiors: tea shops, garages, homes, temples
+- [x] Interiors: ten venues on Asan street and up to 12 real named places per mapped district (generic rooms)
+- [x] Hand-placed landmarks moved to their mapped positions (`tools/check-alignment.mjs`)
+- [ ] Interiors modelled on the real buildings; temples
 - [ ] Dynamic shadows, reflections in puddles and glass, lit windows at night
 - [ ] Crowds of hundreds, not dozens, with level-of-detail
 - [ ] Vegetation, animals, prayer flags, festival decorations
@@ -74,7 +78,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Visible crash deformation, broken glass, doors and bumpers that come off
 - [ ] Ragdoll falls for people hit or knocked out
 - [x] Running on foot
-- [ ] Jumping, climbing and swimming on foot
+- [x] Jumping on foot
+- [ ] Climbing and swimming on foot
 - [ ] Motorcycle and bicycle riding you balance yourself
 - [ ] Buses and tempos you can ride as a passenger
 

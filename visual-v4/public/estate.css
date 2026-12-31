@@ -1,0 +1,18 @@
+/* Counter menu, door prompt and job tracker for venues you can walk into. */
+.estate-counter{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);z-index:40;width:min(560px,92vw);max-height:72vh;overflow:auto;padding:14px 16px 12px;border-radius:12px;background:#10191fee;color:#f6ecd6;border:1px solid #ffd58a66;box-shadow:0 12px 40px #000a;font:14px/1.4 system-ui,sans-serif}
+.estate-counter[hidden],.estate-prompt[hidden],.estate-job[hidden]{display:none}
+.estate-counter h2{margin:0 0 6px;font-size:18px;color:#ffd58a}
+.estate-lines p{margin:2px 0;color:#d7ccb6}
+.estate-actions{display:grid;gap:6px;margin:10px 0 8px}
+.estate-actions button,.estate-close{font:inherit;text-align:left;padding:8px 10px;border-radius:8px;border:1px solid #ffffff2e;background:#1d2c36;color:#fff6e2;cursor:pointer}
+.estate-actions button:hover:not(:disabled),.estate-actions button:focus-visible{background:#2a4250;outline:2px solid #63e5ba}
+.estate-actions button:disabled{opacity:.5;cursor:default}
+.estate-note{margin:6px 0;padding:6px 8px;border-left:3px solid #63e5ba;background:#63e5ba1c;color:#eafff6}
+.estate-foot{margin:6px 0 8px;font-size:12px;color:#b9c4c9}
+.estate-close{text-align:center;width:100%;background:#2b2118}
+.estate-prompt{position:fixed;left:50%;bottom:21vh;transform:translateX(-50%);z-index:35;padding:7px 14px;border-radius:999px;background:#10191fdd;color:#fff2d5;border:1px solid #63e5ba99;font:600 14px system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+.estate-job{position:fixed;right:14px;top:132px;z-index:34;max-width:260px;padding:7px 11px;border-radius:9px;background:#10191fd9;color:#fff2d5;border-left:4px solid #ffd58a;font:13px system-ui,sans-serif;pointer-events:none}
+.estate-fade{position:fixed;inset:0;z-index:60;background:#000;opacity:0;pointer-events:none}
+.estate-fade.on{animation:estate-fade .5s ease-out}
+@keyframes estate-fade{0%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.estate-fade.on{animation:none}}
