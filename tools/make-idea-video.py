@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import wave
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -20,6 +19,7 @@ INK, PAPER, GOLD, MINT, MUTED = (16, 25, 31), (246, 236, 214), (255, 213, 138), 
 FONTS = Path("C:/Windows/Fonts")
 font = lambda size, bold=False, italic=False: ImageFont.truetype(str(FONTS / ("segoeuib.ttf" if bold else "segoeuii.ttf" if italic else "segoeui.ttf")), size)
 VOICE = "Microsoft Zira Desktop"
+NEURAL_VOICE = "en-IN-PrabhatNeural"
 marks = json.loads((footage / "marks.json").read_text())
 
 PEOPLE = {
@@ -190,15 +190,39 @@ title_card(work / "c-end.png", "Tell us what to build next", "GalliBound is free
 add("card", work / "c-end.png", "GalliBound is free and open source. Play it, and tell us what to build next.")
 
 # ---- Narration ----
-lines = "\n".join(f"$s.SetOutputToWaveFile('{work / f'n{i:02d}.wav'}'); $s.Speak('{seg['text'].replace(chr(39), chr(39) * 2)}')" for i, seg in enumerate(segments))
-script = f"Add-Type -AssemblyName System.Speech\n$s = New-Object System.Speech.Synthesis.SpeechSynthesizer\n$s.SelectVoice('{VOICE}')\n$s.Rate = 0\n{lines}\n$s.Dispose()\n"
-(work / "speak.ps1").write_text(script, encoding="utf-8-sig")
-subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(work / "speak.ps1")], check=True)
+# A neural voice through the edge-tts package when it is installed and online (the narration text is sent to
+# Microsoft's speech service); otherwise the local Windows voice.
+def narrate():
+    try:
+        import asyncio
+        import edge_tts
+
+        async def speak():
+            for i, seg in enumerate(segments):
+                for attempt in range(4):  # the service drops the odd request
+                    try:
+                        await edge_tts.Communicate(seg["text"], NEURAL_VOICE).save(str(work / f"n{i:02d}.mp3"))
+                        break
+                    except Exception:
+                        if attempt == 3:
+                            raise
+                        await asyncio.sleep(2)
+        asyncio.run(speak())
+        return "mp3", NEURAL_VOICE
+    except Exception as err:
+        print("Neural voice unavailable (" + str(err)[:80] + "); using the Windows voice.")
+    lines = "\n".join(f"$s.SetOutputToWaveFile('{work / f'n{i:02d}.wav'}'); $s.Speak('{seg['text'].replace(chr(39), chr(39) * 2)}')" for i, seg in enumerate(segments))
+    script = f"Add-Type -AssemblyName System.Speech\n$s = New-Object System.Speech.Synthesis.SpeechSynthesizer\n$s.SelectVoice('{VOICE}')\n$s.Rate = 0\n{lines}\n$s.Dispose()\n"
+    (work / "speak.ps1").write_text(script, encoding="utf-8-sig")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(work / "speak.ps1")], check=True)
+    return "wav", VOICE
+
+
+EXT, USED_VOICE = narrate()
 
 
 def seconds(path):
-    with wave.open(str(path)) as w:
-        return w.getnframes() / w.getframerate()
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout)
 
 
 def ffmpeg(*args):
@@ -208,7 +232,7 @@ def ffmpeg(*args):
 ENCODE = ["-r", FPS, "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2"]
 parts, cues, at = [], [], 0.0
 for i, seg in enumerate(segments):
-    voice = work / f"n{i:02d}.wav"
+    voice = work / f"n{i:02d}.{EXT}"
     length = round(seconds(voice) + (.9 if seg["kind"] == "card" else .7), 2)
     part = work / f"p{i:02d}.mp4"
     audio = f"[1:a]adelay=250|250,apad,atrim=0:{length}[a]"
@@ -232,4 +256,4 @@ ffmpeg("-f", "concat", "-safe", "0", "-i", work / "list.txt", "-c", "copy", "-mo
 stamp = lambda t: f"{int(t // 3600):02d}:{int(t % 3600 // 60):02d}:{int(t % 60):02d},{int(t % 1 * 1000):03d}"
 target.with_suffix(".srt").write_text("".join(f"{n}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n" for n, (a, b, text) in enumerate(cues, 1)), encoding="utf-8")
 target.with_suffix(".txt").write_text("\n\n".join(text for _, _, text in cues) + "\n", encoding="utf-8")
-print(f"{target} · {at:.0f} s · {len(segments)} segments · characters: {', '.join(met) or 'none'}")
+print(f"{target} | {at:.0f} s | {len(segments)} segments | voice {USED_VOICE} | characters: {', '.join(met) or 'none'}")

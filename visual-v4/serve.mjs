@@ -32,6 +32,7 @@ const assets=new Map([
 ['/interiors.js',['./public/interiors.js','text/javascript']],
 ['/interior-view.js',['./public/interior-view.js','text/javascript']],
 ['/estate.js',['./public/estate.js','text/javascript']],
+['/player-look.js',['./public/player-look.js','text/javascript']],
 ['/estate.css',['./public/estate.css','text/css']],
 ['/rigged.js',['../visual-v3/public/rigged.js','text/javascript']],
 ['/assets/andre_casual.glb',['../visual-v3/public/assets/andre_casual.glb','model/gltf-binary']],
