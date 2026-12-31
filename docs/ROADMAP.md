@@ -42,7 +42,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Trash talk that can start a fight
 - [x] Police respond to assault, speeding, red lights and crowd crimes
 - [ ] Proper fight animations (motion capture) instead of posed arms
-- [ ] Grabs, dodges, weapons picked up from the street (sticks, bottles)
+- [x] Dodge: a quick step back that makes the next punch miss
+- [ ] Grabs, and weapons picked up from the street (sticks, bottles)
 - [ ] Police on foot who chase, search and arrest
 - [ ] Wanted levels with roadblocks, and ways to lose them (respray, bribes, hiding)
 - [x] Witnesses who call it in, and crimes nobody saw going unreported
@@ -68,7 +69,8 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Tyre model with proper slip, drifting and hill starts
 - [ ] Visible crash deformation, broken glass, doors and bumpers that come off
 - [ ] Ragdoll falls for people hit or knocked out
-- [ ] Running, jumping, climbing and swimming on foot
+- [x] Running on foot
+- [ ] Jumping, climbing and swimming on foot
 - [ ] Motorcycle and bicycle riding you balance yourself
 - [ ] Buses and tempos you can ride as a passenger
 
@@ -117,7 +119,7 @@ Every open item above falls into one of three groups. We work down the first gro
 5. Gamepad support
 6. ✅ Taxi fares: pick up, drive, drop off, get paid and tipped (Asan street)
 7. Subtitle size setting
-8. Dodge in fights, and things to pick up and swing
+8. ✅ Dodge in fights (Ctrl). Still open: things to pick up and swing
 9. A phone: contacts, messages, map shortcut
 10. Shops with more than tea, and vehicle parts
 11. Named characters and stories in a second town (Pokhara Lakeside first)

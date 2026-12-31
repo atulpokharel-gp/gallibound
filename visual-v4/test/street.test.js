@@ -354,3 +354,16 @@ test('taxi fare: stop in the ring to pick up, drive, stop to drop off; hard stop
  assert.ok(RIDERS.every(r=>r.who&&r.line));
  assert.equal(farePay({from:'old-town',to:'market',jolts:5,picked:0},60000).tip,0);
 });
+
+test('a dodge makes the next punch miss, costs stamina and has a cooldown',()=>{
+ const hitAt=evade=>{const b=createBrawl({random:()=>.5});b.ambush('biraj','thug');const pose=new Map([['biraj',{x:0,z:1}]]);const events=[];
+  for(let t=0;t<2;t+=.05){const out=b.step(.05,face,pose).events;if(evade&&out.some(e=>e.type==='foe-windup'))setTimeout(()=>{},0);events.push(...out);if(evade&&out.some(e=>e.type==='foe-windup')){for(let i=0;i<5;i++)events.push(...b.step(.05,face,pose).events);assert.equal(b.dodge(),true);}if(events.some(e=>e.type==='player-hit'||e.type==='player-dodged'))break;}
+  return {events,b};};
+ assert.ok(hitAt(false).events.some(e=>e.type==='player-hit'));
+ const {events,b}=hitAt(true);
+ assert.ok(events.some(e=>e.type==='player-dodged'));assert.ok(!events.some(e=>e.type==='player-hit'));
+ assert.equal(b.player.hp,100);assert.equal(Math.round(b.player.stamina)<100,true);
+ assert.equal(b.dodge(),false,'cooldown');
+ rest(b,FIGHT.dodgeCooldown+.2);assert.equal(b.dodge(),true);
+ const tired=createBrawl();while(tired.tire(5));assert.equal(tired.dodge(),false,'no breath, no dodge');
+});

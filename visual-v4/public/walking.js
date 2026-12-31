@@ -114,9 +114,16 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
  let streetListener=()=>{},rivals=[],guess=null,placeId='street',destinations=[],fightMoves=new Map(),beefReply=null,beefReadyAt=0,swingAt=-1e9,swingMs=300,hurtUntil=0,barkAt=0,boardStatus='';
- const grudges=new Set(),beaten=new Set();let blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false;
+ const grudges=new Set(),beaten=new Set();let blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false,dodgeMove=null;
  // Hold Shift to run. Running spends stamina; you need some back before you can run again.
- addEventListener('keydown',e=>{if(e.key==='Shift')shiftHeld=true;});addEventListener('keyup',e=>{if(e.key==='Shift')shiftHeld=false;});addEventListener('blur',()=>{shiftHeld=false;});
+ addEventListener('keydown',e=>{if(e.key==='Shift')shiftHeld=true;if(e.key==='Control'&&!e.repeat&&active&&!keyTargetIsText(e.target)&&$('#game-menu').hidden)dodge();});addEventListener('keyup',e=>{if(e.key==='Shift')shiftHeld=false;});addEventListener('blur',()=>{shiftHeld=false;});
+ // Ctrl: step back out of reach. Away from whoever is swinging, otherwise straight back.
+ function dodge(){
+  if(falling()||world?.district||guess||pitchActor||!brawl.dodge())return false;
+  const foe=actorById(brawl.opponent()?.id),away=foe?Math.atan2(player.x-foe.p.x,player.z-foe.p.z):player.heading+Math.PI;
+  dodgeMove={x:Math.sin(away),z:Math.cos(away),face:foe?away+Math.PI:player.heading,left:1.15,until:performance.now()+700};
+  emit({type:'dodge'});return true;
+ }
  function pace(dt,moving){
   const p=brawl.player;
   if(!shiftHeld||!moving||p.blocking||guess||pitchActor)running=false;
@@ -347,7 +354,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function streetHint(){
   if(world?.district)return 'Named characters, fights and guess who are on Asan street.';
   if(brawl.player.down)return 'Knocked out.';
-  if(brawl.fighting)return 'X punch · Z heavy · hold Space to block · walk away to end it';
+  if(brawl.fighting)return 'X punch · Z heavy · Space block · Ctrl dodge · walk away to end it';
   const a=nearActor();
   if(a)return 'E talk · G guess who · T beef · X punch'+(rallyOn()?.stage===0?' · Q pitch':'')+(['shopkeeper','vendor'].includes(a.profile.role)?' · B tea रू20':'');
   return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'Hold Shift to run';
@@ -556,7 +563,8 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(!ready)return;
   if(nearest?.profile?.id!==previousLanguageActor){previousLanguageActor=nearest?.profile?.id;languageUi(nearest);}
   const previousPlayer={...player};footPrevious=previousPlayer;const was=impactState.impactCount??0,wasLocked=falling();
-  if(!falling()&&!brawl.player.down){const input=cameraRelativeMovement(walkOrbit.yaw,Number(keys.forward)-Number(keys.reverse),Number(keys.right)-Number(keys.left));stepPerson(player,input.x,input.z,dt,playerObstacles(),now<squeezeUntil?[]:people(),(world?.district||Math.abs(player.x)>8.5?1.65:1.05)*pace(dt,!!(input.x||input.z)),world?.limits??WORLD_WALK_LIMITS);
+  if(!falling()&&!brawl.player.down&&dodgeMove&&dodgeMove.left>0&&now<dodgeMove.until){const bx=player.x,bz=player.z;stepPerson(player,dodgeMove.x,dodgeMove.z,dt,playerObstacles(),people(),Math.min(FIGHT.dodgeSpeed,dodgeMove.left/Math.max(dt,.001)),world?.limits??WORLD_WALK_LIMITS);dodgeMove.left-=Math.max(.02,Math.hypot(player.x-bx,player.z-bz));player.heading=dodgeMove.face;}
+  else if(!falling()&&!brawl.player.down){dodgeMove=null;const input=cameraRelativeMovement(walkOrbit.yaw,Number(keys.forward)-Number(keys.reverse),Number(keys.right)-Number(keys.left));stepPerson(player,input.x,input.z,dt,playerObstacles(),now<squeezeUntil?[]:people(),(world?.district||Math.abs(player.x)>8.5?1.65:1.05)*pace(dt,!!(input.x||input.z)),world?.limits??WORLD_WALK_LIMITS);
    // A stopped pedestrian beside a stall post can wall off the pavement: after a moment, squeeze past.
    blockedFor=(input.x||input.z)&&player.speed<.05?blockedFor+dt:0;if(blockedFor>.6){blockedFor=0;squeezeUntil=now+900;}}else player.speed=0;
   impactState=impact.step(dt,{previousPlayer,player:{...player},vehicles:trafficFrame?.vehicles??[],contacts:trafficFrame?.contacts??[],obstacles:[...nearby(),...entryVehicles.filter(v=>!(trafficFrame?.vehicles??[]).some(t=>t.id===v.id)).map(v=>({id:v.id,x:v.x,z:v.z,w:v.width,d:v.length,heading:v.heading})),...(park?[park.body]:[])],limits:world?.limits??WORLD_WALK_LIMITS});
