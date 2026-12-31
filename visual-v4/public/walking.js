@@ -114,7 +114,16 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
  let streetListener=()=>{},rivals=[],guess=null,placeId='street',destinations=[],fightMoves=new Map(),beefReply=null,beefReadyAt=0,swingAt=-1e9,swingMs=300,hurtUntil=0,barkAt=0,boardStatus='';
- const grudges=new Set(),beaten=new Set();let blockedFor=0,squeezeUntil=0;
+ const grudges=new Set(),beaten=new Set();let blockedFor=0,squeezeUntil=0,shiftHeld=false,running=false;
+ // Hold Shift to run. Running spends stamina; you need some back before you can run again.
+ addEventListener('keydown',e=>{if(e.key==='Shift')shiftHeld=true;});addEventListener('keyup',e=>{if(e.key==='Shift')shiftHeld=false;});addEventListener('blur',()=>{shiftHeld=false;});
+ function pace(dt,moving){
+  const p=brawl.player;
+  if(!shiftHeld||!moving||p.blocking||guess||pitchActor)running=false;
+  else if(!running)running=p.stamina>=FIGHT.sprintFloor;
+  if(running&&!brawl.tire(FIGHT.sprintCost*dt))running=false;
+  return p.blocking?.5:running?FIGHT.sprint:brawl.fighting?1.6:1;
+ }
  const emit=e=>{try{streetListener(e);}catch(err){console.error('Street listener failed',err);}};
  const relay=result=>{if(result)emit(result);return result;};
  const foeState=a=>brawl.foe(a?.profile?.id)?.state??'calm';
@@ -339,7 +348,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(brawl.fighting)return 'X punch · Z heavy · hold Space to block · walk away to end it';
   const a=nearActor();
   if(a)return 'E talk · G guess who · T beef · X punch'+(rallyOn()?.stage===0?' · Q pitch':'')+(['shopkeeper','vendor'].includes(a.profile.role)?' · B tea रू20':'');
-  return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'';
+  return nearest&&distance(nearest)<=6?'T beef · walk closer to talk':'Hold Shift to run';
  }
  function refresh(now=Date.now()){
   relay(missions.event('tick'));
@@ -541,7 +550,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   if(!ready)return;
   if(nearest?.profile?.id!==previousLanguageActor){previousLanguageActor=nearest?.profile?.id;languageUi(nearest);}
   const previousPlayer={...player};footPrevious=previousPlayer;const was=impactState.impactCount??0,wasLocked=falling();
-  if(!falling()&&!brawl.player.down){const input=cameraRelativeMovement(walkOrbit.yaw,Number(keys.forward)-Number(keys.reverse),Number(keys.right)-Number(keys.left));stepPerson(player,input.x,input.z,dt,playerObstacles(),now<squeezeUntil?[]:people(),(world?.district||Math.abs(player.x)>8.5?1.65:1.05)*(brawl.player.blocking?.5:brawl.fighting?1.6:1),world?.limits??WORLD_WALK_LIMITS);
+  if(!falling()&&!brawl.player.down){const input=cameraRelativeMovement(walkOrbit.yaw,Number(keys.forward)-Number(keys.reverse),Number(keys.right)-Number(keys.left));stepPerson(player,input.x,input.z,dt,playerObstacles(),now<squeezeUntil?[]:people(),(world?.district||Math.abs(player.x)>8.5?1.65:1.05)*pace(dt,!!(input.x||input.z)),world?.limits??WORLD_WALK_LIMITS);
    // A stopped pedestrian beside a stall post can wall off the pavement: after a moment, squeeze past.
    blockedFor=(input.x||input.z)&&player.speed<.05?blockedFor+dt:0;if(blockedFor>.6){blockedFor=0;squeezeUntil=now+900;}}else player.speed=0;
   impactState=impact.step(dt,{previousPlayer,player:{...player},vehicles:trafficFrame?.vehicles??[],contacts:trafficFrame?.contacts??[],obstacles:[...nearby(),...entryVehicles.filter(v=>!(trafficFrame?.vehicles??[]).some(t=>t.id===v.id)).map(v=>({id:v.id,x:v.x,z:v.z,w:v.width,d:v.length,heading:v.heading})),...(park?[park.body]:[])],limits:world?.limits??WORLD_WALK_LIMITS});
@@ -559,5 +568,5 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   look.set(player.x,ground+lookHeight,player.z);
   world?.adjustCamera(desired,look);} ,
  map(){return{x:player.x,y:floor(player.x,player.z),z:player.z,heading:player.heading,park,taskGoal:activeTask?.status==='active'?activeTask.goal:null};},
- telemetry(){return{player:{...player},impact:{...impactState},renderPose:{x:playerMesh.position.x,y:playerMesh.position.y,z:playerMesh.position.z,pitch:playerMesh.rotation.x,roll:playerMesh.rotation.z},task:activeTask?{...activeTask}:null,taskActor:taskActor?.profile.name??null,explorationPoints,camera:{...walkOrbit,mode:walkCamMode},park:park?{...park,doorDistance:Math.hypot(player.x-park.exit.x,player.z-park.exit.z),canEnter:canEnter(),entry:entryCandidate()?.vehicle.id??null}:null,nearest:nearest?{...nearest.profile,p:{...nearest.p},rig:nearest.rig?.info}:null,actors:world?.district?[]:actors.map(a=>({id:a.profile.id,role:a.profile.role,behavior:a.profile.behavior,position:{...a.p},visible:a.mesh.visible,enabled:a.enabled,place:a.place,activity:a.activity,state:a.rig?.info.state??'distant'})),alightedDrivers:[...alightedDrivers.values()].map(a=>({name:a.profile.name,role:a.profile.role,temperament:a.profile.temperament,position:{...a.p},visible:a.mesh.visible,rig:a.rig.info.state})),playerRig:rigPlayer?.info,greetings,line,voiceEnabled,voiceStatus,localVoiceCount:voices().length,apiAvailable,aiOptIn:aiCheck.checked,micState:mic.state,liveVoice:{enabled:liveCheck.checked,phase:live.phase},inside:playerObstacles().filter(o=>!canStand(player.x,player.z,[o],[],world?.limits??WORLD_WALK_LIMITS)).map(o=>({id:o.id??null,x:o.x,z:o.z,w:o.w,d:o.d,heading:o.heading??0})),crowded:people().filter(p=>Math.hypot(p.x-player.x,p.z-player.z)<.68).length,street:streetApi.snapshot(),conversation:{active:!!conversation.actor,count:conversation.count,language:conversation.language},memoryEnabled:memoryCheck.checked,active};}};
+ telemetry(){return{player:{...player},impact:{...impactState},renderPose:{x:playerMesh.position.x,y:playerMesh.position.y,z:playerMesh.position.z,pitch:playerMesh.rotation.x,roll:playerMesh.rotation.z},task:activeTask?{...activeTask}:null,taskActor:taskActor?.profile.name??null,explorationPoints,camera:{...walkOrbit,mode:walkCamMode},park:park?{...park,doorDistance:Math.hypot(player.x-park.exit.x,player.z-park.exit.z),canEnter:canEnter(),entry:entryCandidate()?.vehicle.id??null}:null,nearest:nearest?{...nearest.profile,p:{...nearest.p},rig:nearest.rig?.info}:null,actors:world?.district?[]:actors.map(a=>({id:a.profile.id,role:a.profile.role,behavior:a.profile.behavior,position:{...a.p},visible:a.mesh.visible,enabled:a.enabled,place:a.place,activity:a.activity,state:a.rig?.info.state??'distant'})),alightedDrivers:[...alightedDrivers.values()].map(a=>({name:a.profile.name,role:a.profile.role,temperament:a.profile.temperament,position:{...a.p},visible:a.mesh.visible,rig:a.rig.info.state})),playerRig:rigPlayer?.info,greetings,line,voiceEnabled,voiceStatus,localVoiceCount:voices().length,apiAvailable,aiOptIn:aiCheck.checked,micState:mic.state,liveVoice:{enabled:liveCheck.checked,phase:live.phase},inside:playerObstacles().filter(o=>!canStand(player.x,player.z,[o],[],world?.limits??WORLD_WALK_LIMITS)).map(o=>({id:o.id??null,x:o.x,z:o.z,w:o.w,d:o.d,heading:o.heading??0})),crowded:people().filter(p=>Math.hypot(p.x-player.x,p.z-player.z)<.68).length,running,street:streetApi.snapshot(),conversation:{active:!!conversation.actor,count:conversation.count,language:conversation.language},memoryEnabled:memoryCheck.checked,active};}};
 }

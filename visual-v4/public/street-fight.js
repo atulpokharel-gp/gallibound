@@ -4,6 +4,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 export const FIGHT=Object.freeze({
+ sprint:2.6,sprintCost:30,sprintFloor:12,
  reach:1.55,arc:1.2,
  punchCooldown:.42,heavyCooldown:.95,punchCost:11,heavyCost:27,
  light:[8,13],heavy:[17,25],
@@ -178,10 +179,12 @@ export function createBrawl({random=Math.random}={}){
   Object.assign(player,{hp,stamina:100,cooldown:0,blocking:false,sinceHit:99,combo:0,comboTimer:0,down:false});
   for(const f of foes.values())if(f.state==='fighting'||f.state==='fleeing'){f.state='calm';f.anger=0;f.windup=0;f.startedBy=null;}
  }
+ // Running costs breath. Returns false once there is none left to spend.
+ function tire(amount){if(player.down||player.stamina<=amount)return false;player.stamina=clamp(player.stamina-amount,0,100);return true;}
  function heal(amount){if(!player.down)player.hp=clamp(player.hp+amount,0,100);return player.hp;}
  function forget(id){foes.delete(id);}
 
- return {provoke,ambush,punch,setBlock,step,revive,heal,forget,
+ return {provoke,ambush,punch,setBlock,step,revive,heal,tire,forget,
   foe:id=>foes.get(id)??null,
   get player(){return player;},
   get fighting(){return active().some(hostile);},

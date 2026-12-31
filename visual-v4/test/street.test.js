@@ -288,3 +288,12 @@ test('crowd mission: recruit, lead, hold, and only then is the crime reported',(
  missions.start('work-the-crowd',{zone:'office'});missions.event('rally-join',{id:'nabin'});
  assert.equal(missions.event('knockout').type,'mission-failed');
 });
+
+test('running spends stamina, stops when it is gone and needs some back before it starts again',()=>{
+ const b=createBrawl();
+ let seconds=0;while(b.tire(FIGHT.sprintCost*.05)){b.step(.05,face,new Map());seconds+=.05;}
+ assert.ok(seconds>4&&seconds<12,'a sprint lasts a few seconds, got '+seconds);
+ assert.ok(b.player.stamina<FIGHT.sprintFloor);
+ rest(b,3);assert.ok(b.player.stamina>FIGHT.sprintFloor);
+ assert.ok(FIGHT.sprint>2);
+});
