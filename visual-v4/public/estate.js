@@ -36,8 +36,8 @@ function createCounter(onAct,onClose){
   fade(){fade.classList.remove('on');void fade.offsetWidth;fade.classList.add('on');}};
 }
 
-export function createEstate({T,scene,layer=scene,memory,getName,player,world,heal,hp,emit,wear,busy=()=>false,talker=()=>Infinity,now=()=>Date.now()}){
- const economy=createEconomy({memory,getName,now}),view=createInteriorView(T,scene,layer),built=new Map(VENUES.map(v=>[v.id,buildRoom(v)]));
+export function createEstate({T,scene,layer=scene,memory,getName,player,world,heal,hp,emit,wear,rig=null,daylight=()=>1,busy=()=>false,talker=()=>Infinity,now=()=>Date.now()}){
+ const economy=createEconomy({memory,getName,now}),view=createInteriorView(T,scene,layer,rig),built=new Map(VENUES.map(v=>[v.id,buildRoom(v)]));
  // The doors in reach right now: the ten on Asan street, or the mapped places of the district you are in.
  let venues=VENUES,placeId='street',poiTable=null,placeSerial=0;
  const roomOf=v=>{if(!built.has(v.id))built.set(v.id,buildRoom(v));return built.get(v.id);};
@@ -121,7 +121,7 @@ export function createEstate({T,scene,layer=scene,memory,getName,player,world,he
    const b=room(),what=roomAction(b,player.x,player.z);
    if(counter.isOpen&&what!=='use')counter.close();
    prompt=counter.isOpen?'':what==='use'?'E — '+b.use.label.toLowerCase():what==='exit'?'E — back to the street':b.venue.name;
-   b&&(view.room(b).userData.spot.material.opacity=.55+.3*Math.sin(stamp/300));
+   view.room(b).userData.spot.material.opacity=.55+.3*Math.sin(stamp/300);view.tick(b,dt,daylight());
    render();nearId=null;
   }else if(world.outdoors()){
    const near=nearestDoor(player.x,player.z,venues);nearId=near?.venue.id??null;

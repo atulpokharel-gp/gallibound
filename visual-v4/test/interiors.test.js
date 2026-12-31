@@ -31,6 +31,8 @@ test('every venue has a room you can stand in, use and walk back out of',()=>{
   assert.equal(roomAction(b,b.exit.x,b.exit.z),'exit');
   assert.equal(w.height(b.entry.x,b.entry.z),FLOOR_Y+.02);
   assert.equal(w.interior,true);
+  if(v.kind==='home')assert.equal(b.clerk,null);
+  else{assert.ok(Math.hypot(b.clerk.x-b.use.x,b.clerk.z-b.use.z)<3.2,v.id+': the clerk is not at the counter');assert.ok(!canStand(b.clerk.x,b.clerk.z,w.nearby(),null,w.limits),'you cannot walk through the clerk');}
  }
 });
 

@@ -29,7 +29,7 @@ const ROOMS=Object.freeze({
   items:[[4.6,0,.8,6.6,1.1,C.wood],[4.9,0,.08,6.6,1,C.steel,1.1,'screen'],[6.5,2.2,.9,1.3,1.5,C.grey],[1.4,-2.7,.5,2.4,.45,C.blue],[1.4,2.7,.5,2.4,.45,C.blue]]},
  office:{d:6,w:6,floor:0x4e4a46,wall:0xd0d4d8,use:'counter',label:'Dispatch desk',
   items:[[3.6,0,.9,3,1,C.wood],[5.5,-1.6,.8,2.4,2,C.steel],[5.5,1.7,.7,.7,.6,C.brass],[5.4,1.7,.6,.6,.5,C.brass,.6],[1.6,2.3,.6,.6,.5,C.brass],[1.5,-2.4,.5,1.6,.45,C.blue]]},
- garage:{d:9,w:8,floor:0x4a4b4d,wall:0xa9aaa4,use:'counter',label:'Workbench',
+ garage:{d:9,w:8,floor:0x4a4b4d,wall:0xa9aaa4,use:'counter',label:'Workbench',clerk:[6.9,-2.3],
   items:[[7.9,0,.9,5,.95,C.steel],[8.4,0,.12,5,1.2,C.dark,.95],[4.2,0,4.2,1.9,.5,C.red,.45],[4.5,0,2,1.7,.55,C.red,.95],[2.8,-.95,.7,.25,.7,C.dark],[2.8,.95,.7,.25,.7,C.dark],[5.6,-.95,.7,.25,.7,C.dark],[5.6,.95,.7,.25,.7,C.dark],
    [1.6,3.3,.8,.8,.9,C.blue],[1.6,-3.3,1,.7,1.4,C.grey]]}
 });
@@ -50,7 +50,13 @@ export function buildRoom(venue){
  const a=at(0,-room.w/2),b=at(room.d,room.w/2);
  const bounds={minX:Math.min(a.x,b.x),maxX:Math.max(a.x,b.x),minZ:a.z,maxZ:b.z};
  const spot=useSpot(room),use=at(spot.u,spot.w),entry=at(.75,0);
- return {venue,room,side,floorY,bounds,solids,pieces,use:{...use,label:room.label},entry:{...entry,heading:side>0?Math.PI/2:-Math.PI/2},exit:at(.35,0),depth:room.d,width:room.w};
+ // Someone minds every counter except in a home. They stand behind it, facing whoever walks up.
+ let clerk=null;
+ if(room.use==='counter'){
+  const [u,w,su]=room.items[0],c=room.clerk?at(room.clerk[0],room.clerk[1]):at(u+su/2+.45,w);
+  clerk={x:c.x,z:c.z,heading:Math.atan2(use.x-c.x,use.z-c.z)};solids.push({x:c.x,z:c.z,w:.5,d:.5});
+ }
+ return {venue,room,side,floorY,clerk,bounds,solids,pieces,use:{...use,label:room.label},entry:{...entry,heading:side>0?Math.PI/2:-Math.PI/2},exit:at(.35,0),depth:room.d,width:room.w};
 }
 
 // The object walking.js steers by while you are indoors, shaped like createWalkWorld's.

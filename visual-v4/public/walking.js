@@ -122,7 +122,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  // Venues you can walk into: rooms, counters, businesses, jobs and savings (estate.js).
  let outerWorld=null,playerHat=null;
  function playerWear(kind){if(!rigPlayer||rigPlayer.info.state!=='ready')return;if(playerHat){playerHat.parent?.remove(playerHat);playerHat=null;}if(kind)try{playerHat=wearHeadwear(T,playerMesh,rigPlayer.model,kind);}catch(err){console.warn('Headwear unavailable',err);}}
- const estate=createEstate({T,scene,layer:playerLayer,memory:street,getName:()=>name,player,heal:n=>brawl.heal(n),hp:()=>brawl.player.hp,emit:e=>emit(e),wear:playerWear,
+ const estate=createEstate({T,scene,layer:playerLayer,memory:street,getName:()=>name,player,heal:n=>brawl.heal(n),hp:()=>brawl.player.hp,emit:e=>emit(e),wear:playerWear,rig:attachRigged,daylight:()=>Math.min(minute/60-5.5,19-minute/60)/1.5,
   talker:()=>nearest?.enabled&&nearest.rig?.info.state==='ready'?distance(nearest):Infinity,
   busy:()=>falling()||brawl.fighting||brawl.player.down||!!guess||!!pitchActor,
   world:{outdoors:()=>!world?.interior,set(room){outerWorld={world,locals};world=room;locals=[];},restore(){if(!outerWorld)return;world=outerWorld.world;locals=outerWorld.locals;outerWorld=null;}}});
