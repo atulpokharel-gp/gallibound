@@ -309,3 +309,22 @@ test('a crime is only reported when somebody saw it, or the victim wears a unifo
  const officer=witnesses({id:'inspector-maya',role:'police',x:0,z:0},[]);
  assert.equal(officer.reported,true);assert.equal(officer.byVictim,true);
 });
+
+import {FRIENDS,hearsayLine} from '../public/street-stories.js';
+test('word gets around: friends resent it, rivals enjoy it, and each says so once',()=>{
+ for(const [id,list] of Object.entries(FRIENDS)){assert.ok(STORIES[id],id);for(const f of list){assert.ok(STORIES[f],f);assert.notEqual(f,id);}}
+ const m=new StreetMemory(storage()),names=Object.fromEntries(NPC_PROFILES.map(p=>[p.id,p.name]));
+ const touched=m.ripple('Rita','biraj','hit');
+ assert.deepEqual(touched.find(t=>t.id==='raju'),{id:'raju',what:'hit',delta:-10});
+ assert.equal(touched.find(t=>t.id==='inspector-maya').what,'rival','Maya has no love for Biraj');
+ assert.ok(!touched.some(t=>t.id==='biraj'));
+ assert.equal(m.rel('Rita','raju').respect,-10);assert.equal(m.rel('Rita','inspector-maya').respect,4);
+ assert.match(hearsayLine(m.rel('Rita','raju'),names),/what you did to Biraj/);
+ assert.equal(hearsayLine(m.rel('Rita','raju'),names),null,'said once');
+ assert.match(hearsayLine(m.rel('Rita','inspector-maya'),names,'ne'),/Biraj/);
+ assert.equal(hearsayLine(m.rel('Rita','tara'),names),null);
+ const missions=createMissions({memory:m,getName:()=>'Rita'});
+ missions.start('chiya-run');missions.event('near',{id:'anita'});missions.event('near',{id:'kiran'});
+ assert.match(hearsayLine(m.rel('Rita','milan'),names),/Kiran told me/);
+ assert.equal(m.rel('Rita','milan').respect,3);
+});

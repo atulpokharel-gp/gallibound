@@ -263,7 +263,7 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
   const m=byId(a.id);
   if(a.kind==='courier'){
    if(type==='near'&&a.stage===0&&payload.id===m.from){a.stage=1;a.picked=now();memory.save();return {type:'mission-progress',id:a.id,text:'Collected. '+m.seconds+' seconds to deliver.',by:m.from};}
-   if(type==='near'&&a.stage===1&&payload.id===m.to){memory.respect(getName(),m.to,8);memory.respect(getName(),m.from,5);return {...finish(m.title+' delivered.',m.pay,m.cred),by:m.to};}
+   if(type==='near'&&a.stage===1&&payload.id===m.to){memory.respect(getName(),m.to,8);memory.respect(getName(),m.from,5);memory.ripple?.(getName(),m.to,'helped');return {...finish(m.title+' delivered.',m.pay,m.cred),by:m.to};}
    if(type==='tick'&&a.stage===1&&(now()-a.picked)/1000>m.seconds)return fail(m.title+': too slow. It has gone cold.');
    if(type==='knockout')return fail(m.title+' failed. You dropped it.');
   }

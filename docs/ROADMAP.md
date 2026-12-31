@@ -15,7 +15,7 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [ ] Life stories written in Nepali and Hindi, checked by native speakers
 - [ ] Named characters in every mapped town, not only Asan
 - [ ] Daily routines you can follow: home, work, tea, the bus home
-- [ ] Characters who know each other and react to what you did to their friends
+- [x] Characters who know each other and react to what you did to their friends
 - [ ] Recorded voice acting for the main characters
 - [ ] Story missions with cutscenes that carry one plot across towns
 
@@ -109,7 +109,7 @@ Every open item above falls into one of three groups. We work down the first gro
 
 1. ✅ Sprint on foot, limited by stamina (hold Shift)
 2. ✅ Witnesses: a crime nobody saw is not reported
-3. Characters who react to what you did to their friends and rivals
+3. ✅ Characters who react to what you did to their friends and rivals
 4. Pay a fine to clear a low wanted level
 5. Gamepad support
 6. Taxi fares: pick up, drive, drop off, get paid and tipped
