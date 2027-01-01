@@ -1,7 +1,7 @@
 """Load the game at a graphics level, report which rendering features are on, the frame rate, and save screenshots.
 
   python tools/check-gfx.py <shots-dir> [--place kathmandu-thamel] [--level cinematic] [--gfx only:shafts]
-                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--name tag]
+                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--cam 4,1.5,2,8,1,6] [--uncapped] [--name tag]
 
 Prints one JSON line: {"gfx": {...}, "fps": n, "errors": [...]}. Exit code 1 on page errors.
 """
@@ -26,6 +26,9 @@ ap.add_argument("--weather", choices=["clear", "overcast", "rain", "monsoon"], d
 ap.add_argument("--wet", action="store_true")
 ap.add_argument("--walk", action="store_true")
 ap.add_argument("--drive", type=float, default=0)
+ap.add_argument("--keys", default="", help="after --walk/--drive: hold each key for its seconds, e.g. a:1.5,w:2")
+ap.add_argument("--cam", default="", help="park the camera: x,y,z,tx,ty,tz in metres from the point it normally looks at")
+ap.add_argument("--uncapped", action="store_true", help="lift the display-rate cap so fps shows the real frame cost")
 ap.add_argument("--name", default="")
 args = ap.parse_args()
 shots = Path(args.shots)
@@ -42,14 +45,14 @@ tag = args.name or "-".join(x for x in [args.place or "street", args.level, args
 try:
     server.stdout.readline()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome", headless=True, args=["--enable-unsafe-swiftshader"])
+        browser = pw.chromium.launch(channel="chrome", headless=True, args=["--enable-unsafe-swiftshader"] + (["--disable-frame-rate-limit", "--disable-gpu-vsync"] if args.uncapped else []))
         page = browser.new_page(viewport={"width": 1280, "height": 720})
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/favicon.ico") else None)
         page.set_default_timeout(90000)
-        query = "&".join(x for x in [args.place and "place=" + args.place, args.gfx and "gfx=" + args.gfx] if x)
+        query = "&".join(x for x in [args.place and "place=" + args.place, args.gfx and "gfx=" + args.gfx, args.cam and "gfxcam=" + args.cam] if x)
         page.goto(f"http://127.0.0.1:{port}/" + ("?" + query if query else ""), wait_until="domcontentloaded")
         page.wait_for_function("() => document.querySelector('#scene canvas') && document.querySelector('#scene').dataset.gfx", timeout=90000)
         page.wait_for_selector("#start-drive:not([disabled])", state="visible")
@@ -60,7 +63,9 @@ try:
             # The menus sit in a collapsed drawer, so set them directly rather than clicking.
             page.evaluate("""([q, v]) => { const el = document.querySelector(q); el.value = v; el.dispatchEvent(new Event('change', {bubbles: true})); }""", [selector, value])
 
-        pick("#visual-quality", args.level)
+        for level in args.level.split(","):  # several levels in turn (low,detail) exercise switching effects off and back on
+            pick("#visual-quality", level)
+            page.wait_for_timeout(1500 if "," in args.level else 0)
         if args.time:
             pick("#city-time", {"morning": "510", "noon": "720", "evening": "1080", "night": "1380"}[args.time])
         if args.weather:
@@ -77,6 +82,11 @@ try:
         if args.walk:
             page.keyboard.press("f")
             page.wait_for_timeout(5000)
+        for step in filter(None, args.keys.split(",")):
+            key, _, seconds = step.partition(":")
+            page.keyboard.down(key)
+            page.wait_for_timeout(int(float(seconds or 1) * 1000))
+            page.keyboard.up(key)
         page.wait_for_timeout(2500)
         fps = page.evaluate("""() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = t => { n++; if (t - t0 > 3000) done(Math.round(n / ((t - t0) / 1000))); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })""")
         page.screenshot(path=str(shots / f"{tag}.png"))

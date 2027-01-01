@@ -5,6 +5,7 @@ import {mergeGeometries} from '/vendor/utils/BufferGeometryUtils.js';
 import {drape} from './place-terrain.js';
 import {buildFlora} from './place-flora.js';
 import {createRoofKit} from './place-roofs.js';
+import {dress,vary,applyMaps} from '/gfx-surface.js';
 const CHUNK=96,STOREY=3.2,TILE_W=8;
 const rng=seed=>{let s=seed>>>0||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};};
 const hashStr=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h>>>0;};
@@ -39,7 +40,7 @@ export function makeWallMaterials(sets){
  const defs=[{photo:'PaintedPlaster017',tint:'#e9d9bd',kind:'upper'},{photo:'Bricks105',tint:'#f0cfae',kind:'upper'},{photo:'Concrete048',tint:'#d9d5c8',kind:'upper'},{photo:'PaintedPlaster017',tint:'#c9d6c4',kind:'upper'},{photo:'PaintedPlaster017',tint:'#dba88c',kind:'upper'}];
  const mats=[],shopMats=[];
  for(const d of defs){const s=sets[d.photo];
-  const mk=kind=>{const f=facadeTexture(s.color,{kind,tint:d.tint});const m=new T.MeshStandardMaterial({map:f.color,normalMap:tiled(s.normal,TILE_W/2,STOREY/2),roughnessMap:tiled(s.rough,TILE_W/2,STOREY/2),roughness:1,metalness:0,emissive:0xffffff,emissiveMap:f.emissive,emissiveIntensity:0,normalScale:new T.Vector2(.7,.7)});f.color.repeat.set(1,1);return m;};
+  const mk=kind=>{const f=facadeTexture(s.color,{kind,tint:d.tint});const m=new T.MeshStandardMaterial({map:f.color,normalMap:tiled(s.normal,TILE_W/2,STOREY/2),roughnessMap:tiled(s.rough,TILE_W/2,STOREY/2),roughness:1,metalness:0,emissive:0xffffff,emissiveMap:f.emissive,emissiveIntensity:0,normalScale:new T.Vector2(.7,.7)});f.color.repeat.set(1,1);return vary(m,{kind:'wall',height:'uv',base:STOREY});};
   mats.push(mk('upper'));shopMats.push(mk('shop'));}
  return {upper:mats,shop:shopMats,all:[...mats,...shopMats]};
 }
@@ -86,6 +87,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
     .replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=mix(vec3(1.),texture2D(detailMap,vMapUv*'+(H/6).toFixed(2)+').rgb*1.9,.55);');};
   disposables.push(satellite,detail);
  }
+ vary(groundMat,{tone:.12,damp:.5,scale:37}); // after the satellite patch, which it keeps
  let groundGeometry;
  if(terrain){
   groundGeometry=new T.BufferGeometry();
@@ -100,7 +102,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  // Roads
  const asph=new T.MeshStandardMaterial({map:tiled(sets.Asphalt033.color,2,2),normalMap:tiled(sets.Asphalt033.normal,2,2),roughnessMap:tiled(sets.Asphalt033.rough,2,2),roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  const walk=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,2,2),normalMap:tiled(sets.Concrete048.normal,2,2),roughnessMap:tiled(sets.Concrete048.rough,2,2),roughness:1,color:0xd2cdc0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- disposables.push(asph,walk);
+ disposables.push(asph,walk);vary(asph,{tone:.14,damp:.7});vary(walk,{tone:.13,damp:.5});
  const roadGeos=[],pathGeos=[],edgeGeos=[];
  // Ribbon UVs are metres/4 on both axes; texture repeat 2 => one photo tile per 2 m.
  place.paths.forEach((r,i)=>{pathGeos.push(ribbon(r.p,r.w,.018+(i%40)*.0003,4));});
@@ -112,6 +114,8 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  const lineMat=new T.MeshStandardMaterial({color:0xe8e2cf,roughness:.7,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});disposables.push(lineMat);mkMesh(lineGeos,lineMat,'road-lines');
  // Green + water
  const grass=new T.MeshStandardMaterial({color:0x66813f,roughness:1}),forest=new T.MeshStandardMaterial({color:0x3f5f31,roughness:1}),waterMat=new T.MeshStandardMaterial({color:0x35575f,roughness:.06,metalness:.1,envMapIntensity:1.4});disposables.push(grass,forest,waterMat);
+ // Flat-shape UVs are metres/4, so these take ordinary maps: one grass tile per 2.4 m, a broader one under trees.
+ vary(applyMaps(grass,'grass',{repeat:[1.67,1.67]}),{tone:.2,damp:0});vary(applyMaps(forest,'grass',{repeat:[1.1,1.1],normalScale:1.3}),{tone:.22,damp:0});applyMaps(waterMat,'water',{repeat:[.66,.66],normalScale:.45});
  const gGeo={grass:[],wood:[]};for(const z of place.green){const g=flatGeometry(z.p,.012);if(g)gGeo[z.k==='wood'?'wood':'grass'].push(g);}
  mkMesh(gGeo.grass,grass,'green');mkMesh(gGeo.wood,forest,'wood');
  const wGeo=place.water.map(w=>flatGeometry(w.p,.02)).filter(Boolean);for(const w of place.waterways)wGeo.push(ribbon(w.p,w.w,.02,6));mkMesh(wGeo,waterMat,'water');
@@ -119,7 +123,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  const buckets=new Map();
  const add=(cx,cz,matKey,geo)=>{if(!geo)return;const k=Math.floor(cx/CHUNK)+':'+Math.floor(cz/CHUNK)+':'+matKey;(buckets.get(k)??buckets.set(k,[]).get(k)).push(geo);};
  const roofKit=createRoofKit({sets,region:regionOf(terrain),rand:rng(hashStr(place.id)^0x2f1e)});disposables.push({dispose:()=>roofKit.dispose()});
- const roofGeos=[];const roofMat=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,1,1),color:0xa59c90,roughness:.95,normalMap:tiled(sets.Concrete048.normal,1,1),normalScale:new T.Vector2(.6,.6)});disposables.push(roofMat);
+ const roofGeos=[];const roofMat=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,1,1),color:0xa59c90,roughness:.95,normalMap:tiled(sets.Concrete048.normal,1,1),normalScale:new T.Vector2(.6,.6)});disposables.push(roofMat);vary(applyMaps(roofMat,'concrete',{repeat:[2,2]}),{tone:.12,damp:.6});
  place.buildings.forEach((b,bi)=>{const r=rng(hashStr(place.id)+bi*7919),mi=Math.floor(r()*walls.upper.length),h=b.h,floors=Math.max(1,Math.round(h/STOREY)),gh=Math.min(h,STOREY);
   const cx=b.p[0][0],cz=b.p[0][1];
   const levels=b.p.map(([x,z])=>height(x,z)),base=Math.max(...levels);
@@ -144,7 +148,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  if(lamps){const spots=[];for(const r of place.roads){if(r.w<5)continue;let acc=0;for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L;for(let s=acc?34-acc:6;s<L;s+=34){spots.push([a[0]+dx*s-dz*(r.w/2+.8),a[1]+dz*s+dx*(r.w/2+.8)]);}acc=(acc+L)%34;}}
   const list=spots.filter(p=>Math.abs(p[0])<H-3&&Math.abs(p[1])<H-3).slice(0,500);
   if(list.length){const poles=new T.InstancedMesh(new T.CylinderGeometry(.06,.09,6,6),new T.MeshStandardMaterial({color:0x3b3f42,roughness:.6,metalness:.5}),list.length);lampHeads=new T.InstancedMesh(new T.SphereGeometry(.28,8,6),new T.MeshStandardMaterial({color:0xfff2d0,emissive:0xffd9a0,emissiveIntensity:0,roughness:.4}),list.length);const m=new T.Matrix4();
-   list.forEach((p,i)=>{m.makeTranslation(p[0],height(...p)+3,p[1]);poles.setMatrixAt(i,m);m.makeTranslation(p[0],height(...p)+6.1,p[1]);lampHeads.setMatrixAt(i,m);});poles.name='lamp-poles';lampHeads.name='lamp-heads';root.add(poles,lampHeads);disposables.push(poles.material,poles.geometry,lampHeads.material,lampHeads.geometry);}}
+   list.forEach((p,i)=>{m.makeTranslation(p[0],height(...p)+3,p[1]);poles.setMatrixAt(i,m);m.makeTranslation(p[0],height(...p)+6.1,p[1]);lampHeads.setMatrixAt(i,m);});dress(poles.material,'metal');poles.name='lamp-poles';lampHeads.name='lamp-heads';root.add(poles,lampHeads);disposables.push(poles.material,poles.geometry,lampHeads.material,lampHeads.geometry);}}
  // Night/day: windows and lamps glow after dusk. minutes = clock minutes.
  const setNight=minutes=>{const h=minutes/60,n=h>=19.2||h<5.3?1:h>=18?(h-18)/1.2:h<6.5?1-(h-5.3)/1.2:0;for(const m of walls.all)m.emissiveIntensity=n*.9;if(lampHeads)lampHeads.material.emissiveIntensity=n*3;return n;};
  root.userData.setNight=setNight;

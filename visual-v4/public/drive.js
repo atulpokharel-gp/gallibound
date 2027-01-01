@@ -2,6 +2,7 @@ import {createQuarter,buildQuarter,junction} from './asan-city.js';
 import {createPolice,serviceSites} from './police.js';
 import {createCinematic} from './cinematic.js';
 import {createGfx} from './gfx.js';
+import {configureSurfaces,dress,vary} from '/gfx-surface.js';
 import {createPoliceView} from './police-view.js';
 import {createAtlas} from './atlas.js';
 import {nearestRoadName} from './places.js';
@@ -22,6 +23,7 @@ scene.background=new T.Color(0xc8bba7);scene.fog=new T.FogExp2(0xbdb9ad,.0077);
 const baseline=new URLSearchParams(location.search).get('profile')==='baseline';let renderer;try{renderer=new T.WebGLRenderer({antialias:!baseline&&!matchMedia('(pointer:coarse)').matches,powerPreference:'high-performance'});}catch(err){throw Object.assign(new Error('WebGL unavailable',{cause:err}),{name:'RendererError'});}renderer.setPixelRatio(Math.min(1,devicePixelRatio,1600/innerWidth,900/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;$('#scene').append(renderer.domElement);renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','Game view. Click to focus, WASD or arrows to move, C camera, F enter or exit vehicle.');const focusGame=()=>{try{renderer.domElement.focus({preventScroll:true});}catch{renderer.domElement.focus();}};
 // Optional rendering features report here; see gfx.js. Checks read #scene[data-gfx].
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
+if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
 const profiler=new FrameProfiler(renderer);const gameAudio=new VehicleAudio();
 const soundButton=document.querySelector('#sound'),volumeSlider=document.querySelector('#volume'),recordButton=document.querySelector('#record'),clipLink=document.querySelector('#clip'),recordStatus=document.querySelector('#record-status'),saveClip=document.querySelector('#save-clip');
 const recorder=createGameRecorder({canvas:renderer.domElement,audio:gameAudio,onState:(state,url,size,metrics)=>{
@@ -74,6 +76,12 @@ const wallMaterials=[
  new T.MeshStandardMaterial({...plasterMaps,normalScale:new T.Vector2(.44,.44),roughness:.93,color:0xd2c6b1}),
  new T.MeshStandardMaterial({...plasterMaps,normalScale:new T.Vector2(.40,.40),roughness:.9,color:0xb4b5a6})
 ];
+// Fine detail where a surface has no normal or roughness map of its own, and large-scale variation on the big
+// surfaces so the 512px tiles and flat colours stop reading as one even sheet (gfx-surface.js).
+vary(road.material,{tone:.13,damp:.7});vary(dress(pavingMat,'concrete',{normal:0}),{tone:.13,damp:.6});vary(dress(floor.material,'soil'),{tone:.14,damp:.4,scale:41});
+wallMaterials.forEach((m,i)=>vary(dress(m,i<3?'brickwear':'plaster',{normal:0}),{kind:'wall'}));
+dress(plasterTrim,'plaster',{normal:0});dress(shutter,'metal',{normal:0});dress(trim,'plaster');dress(roof,'concrete');
+for(const m of [curb,gutter])dress(m,'concrete');for(const m of [drain,steel])dress(m,'metal');for(const m of [eave,timber])dress(m,'wood');for(const m of [cloth,red,green])dress(m,'cloth');
 for(let i=0,z=-35;z<138;i++,z+=2.5){if(junction(z))continue;for(const side of [-1,1]){B(curb,side*5.8,.045,z,.22,.09,2.48);B(gutter,side*5.50,.011,z,.23,.012,2.49);if(i%6===0){B(drain,side*5.50,.019,z,.25,.014,.58);for(let k=-2;k<=2;k++)B(dark,side*5.50,.027,z+k*.085,.21,.006,.027);}}if(i%2===0)B(white,0,.006,z,.105,.012,1.23);}
 const signs=['OLD TOWN HOMES','GUEST HOUSE','ASAN CHIYA','NAYA BAZAAR','MITHO MOMO','CIVIC OFFICE','CO-WORK SPACE','CLINIC','OFFICE COURT','RIVERSIDE HOMES','RESIDENCES','GARDEN COURT'];
 const obstacles=[],walkObstacles=[],quarter=createQuarter();
@@ -98,9 +106,9 @@ const obstacles=[],walkObstacles=[],quarter=createQuarter();
     g.fillStyle='#373b3b';for(let y=206;y<256;y+=5)g.fillRect(j*85+4,y,77,1);
    }
   });
-  return new T.MeshLambertMaterial({map});
+  return vary(dress(new T.MeshLambertMaterial({map}),'plaster'),{kind:'wall',grimeHeight:2.2});
  });
- buildQuarter(quarter,B,{asphalt:mat(0x47494a),edge:curb,paint:white,grass:mat(0x597344),water:mat(0x326e84),facades:cityFacades,roof,wood:timber,leaf},obstacles);
+ buildQuarter(quarter,B,{asphalt:vary(dress(mat(0x47494a),'asphalt'),{tone:.12,damp:.6}),edge:curb,paint:white,grass:vary(dress(mat(0x597344),'grass'),{tone:.2,damp:0}),water:dress(mat(0x326e84),'water'),facades:cityFacades,roof,wood:timber,leaf},obstacles);
 function faceBox(material,side,z,y,width,height,depth=.09,offset=.03){B(material,side*(8.4-offset),y,z,depth,height,width);}
 function windowBay(side,z,y,width,height,variant,lit){
  const border=variant===1?plasterTrim:timber;
@@ -195,6 +203,7 @@ async function loadCar(preset='sedan'){
   nextWheels.push({steer,roll,alternate,rest:pivot.clone().applyMatrix4(base),authoredYaw,sourceRadius:radius,visualRadius:.35});
  }
  const indices=assignAxles(nextWheels.map(w=>w.rest));nextWheels.forEach((w,i)=>w.physicsIndex=indices[i]);
+ buildGroup.traverse(o=>{if(o.isMesh&&/^Paint/.test(o.material.name))dress(o.material,'paint',{space:'local'});}); // orange peel and fine scratches under the lacquer
  const materials=new Set();for(const old of car.children){old.traverse(o=>{if(o.isMesh){o.geometry.dispose();materials.add(o.material);}});}for(const m of materials){m.map?.dispose();m.dispose();}car.clear();car.add(buildGroup);wheelGroups.splice(0,wheelGroups.length,...nextWheels);carLoaded=true;return {scale:scl,sourceSize:size.toArray()};
 }
 const smokeSprites=[], smokeTexture=texture(64,64,(g,w,h)=>{const a=g.createRadialGradient(w/2,h/2,3,w/2,h/2,w/2);a.addColorStop(0,'rgba(80,80,78,.82)');a.addColorStop(.55,'rgba(110,110,107,.46)');a.addColorStop(1,'rgba(130,130,125,0)');g.fillStyle=a;g.fillRect(0,0,w,h);});
@@ -605,7 +614,10 @@ function openMap(){
 const cp=new T.Vector3(), look=new T.Vector3(), desired=new T.Vector3(), q=new T.Quaternion(), forward=new T.Vector3(), tmp=new T.Vector3(), local=new T.Vector3();let profileCache=null,lastProfileAt=0;let lastWalkImpactCount=0,lastWalkPhase='upright';let first=true, quality=1, visualMode='balanced',shadowZ=Infinity, activeFrames=0, activeSeconds=0, windowFrames=0, windowSeconds=0;
 var cinematic=null,cinematicOn=false; // var: frames may be presented before this line runs
 // One place decides how a frame reaches the screen: plain, or through the film-style finish.
-function present(){if(cinematicOn){cinematic??=createCinematic(T,renderer);if(cinematic.render(scene,camera))return;cinematicOn=false;$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+// Checks can park the camera for a close look at a surface: ?gfxcam=x,y,z,tx,ty,tz, offsets in metres from
+// the point the camera normally looks at (tools/check-gfx.py --cam).
+const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',').map(Number);
+function present(){if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer);if(cinematic.render(scene,camera))return;cinematicOn=false;$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=visualMode==='detail'&&day&&cityPressure<8;if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);sunlight.position.set(shadowX-24,26+sy,viewer.z+13);renderer.shadowMap.needsUpdate=true;}if(visualMode==='detail'&&!shadows&&day)$('#visual-status').textContent='Detail · shadows reduced for performance';}

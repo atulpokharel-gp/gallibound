@@ -2,6 +2,7 @@
 import * as T from '/vendor/three.module.js';
 import {mergeGeometries} from '/vendor/utils/BufferGeometryUtils.js';
 import {orientedBox} from './places.js';
+import {dress,vary} from '/gfx-surface.js';
 
 const area=p=>Math.abs(p.reduce((v,q,i)=>{const n=p[(i+1)%p.length];return v+q[0]*n[1]-n[0]*q[1];},0))/2;
 const inside=(x,y,poly)=>{let c=false;for(let a=0,b=poly.length-1;a<poly.length;b=a++){const P=poly[a],Q=poly[b];if((P[1]>y)!==(Q[1]>y)&&x<(Q[0]-P[0])*(y-P[1])/(Q[1]-P[1])+P[0])c=!c;}return c;};
@@ -26,8 +27,8 @@ function gable(box,rise,over=.45){
 export function createRoofKit({sets,region,rand}){
  const disposables=[],buckets=new Map(),tanks=[],tin=stripes();disposables.push(tin);
  const tile=(color)=>{const m=new T.MeshStandardMaterial({map:sets.Bricks105.color.clone(),normalMap:sets.Bricks105.normal.clone(),roughness:.9,color,side:T.DoubleSide});
-  for(const k of ['map','normalMap']){m[k].wrapS=m[k].wrapT=T.RepeatWrapping;m[k].repeat.set(.7,.7);m[k].needsUpdate=true;}m.map.colorSpace=T.SRGBColorSpace;return m;};
- const sheet=color=>{const m=new T.MeshStandardMaterial({map:tin,color,roughness:.45,metalness:.55,side:T.DoubleSide});return m;};
+  for(const k of ['map','normalMap']){m[k].wrapS=m[k].wrapT=T.RepeatWrapping;m[k].repeat.set(.7,.7);m[k].needsUpdate=true;}m.map.colorSpace=T.SRGBColorSpace;return vary(dress(m,'brickwear',{normal:0}),{tone:.13,damp:.3});};
+ const sheet=color=>{const m=new T.MeshStandardMaterial({map:tin,color,roughness:.45,metalness:.55,side:T.DoubleSide});return vary(dress(m,'metal',{normal:.5}),{tone:.12,damp:.35});};
  const mats={terracotta:tile(0xd98a62),slate:tile(0x9a8f88),tinGrey:sheet(0xb8bcbc),tinBlue:sheet(0x5f86b0),tinRed:sheet(0xb5543f)};
  disposables.push(...Object.values(mats));
  const pickPitched=()=>{const r=rand();return region==='hills'?(r<.55?'terracotta':r<.75?'slate':r<.9?'tinRed':'tinBlue'):(r<.4?'terracotta':r<.7?'tinGrey':r<.85?'tinBlue':'tinRed');};
@@ -49,7 +50,7 @@ export function createRoofKit({sets,region,rand}){
   finish(root){
    for(const [key,geos] of buckets){const m=new T.Mesh(mergeGeometries(geos),mats[key]);m.name='pitched-roofs:'+key;m.castShadow=m.receiveShadow=true;root.add(m);geos.forEach(g=>g.dispose());}
    if(tanks.length){
-    const tm=new T.MeshStandardMaterial({color:0xffffff,roughness:.55}),sm=new T.MeshStandardMaterial({color:0x6b6a65,roughness:.9});disposables.push(tm,sm,tankGeo,standGeo);
+    const tm=new T.MeshStandardMaterial({color:0xffffff,roughness:.55}),sm=new T.MeshStandardMaterial({color:0x6b6a65,roughness:.9});disposables.push(tm,sm,tankGeo,standGeo);dress(sm,'concrete');
     const tk=new T.InstancedMesh(tankGeo,tm,tanks.length),st=new T.InstancedMesh(standGeo,sm,tanks.length),m=new T.Matrix4(),c=new T.Color();
     tanks.forEach(([x,y,z,blue],i)=>{m.makeTranslation(x,y,z);tk.setMatrixAt(i,m);st.setMatrixAt(i,m);tk.setColorAt(i,c.set(blue?0x2f6fa8:0x1c2022));});
     tk.name='roof-tanks';tk.castShadow=true;st.name='roof-tank-stands';root.add(tk,st);
