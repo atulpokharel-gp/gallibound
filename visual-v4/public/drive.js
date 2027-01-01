@@ -23,6 +23,7 @@ import {interpolatePose,assignAxles,canonicalAxleTarget,PresentationClock} from 
 import {FrameProfiler} from '/frame-profiler.js';
 import {createProfiler} from '/gfx-profiler.js';
 import {createLevelWarm,createWarmNotice} from '/gfx-warm.js';
+import {configureRigTextures} from '/rig-textures.js';
 import {VehicleAudio,createGameRecorder} from '/drive-audio.js';
 import * as T from '/vendor/three.module.js';
 import {GLTFLoader} from '/vendor/loaders/GLTFLoader.js';
@@ -827,6 +828,8 @@ const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',')
 const postHooks={cuts:0,show:new URLSearchParams(location.search).get('gfxblur')==='show',wanted:key=>!baseline&&gfx.on(key),report:(key,info)=>gfx.report(key,info),state:()=>{const foot=!!walking?.active,inside=!!walking?.street.estate.inside||camera.position.y<-20;return{minute:clockMinutes,rain:weatherFx?.cur.rain??0,cloud:weatherFx?.cur.cloud??0,inside,cut:[postHooks.cuts,cameraMode,foot,inside,currentVehicleId,placeMode?.active?placeMode.place.id:''].join(),subject:foot||!carLoaded?null:{matrix:car.matrixWorld,size:vehicleDimensions()}};}};
 const skySys=baseline?null:createSky({T,renderer,scene,report:info=>gfx.report('sky',info)}),softShadows=baseline?null:createSoftShadows({T,renderer,scene,camera,sunlight,plain:new URLSearchParams(location.search).get('gfxshadow')==='plain',report:info=>gfx.report('shadows',info)}),sunOffset=new T.Vector3(-24,26,13);let skyLit=false,softOn=false;
 // Live performance overlay (gfx-profiler.js): ` or ?profiler=1. Off, its calls in animate() return at once.
+// Character texture maps are sized to the graphics level as the bodies load (rig-textures.js).
+if(!baseline&&new URLSearchParams(location.search).get('rigtex')!=='full')configureRigTextures({level:()=>gfx.level,onLevel:fn=>gfx.onLevel(fn),report:info=>{$('#scene').dataset.rigTextures=JSON.stringify(info);}});
 // A new graphics level is rehearsed and its shaders built in the background before it is shown (gfx-warm.js).
 const levelWarm=createLevelWarm({T,renderer,scene,camera,enabled:new URLSearchParams(location.search).get('gfxwarm')!=='off',level:()=>gfx.level,apply:mode=>{$('#visual-quality').value=mode;setVisualQuality(mode);},notice:createWarmNotice({status:$('#visual-status'),names:{low:'Low',balanced:'Balanced',detail:'Detail',cinematic:'Cinematic'}}),report:info=>{$('#scene').dataset.warm=JSON.stringify(info);}});
 const prof=createProfiler({renderer,scene,camera,target:$('#scene'),query:location.search,frameProfiler:profiler,counts:()=>placeMode?.active?{npcs:placeMode.people.length,vehicles:placeMode.vehicles.length+law.units.length,district:placeMode.place.id,level:gfx.level}:{npcs:popInfo?.enabled??walking?.people().length??0,npcsShown:popInfo?.visible,vehicles:(trafficFrame?.vehicles?.length??0)+parkedVehicles().length+law.units.length,district:'asan-street',level:gfx.level}});
