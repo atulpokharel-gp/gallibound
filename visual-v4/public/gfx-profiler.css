@@ -1,0 +1,14 @@
+/* Performance overlay (gfx-profiler.js). Loaded only when the overlay is first switched on.
+   It never takes a touch or a click, so nothing under it stops working. */
+#gfx-profiler{position:fixed;z-index:60;left:12px;top:88px;width:min(330px,calc(100vw - 24px));padding:8px 10px;border-radius:8px;
+ background:rgba(8,12,18,.78);color:#dfe8ee;font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;
+ pointer-events:none;user-select:none;white-space:normal;overflow-wrap:anywhere}
+#gfx-profiler div:first-child{color:#9fe3b0;font-weight:700}
+#gfx-profiler .more{color:#a9b6c0}
+#gfx-profiler div:empty{display:none}
+/* A phone: the main figures only, in the gap between the route sign and the car, clear of the pedals and the map. */
+@media(max-width:700px),(max-height:500px){
+ #gfx-profiler{left:8px;top:108px;width:min(250px,calc(100vw - 16px));padding:5px 7px;font-size:9.5px;line-height:1.35}
+ #gfx-profiler .more{display:none}
+}
+@media(max-height:500px){#gfx-profiler{top:56px}}
