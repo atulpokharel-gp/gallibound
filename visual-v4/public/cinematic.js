@@ -17,7 +17,9 @@ const BRIGHT=`uniform sampler2D map;uniform float threshold;varying vec2 vUv;
 uniform sampler2D aoMap;
 #define AO_VALUE texture2D(aoMap,vUv).r
 #endif
-void main(){vec3 c=texture2D(map,vUv).rgb;${OCCLUDED}float l=max(c.r,max(c.g,c.b));gl_FragColor=vec4(c*smoothstep(threshold,threshold+.9,l),1.);}`;
+// A mirror-like glint of a low sun (a car roof, wet asphalt) is hundreds of times brighter than a lamp; fed to the
+// blur as it is, it would wash out a third of the picture. What goes into the glow is capped at a lamp's strength.
+void main(){vec3 c=texture2D(map,vUv).rgb;${OCCLUDED}float l=max(c.r,max(c.g,c.b));c*=min(1.,4./max(l,1e-4));gl_FragColor=vec4(c*smoothstep(threshold,threshold+.9,min(l,4.)),1.);}`;
 const BLUR=`uniform sampler2D map;uniform vec2 step;varying vec2 vUv;
 void main(){vec3 c=texture2D(map,vUv).rgb*.227;
 c+=(texture2D(map,vUv+step*1.385).rgb+texture2D(map,vUv-step*1.385).rgb)*.316;

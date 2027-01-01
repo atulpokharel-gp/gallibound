@@ -15,9 +15,9 @@ export const SHAFTS={
  fogRef:.0077,      // the fog density that counts as clear air; thicker fog scatters in proportion
  anisotropy:.4,     // Henyey-Greenstein g: how much more light goes on forwards than sideways
  maxDistance:48,    // metres marched; the shadow map does not reach much further
- sun:.27,           // gain on the sun's scatter
- ceiling:.26,       // the sun's scatter bends over before this, so a hazy view keeps its contrast
- open:.4,           // share kept by a view with no shadow in it: haze over open ground is the fog's job, shafts are the edges
+ sun:.22,           // gain on the sun's scatter
+ ceiling:.2,        // the sun's scatter bends over before this, so a hazy view keeps its contrast
+ open:.32,          // share kept by a view with no shadow in it: haze over open ground is the fog's job, shafts are the edges
  ambient:.2,        // share of sunlight assumed to reach air the shadow map or the screen cannot answer for
  skyDistance:150,   // metres; depth beyond this counts as open sky for the screen route
  blurTaps:3,        // blur reach each side, in half-res pixels
@@ -79,6 +79,9 @@ uniform sampler2DShadow shadowMap;
 uniform sampler2D shadowMap;
 #endif
 uniform mat4 shadowMatrix;uniform float shadowBias;
+#ifdef CASCADES
+uniform mat4 shadowMatrixFar;uniform float cascadeSplit;
+#endif
 #endif
 uniform int lightCount;uniform vec4 lightPos[MAX_LIGHTS];uniform vec4 lightAxis[MAX_LIGHTS];uniform vec4 lightCol[MAX_LIGHTS];
 varying vec2 vUv;
@@ -99,8 +102,15 @@ void main(){
   float acc=0.,all=0.;
   for(int i=0;i<STEPS;i++){
    float u=(float(i)+jit)/float(STEPS),t=tEnd*u*u;
+#ifdef CASCADES
+   // Two maps side by side in one atlas (gfx-shadows.js): the near one up to its hand-over depth, then the far one.
+   vec3 wp=ro+rd*t;bool close=t<cascadeSplit*stretch;
+   vec4 sc=(close?shadowMatrix:shadowMatrixFar)*vec4(wp,1.);sc.xyz/=sc.w;
+   vec2 q=vec2((sc.x-(close?0.:.5))*2.,sc.y),e=min(q,1.-q);float inside=smoothstep(0.,.03,min(e.x,e.y))*step(0.,sc.z)*step(sc.z,1.);
+#else
    vec4 sc=shadowMatrix*vec4(ro+rd*t,1.);sc.xyz/=sc.w;
    vec2 e=min(sc.xy,1.-sc.xy);float inside=smoothstep(0.,.08,min(e.x,e.y))*step(0.,sc.z)*step(sc.z,1.);
+#endif
 #ifdef SHADOW_COMPARE
    float open=texture(shadowMap,vec3(sc.xy,sc.z-shadowBias));
 #else
@@ -167,6 +177,7 @@ void main(){
 // pass(material,target) draws the caller's full-screen quad.
 // hooks (all optional but sun): {sun:DirectionalLight, clock():minutes, cloud():0..1, street():bool, lamps:[[x,y,z]…],
 //  lampGlow():0..1, vehicles():[{x,z,heading,length}], ground(x,z):y,
+//  cascades():{map,near,far,split}|null the cascaded sun shadow while it is the one being drawn (gfx-shadows.js),
 //  check:'show' draws the bare scattered light, 'screen' takes the no-shadow-map route (both for checks)}
 export function createShafts(T,renderer,pass,hooks={}){
  const shader=(fragmentShader,uniforms,defines)=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,toneMapped:false});
@@ -174,11 +185,11 @@ export function createShafts(T,renderer,pass,hooks={}){
  const vec4s=()=>Array.from({length:MAX_LIGHTS},()=>new T.Vector4());
  const uniforms={depthMap:{value:null},texel:{value:new T.Vector2()},invProj:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},camWorld:{value:new T.Matrix4()},
   sunDir:{value:new T.Vector3(0,1,0)},sunCol:{value:new T.Vector3()},air:{value:new T.Vector4()},look:{value:new T.Vector4()},sunUv:{value:new T.Vector2()},
-  shadowMap:{value:null},shadowMatrix:{value:new T.Matrix4()},shadowBias:{value:.0015},
+  shadowMap:{value:null},shadowMatrix:{value:new T.Matrix4()},shadowMatrixFar:{value:new T.Matrix4()},cascadeSplit:{value:0},shadowBias:{value:.0015},
   lightCount:{value:0},lightPos:{value:vec4s()},lightAxis:{value:vec4s()},lightCol:{value:vec4s()}};
  const defines={STEPS:SHAFTS.steps,MAX_LIGHTS,LIGHT_STEPS:SHAFTS.lightSteps,OPEN:SHAFTS.open.toFixed(3)};
  // One program per route, built the first time the route is taken.
- const routes={},scatter=key=>routes[key]??=shader(SCATTER,uniforms,key==='screen'?defines:{...defines,SHADOW:1,...(key==='compare'?{SHADOW_COMPARE:1}:{})});
+ const routes={},scatter=key=>routes[key]??=shader(SCATTER,uniforms,key==='screen'?defines:{...defines,SHADOW:1,...(key.startsWith('compare')?{SHADOW_COMPARE:1}:{}),...(key.endsWith('+cascades')?{CASCADES:1}:{})});
  const smooth=shader(SMOOTH,{map:{value:null},step:{value:new T.Vector2()}},{TAPS:SHAFTS.blurTaps});
  const add=shader(ADD,{map:{value:null},light:{value:null},depthMap:{value:null},size:{value:new T.Vector2()},nearFar:{value:new T.Vector2()}},check.includes('show')?{SHOW:1}:{});
  let a=null,b=null,out=null,width=0,height=0,fullW=0,fullH=0;const checked=new Set();
@@ -260,12 +271,13 @@ export function createShafts(T,renderer,pass,hooks={}){
    sun.getWorldPosition(sunPos);sun.target.getWorldPosition(tmp);u.sunDir.value.copy(sunPos).sub(tmp).normalize();
    strength=sunShaft({minutes,intensity:sun.intensity,cloud:hooks.cloud?.()??0,elevation:u.sunDir.value.y});
   }
-  const shadow=sun?.shadow,map=shadow?.map??null;
-  const route=sunRoute({strength,indoor,shadows:!check.includes('screen')&&renderer.shadowMap.enabled&&!!sun?.castShadow&&!!shadow?.matrix,map,reversed:!!renderer.state?.buffers?.depth?.getReversed?.()});
+  // The sun's own map, or the cascades standing in for it (hooks.cascades, from gfx-shadows.js).
+  const split=hooks.cascades?.()??null,shadow=sun?.shadow,map=split?.map??shadow?.map??null;
+  const route=sunRoute({strength,indoor,shadows:!check.includes('screen')&&renderer.shadowMap.enabled&&(!!split||!!sun?.castShadow&&!!shadow?.matrix),map,reversed:!!renderer.state?.buffers?.depth?.getReversed?.()});
   const lights=gather(scene,view,minutes,fog,indoor,now);
   u.lightCount.value=lights.n;
   const mode=route==='off'?(lights.door?'indoor':lights.n?'lights':'idle'):route;
-  Object.assign(info,{mode,steps:route==='off'?0:SHAFTS.steps,lamps:lights.lamps,beams:lights.beams,sun:Math.round(strength*100)/100,shadowMap:route==='shadowmap'?(map.depthTexture.compareFunction?'pcf':renderer.shadowMap.type===T.VSMShadowMap?'vsm':'basic'):'none'});
+  Object.assign(info,{mode,steps:route==='off'?0:SHAFTS.steps,lamps:lights.lamps,beams:lights.beams,sun:Math.round(strength*100)/100,shadowMap:route==='shadowmap'?(map.depthTexture.compareFunction?'pcf':renderer.shadowMap.type===T.VSMShadowMap?'vsm':'basic')+(split?', '+split.count+' cascades':''):'none'});
   if(route==='off'&&!lights.n)return sceneTexture;
   resize(w,h);
   const e=view.projectionMatrix.elements,sigma=indoor?SHAFTS.density:airDensity(fog,minutes);
@@ -275,7 +287,11 @@ export function createShafts(T,renderer,pass,hooks={}){
   if(route==='off')u.sunCol.value.set(0,0,0);
   else{
    const k=strength*SHAFTS.sun;u.sunCol.value.set(sun.color.r*k,sun.color.g*k,sun.color.b*k);
-   if(route==='shadowmap'){key=map.depthTexture.compareFunction?'compare':'plain';u.shadowMap.value=map.depthTexture;u.shadowMatrix.value.copy(shadow.matrix);}
+   if(route==='shadowmap'){
+    key=(map.depthTexture.compareFunction?'compare':'plain')+(split?'+cascades':'');u.shadowMap.value=map.depthTexture;
+    if(split){u.shadowMatrix.value.copy(split.near);u.shadowMatrixFar.value.copy(split.far);u.cascadeSplit.value=split.split;}
+    else u.shadowMatrix.value.copy(shadow.matrix);
+   }
    else{
     // Where the sun sits on screen; the radial look fades as it leaves the view or goes behind the lens.
     const facing=forward.dot(u.sunDir.value);

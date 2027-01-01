@@ -40,7 +40,8 @@ export function createWeatherAudio(getAudio){
   };
 }
 
-export function createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group=scene,drops=2200,audio=()=>null,random=Math.random}){
+// lit: false while the sky system (gfx-sky.js) is dimming the lights for cloud itself.
+export function createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group=scene,drops=2200,audio=()=>null,random=Math.random,lit=()=>true}){
   const BOX=34,H=26,LEN=.9,FALL=26;
   const pos=new Float32Array(drops*6),seeds=new Float32Array(drops*3);
   for(let i=0;i<drops;i++){seeds[i*3]=Math.random()*BOX*2;seeds[i*3+1]=Math.random()*H;seeds[i*3+2]=Math.random()*BOX*2;}
@@ -64,9 +65,11 @@ export function createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group=sce
   function frame(dt,target,groundY=0){
     const k=1-Math.exp(-dt/5);cur.cloud+=(target.cloud-cur.cloud)*k;cur.rain+=(target.rain-cur.rain)*k;
     const c=cur.cloud,r=cur.rain;t+=dt;wind=Math.sin(t*.13)*2.2;
-    scale(sunlight,'intensity',1-.72*c-.1*r,'sun');
-    scale(hemi,'intensity',1-.22*c,'hemi');
-    scale(scene,'environmentIntensity',1-.5*c-.1*r,'env');
+    if(lit()){
+      scale(sunlight,'intensity',1-.72*c-.1*r,'sun');
+      scale(hemi,'intensity',1-.22*c,'hemi');
+      scale(scene,'environmentIntensity',1-.5*c-.1*r,'env');
+    }
     // lightning: only in heavy rain; brief exposure/ambient spike, thunder follows after a delay (distance)
     nextBolt-=dt;if(r>.6&&nextBolt<=0){cur.flash=1;nextBolt=7+random()*16;pendingThunder.push({at:t+.4+random()*2.6,s:.6+random()*.6});}
     cur.flash=Math.max(0,cur.flash-dt*3.2);

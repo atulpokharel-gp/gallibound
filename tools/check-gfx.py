@@ -1,7 +1,7 @@
 """Load the game at a graphics level, report which rendering features are on, the frame rate, and save screenshots.
 
   python tools/check-gfx.py <shots-dir> [--place kathmandu-thamel] [--level cinematic] [--gfx only:shafts]
-                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--cam 4,1.5,2,8,1,6] [--cut] [--uncapped] [--query gfxao=show] [--resize 960x540] [--name tag]
+                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--snap] [--cam 4,1.5,2,8,1,6] [--cut] [--uncapped] [--query gfxao=show] [--resize 960x540] [--eval JS] [--name tag]
 
 Prints one JSON line: {"gfx": {...}, "fps": n, "errors": [...]}. Exit code 1 on page errors.
 """
@@ -33,6 +33,7 @@ ap.add_argument("--resize", default="", help="change the window to WxH once the 
 ap.add_argument("--cut", action="store_true", help="with --drive: switch camera at speed and shoot the very next frames (nothing may smear)")
 ap.add_argument("--uncapped", action="store_true", help="lift the display-rate cap so fps shows the real frame cost")
 ap.add_argument("--snap", action="store_true", help="also save <tag>-<key>.png at the end of each --keys hold, before the key is released")
+ap.add_argument("--eval", default="", help="JavaScript to run in the page before the screenshot; its value is printed under \"eval\"")
 ap.add_argument("--name", default="")
 args = ap.parse_args()
 shots = Path(args.shots)
@@ -113,7 +114,8 @@ try:
         fps = page.evaluate(FPS)
         page.screenshot(path=str(shots / f"{tag}.png"))
         gfx = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'"))
-        print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "moving": moving and {k: moving.get(k) for k in ("blur", "grade", "afterCut", "fps")}, "fps": fps, "errors": errors}))
+        extra = {"eval": page.evaluate(args.eval)} if args.eval else {}
+        print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "moving": moving and {k: moving.get(k) for k in ("blur", "grade", "afterCut", "fps")}, "fps": fps, "errors": errors, **extra}))
         browser.close()
         sys.exit(1 if errors else 0)
 finally:

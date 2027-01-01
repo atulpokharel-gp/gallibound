@@ -93,13 +93,27 @@ export function liftShadow(chunk){
  return chunk.replace(SHADOW_LINE,(line,call)=>`gfxSssThru = directLight.color * ( ( directLight.visible && receiveShadow ) ? ${call}gfxSssLift( vDirectionalShadowCoord[ i ] ) ) : 1.0 );\n\t\t${line}`);
 }
 
+// The same for the cascaded sun (SunLight, gfx-shadows.js). Its sampler works from the world position, so the
+// lifted lookup moves that position towards the sun for the length of one call (gfxSssSunOff, see liftSunPars).
+const SUN_LINE=/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getSunShadow\( sunShadowMap\[ i \], sunLightShadow, UNROLLED_LOOP_INDEX \)) : 1\.0;/;
+export function liftSunShadow(chunk){
+ if(typeof chunk!=='string'||!SUN_LINE.test(chunk))return null;
+ return chunk.replace(SUN_LINE,(line,call)=>`gfxSssSunOff = inverseTransformDirection( directLight.direction, viewMatrix ) * gfxSssLiftM;\n\t\tgfxSssThru = directLight.color * ( ( directLight.visible && receiveShadow ) ? ${call} : 1.0 );\n\t\tgfxSssSunOff = vec3( 0.0 );\n\t\t${line}`);
+}
+// The shadow declarations with every read of the sun shadow's world position shifted by gfxSssSunOff. Null when
+// the chunk has no such read (then the cascaded sun gets no lift).
+export function liftSunPars(chunk){
+ if(typeof chunk!=='string'||!chunk.includes('vSunShadowWorldPosition.xyz'))return null;
+ return chunk.replaceAll('vSunShadowWorldPosition.xyz','( vSunShadowWorldPosition.xyz + gfxSssSunOff )');
+}
+
 const LIT=[['lights_physical_pars_fragment','RE_Direct_Physical','PhysicalMaterial','material.diffuseContribution'],['lights_lambert_pars_fragment','RE_Direct_Lambert','LambertMaterial','material.diffuseColor'],['lights_phong_pars_fragment','RE_Direct_BlinnPhong','BlinnPhongMaterial','material.diffuseColor']];
 function fragmentPars(base,struct,albedo,baked,split){
  const thin=baked?'vGfxThin*gfxSssB.w':'gfxSssB.w';
  return `
-uniform vec4 gfxSssA;uniform vec4 gfxSssB;uniform vec3 gfxSssShift;uniform vec3 gfxSssAbsorb;uniform float gfxSssLiftZ;${split?'uniform float gfxSssSplit;':''}
+uniform vec4 gfxSssA;uniform vec4 gfxSssB;uniform vec3 gfxSssShift;uniform vec3 gfxSssAbsorb;uniform float gfxSssLiftZ;uniform float gfxSssLiftM;${split?'uniform float gfxSssSplit;':''}
 ${baked?'varying float vGfxThin;':''}
-vec3 gfxSssThru=vec3(-1.);
+vec3 gfxSssThru=vec3(-1.),gfxSssSunOff=vec3(0.);
 vec4 gfxSssLift(vec4 c){
 #ifdef USE_REVERSED_DEPTH_BUFFER
 c.z+=gfxSssLiftZ*c.w;
@@ -129,15 +143,15 @@ reflectedLight.directSpecular+=gL*(gfxSssB.z*RECIPROCAL_PI*pow(1.-saturate(dot(g
 export function createScatter(T,{gfx,scene,sunlight=null,renderer=null,probe='',every=20}={}){
  const show=probe==='show',split=probe==='split',splitAt={value:0},size=split?new T.Vector2():null;let muted=false;
  const slots=new WeakMap(),patched=new Set(),seen=new WeakMap(),baked=new WeakSet(),jobs=[],lifted=new Map();
- const stat={bakeMs:0,geometries:0,scanMs:0,lift:false};let broken='',frameNo=0,baking=false,reportQueued=false,wasLive=false;
+ const stat={bakeMs:0,geometries:0,scanMs:0,lift:false,sunLift:false};let broken='',frameNo=0,baking=false,reportQueued=false,wasLive=false;
  const live=()=>!broken&&!muted&&gfx.on('sss');
  // One set of uniforms per profile, shared by every material that has it.
  const uniforms={};
- for(const [name,p] of Object.entries(PROFILES))uniforms[name]={gfxSssA:{value:new T.Vector4(p.wrap,p.back,p.lobe,p.power)},gfxSssB:{value:new T.Vector4(p.distort,p.ambient,p.sheen,p.thin)},gfxSssShift:{value:new T.Vector3(...p.shift)},gfxSssAbsorb:{value:new T.Vector3(...p.absorb)},gfxSssLiftZ:{value:0},...(split?{gfxSssSplit:splitAt}:{})};
+ for(const [name,p] of Object.entries(PROFILES))uniforms[name]={gfxSssA:{value:new T.Vector4(p.wrap,p.back,p.lobe,p.power)},gfxSssB:{value:new T.Vector4(p.distort,p.ambient,p.sheen,p.thin)},gfxSssShift:{value:new T.Vector3(...p.shift)},gfxSssAbsorb:{value:new T.Vector3(...p.absorb)},gfxSssLiftZ:{value:0},gfxSssLiftM:{value:p.lift},...(split?{gfxSssSplit:splitAt}:{})};
  function report(){
   if(reportQueued)return;reportQueued=true;
   queueMicrotask(()=>{reportQueued=false;const n={skin:0,foliage:0,cloth:0};for(const m of patched)n[slots.get(m).profile]++;
-   gfx.report('sss',{ready:live(),...n,thickness:stat.geometries,bakeMs:Math.round(stat.bakeMs),scanMs:+stat.scanMs.toFixed(2),shadowLift:stat.lift,...(broken?{why:broken}:{})});});
+   gfx.report('sss',{ready:live(),...n,thickness:stat.geometries,bakeMs:Math.round(stat.bakeMs),scanMs:+stat.scanMs.toFixed(2),shadowLift:stat.lift,cascadeLift:stat.sunLift,...(broken?{why:broken}:{})});});
  }
  function patch(sh,cfg){
   // Every variant carries the uniforms (see gfx-surface.js: Three builds the set once per material).
@@ -146,7 +160,10 @@ export function createScatter(T,{gfx,scene,sunlight=null,renderer=null,probe='',
   const fs=sh.fragmentShader,vs=sh.vertexShader,lit=LIT.find(l=>fs.includes('#include <'+l[0]+'>')),p=PROFILES[cfg.profile];
   if(!lit||!fs.includes('#include <lights_fragment_begin>')||!fs.includes('#include <lights_fragment_end>')||(p.baked&&!vs.includes('#include <project_vertex>')))return;
   const chunk=T.ShaderChunk.lights_fragment_begin;if(!lifted.has(chunk))lifted.set(chunk,liftShadow(chunk));
-  const loop=lifted.get(chunk);stat.lift=!!loop;
+  let loop=lifted.get(chunk);stat.lift=!!loop;
+  // The cascaded sun: only when both its line in the loop and its sampler's declarations can be rewritten.
+  const pars=T.ShaderChunk.shadowmap_pars_fragment,sunLoop=liftSunShadow(loop??chunk),sunPars=sunLoop&&fs.includes('#include <shadowmap_pars_fragment>')?liftSunPars(pars):null;
+  stat.sunLift=!!sunPars;if(sunPars)loop=sunLoop;
   if(p.baked)sh.vertexShader=vs.replace('#include <common>','#include <common>\nattribute float gfxThin;varying float vGfxThin;').replace('#include <project_vertex>','#include <project_vertex>\nvGfxThin=gfxThin;');
   let out=fs.replace('#include <'+lit[0]+'>','#include <'+lit[0]+'>'+fragmentPars(lit[1],lit[2],lit[3],p.baked,split))
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
@@ -155,6 +172,7 @@ ${split?'if(gl_FragCoord.x<=gfxSssSplit)':''}reflectedLight.indirectDiffuse+=irr
 #endif
 `);
   if(loop)out=out.replace('#include <lights_fragment_begin>',loop);
+  if(sunPars)out=out.replace('#include <shadowmap_pars_fragment>',sunPars);
   if(show&&out.includes('#include <opaque_fragment>'))out=out.replace('#include <opaque_fragment>','outgoingLight=gfxSssPass();\n#include <opaque_fragment>');
   sh.fragmentShader=out;
  }
@@ -165,7 +183,7 @@ ${split?'if(gl_FragCoord.x<=gfxSssSplit)':''}reflectedLight.indirectDiffuse+=irr
   cfg={profile};slots.set(material,cfg);
   const before=material.onBeforeCompile,ownKey=material.customProgramCacheKey!==T.Material.prototype.customProgramCacheKey?material.customProgramCacheKey:null,beforeKey=before.toString();
   material.onBeforeCompile=function(sh,r){before.call(this,sh,r);try{patch(sh,cfg);}catch(err){console.warn('Scatter patch skipped',err);}};
-  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|sss:'+(live()?cfg.profile[0]+(PROFILES[cfg.profile].baked?'b':'')+(show?'!':split?'/':''):'-');};
+  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|sss:'+(live()?cfg.profile[0]+(PROFILES[cfg.profile].baked?'b':'')+(show?'!':split?'/':'')+(T.ShaderChunk.shadowmap_pars_fragment.includes('gfxSunShadow')?'c':''):'-');};
   patched.add(material);material.addEventListener('dispose',()=>{patched.delete(material);report();});
   material.needsUpdate=true;report();return material;
  }
