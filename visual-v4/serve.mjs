@@ -66,6 +66,7 @@ const assets=new Map([
 ['/gfx-sss.js',['./public/gfx-sss.js','text/javascript']],
 ['/gfx-particles.js',['./public/gfx-particles.js','text/javascript']],
 ['/gfx-post.js',['./public/gfx-post.js','text/javascript']],
+['/gfx-reflect.js',['./public/gfx-reflect.js','text/javascript']],
 ['/estate.css',['./public/estate.css','text/css']],
 ['/rigged.js',['../visual-v3/public/rigged.js','text/javascript']],
 ['/assets/andre_casual.glb',['../visual-v3/public/assets/andre_casual.glb','model/gltf-binary']],
