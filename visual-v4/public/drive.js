@@ -7,6 +7,8 @@ import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
 import {configureReflect,reflective,renderReflection} from '/gfx-reflect.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
 import {createScatter} from '/gfx-sss.js';
+import {createSky,skyState} from '/gfx-sky.js';
+import {createSoftShadows,shadowSettings} from '/gfx-shadows.js';
 import {createPoliceView} from './police-view.js';
 import {createAtlas} from './atlas.js';
 import {nearestRoadName} from './places.js';
@@ -29,6 +31,10 @@ const baseline=new URLSearchParams(location.search).get('profile')==='baseline';
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
 if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
 if(!baseline)configureReflect({T,gfx,renderer}); // planar reflection on wet roads and water (gfx-reflect.js)
+// A sky or shadow shader that will not compile must cost only that feature: each falls back to the plain path.
+// The shadow sampler sits inside every lit material, so it is blamed only once the patches that share the
+// shader (surfaces, reflection, scatter) have had their turn and compiled themselves out.
+{const prior=renderer.debug.onShaderError;renderer.debug.onShaderError=(gl,program,vs,fs)=>{prior?.(gl,program,vs,fs);const src=gl.getShaderSource(fs)||'';if(/gfxSky\(/.test(src))skySys?.fail('sky shader failed to compile');else if(/gfxSunShadow\(/.test(src)&&!/gfxDetail|gfxMacro|gfxC\b|rflMap|gfxSss/.test(src))softShadows?.fail('shadow shader failed to compile');};}
 const profiler=new FrameProfiler(renderer);const gameAudio=new VehicleAudio();
 const soundButton=document.querySelector('#sound'),volumeSlider=document.querySelector('#volume'),recordButton=document.querySelector('#record'),clipLink=document.querySelector('#clip'),recordStatus=document.querySelector('#record-status'),saveClip=document.querySelector('#save-clip');
 const recorder=createGameRecorder({canvas:renderer.domElement,audio:gameAudio,onState:(state,url,size,metrics)=>{
@@ -605,17 +611,21 @@ let walking=null,walkingPending=false,cityLoading=false,cityReady=false,cityProm
  function cityTime(v,force=false){clockMinutes=((v%1440)+1440)%1440;const m=Math.floor(clockMinutes);if(m===clockVisual&&!force)return;clockVisual=m;const hr=Math.floor(m/60),mm=m%60;$('#city-clock').textContent=String(hr).padStart(2,'0')+':'+String(mm).padStart(2,'0');const night=hr<6||hr>=20,evening=hr>=17&&hr<20,day=hr>=6&&hr<17;const l=lightAt(clockMinutes);
  lampLevel=l.lamps;
  trafficView?.setLighting(lampLevel);
- scene.background=l.day<.03?new T.Color(0x101e32):sky;
- scene.backgroundIntensity=skyLevel=l.sky;
- scene.environmentIntensity=l.environment;
- hemi.intensity=l.ambient+(placeMode?.place?.id==='kathmandu-thamel'?l.lamps*.48:0);hemi.color.set(0x749cdc).lerp(new T.Color(0xc2dafa),l.day);
- sunlight.intensity=l.sun;
- sunlight.color.set(0x749ae3).lerp(new T.Color(0xffad62),l.day).lerp(new T.Color(0xffedce),l.high);
+ skyLevel=l.sky;
+ // While the sky system runs (skyFrame) the backdrop, ambient, sun, exposure and fog colour are its own, every frame.
+ if(!skyLit){
+  scene.background=l.day<.03?new T.Color(0x101e32):sky;
+  scene.backgroundIntensity=skyLevel;
+  scene.environmentIntensity=l.environment;
+  hemi.intensity=l.ambient+(placeMode?.place?.id==='kathmandu-thamel'?l.lamps*.48:0);hemi.color.set(0x749cdc).lerp(new T.Color(0xc2dafa),l.day);
+  sunlight.intensity=l.sun;
+  sunlight.color.set(0x749ae3).lerp(new T.Color(0xffad62),l.day).lerp(new T.Color(0xffedce),l.high);
+  renderer.toneMappingExposure=l.exposure;
+  scene.fog.color.set(0x112039).lerp(new T.Color(0xffc088),l.day).lerp(new T.Color(0xc8d6dd),l.high);
+ }
  warmGlass.emissiveIntensity=l.lamps*1.24;
  lampBulb.emissiveIntensity=.04+l.lamps*4.5;
  nightPools.visible=l.lamps>.01;nightPools.material.opacity=l.lamps*.62;
- renderer.toneMappingExposure=l.exposure;
- scene.fog.color.set(0x112039).lerp(new T.Color(0xffc088),l.day).lerp(new T.Color(0xc8d6dd),l.high);
  if(!weatherFx)$('#weather').textContent=night?'Night':evening?'Evening':hr<10?'Morning':'Daylight';walking?.schedule(clockMinutes,force);}
  $('#city-time').onchange=e=>{if(doorTransition)return;cityTime(Number(e.target.value),true);focusGame();};
  function cityFrame(dt,viewer,carState,now,onFoot=false){cityTime(clockMinutes+dt*.45);if(placeMode?.active){
@@ -793,7 +803,7 @@ const aoHooks={show:new URLSearchParams(location.search).get('gfxao')==='show',w
 // Volumetric light (gfx-shafts.js) reads the world through these: the sun, the clock, the cloud cover, the
 // street's lamp heads (the same spots the street builder puts them) and every vehicle with someone driving it.
 const shaftLamps=[];for(let z=-20;z<135;z+=18){if(junction(z))continue;for(const s of [-1,1])shaftLamps.push([s*6.04,4.36,z]);}
-const shaftHooks={check:new URLSearchParams(location.search).get('gfxshafts')||'',wanted:()=>!baseline&&gfx.on('shafts'),report:info=>gfx.report('shafts',info),sun:sunlight,clock:()=>clockMinutes,cloud:()=>weatherFx?.cur?.cloud??0,street:()=>!placeMode?.active,lamps:shaftLamps,lampGlow:()=>(lampBulb.emissiveIntensity-.1)/2.1,ground:(x,z)=>placeMode?.active?placeMode.terrain?.height(x,z)??0:0,vehicles:()=>{const list=placeMode?.active?[...placeMode.vehicles]:[...(trafficFrame?.vehicles??[])];if(snap&&carLoaded&&!walking?.active)list.push(currentVehicle());return list;}};
+const shaftHooks={check:new URLSearchParams(location.search).get('gfxshafts')||'',cascades:()=>softOn?softShadows.cascades:null,wanted:()=>!baseline&&gfx.on('shafts'),report:info=>gfx.report('shafts',info),sun:sunlight,clock:()=>clockMinutes,cloud:()=>weatherFx?.cur?.cloud??0,street:()=>!placeMode?.active,lamps:shaftLamps,lampGlow:()=>(lampBulb.emissiveIntensity-.1)/2.1,ground:(x,z)=>placeMode?.active?placeMode.terrain?.height(x,z)??0:0,vehicles:()=>{const list=placeMode?.active?[...placeMode.vehicles]:[...(trafficFrame?.vehicles??[])];if(snap&&carLoaded&&!walking?.active)list.push(currentVehicle());return list;}};
 gfx.onLevel(()=>{if(!gfx.on('shafts'))gfx.report('shafts',{ready:false,mode:'off',steps:0,lamps:0,beams:0});});
 // One place decides how a frame reaches the screen: plain, or through the film-style finish.
 // Checks can park the camera for a close look at a surface: ?gfxcam=x,y,z,tx,ty,tz, offsets in metres from
@@ -801,26 +811,46 @@ gfx.onLevel(()=>{if(!gfx.on('shafts'))gfx.report('shafts',{ready:false,mode:'off
 const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',').map(Number);
 // What gfx-post.js (motion blur, colour grade) reads each frame. `cut` changes whenever the view is cut rather than moved.
 const postHooks={cuts:0,show:new URLSearchParams(location.search).get('gfxblur')==='show',wanted:key=>!baseline&&gfx.on(key),report:(key,info)=>gfx.report(key,info),state:()=>{const foot=!!walking?.active,inside=!!walking?.street.estate.inside||camera.position.y<-20;return{minute:clockMinutes,rain:weatherFx?.cur.rain??0,cloud:weatherFx?.cur.cloud??0,inside,cut:[postHooks.cuts,cameraMode,foot,inside,currentVehicleId,placeMode?.active?placeMode.place.id:''].join(),subject:foot||!carLoaded?null:{matrix:car.matrixWorld,size:vehicleDimensions()}};}};
+const skySys=baseline?null:createSky({T,renderer,scene,report:info=>gfx.report('sky',info)}),softShadows=baseline?null:createSoftShadows({T,renderer,scene,camera,sunlight,plain:new URLSearchParams(location.search).get('gfxshadow')==='plain',report:info=>gfx.report('shadows',info)}),sunOffset=new T.Vector3(-24,26,13);let skyLit=false,softOn=false;
 function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
-function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR, contact shading, wet reflections':visualMode==='detail'?'Detail · adaptive sun shadows':visualMode==='low'?'PBR low · lower render resolution':'Balanced · HDR sky and adaptive shadows';focusGame();}
+function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled&&!softOn;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR, contact shading, wet reflections':visualMode==='detail'?'Detail · adaptive sun shadows':visualMode==='low'?'PBR low · lower render resolution':'Balanced · HDR sky and adaptive shadows';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  let shadowSlot=-1,shadowRoom;
  const coarsePointer=matchMedia('(pointer:coarse)');
+ // Where the light stands: the sky's sun or moon while that feature runs, otherwise the clock's own arc.
+ // Who draws the shadows: the cascades (gfx-shadows.js) while they run, otherwise one map around the viewer that
+ // is redrawn when the viewer has moved on or the sun has (every 12 game minutes).
  function visualLighting(viewer){
+  const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;
+  if(skyLit){const d=skySys.state.lightDir;sunOffset.set(d[0],d[1],d[2]).multiplyScalar(50);}
+  else{const angle=(clockMinutes/60-6)*Math.PI/13;sunOffset.set(-44*Math.cos(angle),Math.max(12,42*Math.sin(angle)),24);}
+  if(softOn){sunlight.target.position.set(viewer.x,sy,viewer.z);sunlight.position.copy(sunlight.target.position).add(sunOffset);shadowZ=Infinity;return;} // the cascades follow the camera themselves
   const day=clockMinutes>345&&clockMinutes<1160;
   const shadows=day&&(visualMode==='detail'||(visualMode==='balanced'&&!coarsePointer.matches));
   const slot=Math.floor(clockMinutes/12),room=placeMode?.place?.id??'street';
-  if(renderer.shadowMap.enabled!==shadows){
+  if(renderer.shadowMap.enabled!==shadows||sunlight.castShadow!==shadows){
    renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;shadowZ=Infinity;
   }
   const stride=visualMode==='detail'&&cityPressure<8?6:13;
   if(slot===shadowSlot&&room===shadowRoom&&Math.abs(viewer.z-shadowZ)<stride&&Math.abs(viewer.x-shadowX)<stride)return;
   shadowZ=viewer.z;shadowX=viewer.x;shadowRoom=room;shadowSlot=slot;
-  const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;
-  const angle=(clockMinutes/60-6)*Math.PI/13;
   sunlight.target.position.set(shadowX,sy,shadowZ);
-  sunlight.position.set(shadowX-44*Math.cos(angle),sy+Math.max(12,42*Math.sin(angle)),shadowZ+24);
+  sunlight.position.copy(sunlight.target.position).add(sunOffset);
   renderer.shadowMap.needsUpdate=true;
+ }
+ // Sky (gfx-sky.js): while its feature is on it owns the dome, the environment, the fog colour and the colour and
+ // strength of both lights. Off, or in a room below ground, cityTime's fixed values come back.
+ function skyFrame(dt){
+  const want=!!skySys&&!skySys.failed&&gfx.on('sky')&&camera.position.y>-20,s=want?skySys.frame(clockMinutes,weatherFx?.cur,{dt,busy:dt>.024}):null;
+  if(s){skyLit=true;scene.backgroundIntensity=1;scene.backgroundBlurriness=0;hemi.color.setRGB(...s.hemiColor);hemi.intensity=s.hemiIntensity+(placeMode?.place?.id==='kathmandu-thamel'?lampLevel*.48:0);sunlight.color.setRGB(...s.lightColor);sunlight.intensity=s.lightIntensity;renderer.toneMappingExposure=s.exposure;}
+  else{if(skyLit){skyLit=false;skySys.off();cityTime(clockMinutes,true);}if(scene.environment!==sky)scene.environment=sky;}
+ }
+ // Soft shadows (gfx-shadows.js), once the lights have this frame's values.
+ function shadowFrame(dt,now){
+  const s=skyLit?skySys.state:skyState(720,weatherFx?.cur.cloud,weatherFx?.cur.rain),hour=Math.floor(clockMinutes/60); // sky off: only the weather's softening applies
+  softOn=!!softShadows?.frame({want:visualMode==='detail'&&gfx.on('shadows')&&camera.position.y>-20,draw:skyLit?s.shadowStrength>.12:hour>=6&&hour<20,settings:shadowSettings({strength:s.shadowStrength,softness:s.shadowSoftness}),roots:[car,vehicleArt,streetActors,mpGroup,placeMode?.actors],statics:[placeMode?.root],pressure:cityPressure,now,dt});
+  sunlight.shadow.intensity=skyLit?s.shadowStrength:1; // the single map, when that is what draws the shadows: cloud fades it too
+  shadow.material.opacity=softOn&&softShadows.drawing&&softShadows.every===1?.5:1; // the painted patch under the car: with a real shadow drawn every frame it only has to suggest the dark underside
  }
  function animate(now){requestAnimationFrame(animate);if(thamelActive||law.outcome||atlas.active){last=now;return;}if(doorTransition){setLens(52);car.visible=currentArt==='glb';try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;
  if(document.hasFocus()){cityPressure=Math.max(0,Math.min(16,cityPressure+(rawDt>.12?1:-1)));if(cityPressure>=8)cityBudget=2;else if(cityPressure===0)cityBudget=4;}
@@ -972,10 +1002,11 @@ function gateFrame(dt,now){
 }
 const mpGroup=new T.Group();scene.add(mpGroup);let mp=null;
 const wxGroup=new T.Group();scene.add(wxGroup);let weatherFx=null,weatherMod=null,weatherMode=new URLSearchParams(location.search).get('weather')||'auto',weatherLabelAt=0,weatherDay=0,lastClockSeen=-1;
-function weatherFrame(dt,now){if(!weatherFx)return;if(lastClockSeen>=0&&clockMinutes<lastClockSeen-720)weatherDay++;lastClockSeen=clockMinutes;const room=placeMode?.active?placeMode.place.id:'street',w=weatherMode==='auto'?weatherMod.weatherAt(weatherMod.seedOf(room),weatherDay*1440+clockMinutes):(weatherMod.PRESETS[weatherMode]||weatherMod.PRESETS.clear),cur=weatherFx.frame(dt,w,(snap?.position?.y??.9)-.88);const rainy=manualWet??weatherMod.wetFrom(weatherMode==='auto'?cur.rain:w.rain);
+function weatherFrame(dt,now){skyFrame(dt);weatherStep(dt,now);shadowFrame(dt,now);}
+function weatherStep(dt,now){if(!weatherFx)return;if(lastClockSeen>=0&&clockMinutes<lastClockSeen-720)weatherDay++;lastClockSeen=clockMinutes;const room=placeMode?.active?placeMode.place.id:'street',w=weatherMode==='auto'?weatherMod.weatherAt(weatherMod.seedOf(room),weatherDay*1440+clockMinutes):(weatherMod.PRESETS[weatherMode]||weatherMod.PRESETS.clear),cur=weatherFx.frame(dt,w,(snap?.position?.y??.9)-.88);const rainy=manualWet??weatherMod.wetFrom(weatherMode==='auto'?cur.rain:w.rain);
  if(rainy!==(surface==='wet')&&!doorTransition)toggleWet();
- scene.backgroundIntensity=skyLevel*(1-.58*cur.cloud);
- scene.backgroundBlurriness=.015+.32*cur.cloud;
+ // The photographed backdrop dims and blurs under cloud; the sky system paints its own.
+ if(!skyLit){scene.backgroundIntensity=skyLevel*(1-.58*cur.cloud);scene.backgroundBlurriness=.015+.32*cur.cloud;}
  if(now-weatherLabelAt>500){weatherLabelAt=now;$('#weather').textContent=weatherMod.label(clockMinutes/60,cur);}}
 async function placeController(){if(placeMode)return placeMode;const mod=await import('/place-mode.js');placeMode=mod.createPlaceMode({scene,renderer,camera,keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup,stopLayer]),obstacles,respawn:respawnVehicle,getClock:()=>clockMinutes});return placeMode;}
 async function choosePlace(id,opts={}){
@@ -992,7 +1023,7 @@ async function choosePlace(id,opts={}){
 loadWorld().then(refreshExits).catch(err=>console.warn('World graph unavailable',err));
 // Exhaust, dust, spray, motes, leaves, steam and the rest: one pooled buffer, stepped from present() (gfx-particles.js).
 var particles=null;if(!baseline)import('/gfx-particles.js').then(m=>{particles=m.createParticles({T,scene,group:wxGroup,camera,renderer,gfx,sunlight,hemi,quarter,presets:VEHICLE_PRESETS,query:location.search,state:()=>({car,snap,driving:!walking?.active,walk:walking?.active?walking.map():null,walkImpact:walking?.active?walking.impactSnapshot():null,vehicles:allObstacles(),place:placeMode?.active?placeMode:null,weather:weatherFx?.cur,wet:surface==='wet',minutes:clockMinutes})});}).catch(err=>{console.warn('Particles unavailable',err);gfx.report('particles',{ready:false,why:String(err?.message??err)});});
-(async()=>{const sel=$('#weather-mode');try{weatherMod=await import('/weather.js');weatherFx=weatherMod.createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group:wxGroup,audio:()=>gameAudio});}catch(err){console.warn('Weather unavailable',err);if(sel)sel.disabled=true;return;}
+(async()=>{const sel=$('#weather-mode');try{weatherMod=await import('/weather.js');weatherFx=weatherMod.createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group:wxGroup,audio:()=>gameAudio,lit:()=>!skyLit});}catch(err){console.warn('Weather unavailable',err);if(sel)sel.disabled=true;return;}
  if(sel){if([...sel.options].some(o=>o.value===weatherMode))sel.value=weatherMode;else weatherMode='auto';
  // Start in the requested weather. Later changes still blend over time.
  if(weatherMode!=='auto')Object.assign(weatherFx.cur,weatherMod.PRESETS[weatherMode]);

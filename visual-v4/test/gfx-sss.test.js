@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {PROFILES,profileFor,bakeThinness,smoothThinness,liftShadow} from '../public/gfx-sss.js';
+import {PROFILES,profileFor,bakeThinness,smoothThinness,liftShadow,liftSunShadow,liftSunPars} from '../public/gfx-sss.js';
 
 test('skin is picked on rigged characters only, and never for clothes or hair',()=>{
   for(const name of ['Body','Skin_tee','Skin_shirt','Skin_formal','Skin_original'])assert.equal(profileFor(name,'m007_body',true),'skin',name);
@@ -57,4 +57,16 @@ test("the second shadow lookup is spliced into Three's own light loop, or declin
   assert.ok(out.includes('vDirectionalShadowCoord[ i ] ) : 1.0;'),'the ordinary shadow stays');
   assert.equal(out.split('gfxSssThru').length,2,'spot and point lights are left alone');
   assert.equal(liftShadow('void main(){}'),null);assert.equal(liftShadow(undefined),null);
+});
+
+test('the cascaded sun gets the same second lookup, in both the built-in sampler and the soft one',async()=>{
+  const dir='../../visual-v2/node_modules/three/src/renderers/shaders/ShaderChunk/',read=name=>readFileSync(new URL(dir+name+'.glsl.js',import.meta.url),'utf8');
+  const loop=liftSunShadow(liftShadow(read('lights_fragment_begin')));
+  assert.ok(loop.includes('gfxSssThru = directLight.color * ( ( directLight.visible && receiveShadow ) ? getSunShadow( sunShadowMap[ i ], sunLightShadow, UNROLLED_LOOP_INDEX ) : 1.0 );'));
+  assert.ok(loop.indexOf('gfxSssSunOff = inverseTransformDirection')<loop.indexOf('gfxSssThru = directLight.color * ( ( directLight.visible && receiveShadow ) ? getSunShadow'));
+  assert.equal(loop.split('gfxSssThru').length,3,'one for the plain sun, one for the cascaded sun');
+  assert.equal(loop.split('getSunShadow(').length,3,'the ordinary cascaded shadow stays');
+  const pars=read('shadowmap_pars_fragment'),{patchShadowChunk}=await import('../public/gfx-shadows.js');
+  for(const chunk of [pars,patchShadowChunk(pars)]){const out=liftSunPars(chunk);assert.ok(out.includes('( vSunShadowWorldPosition.xyz + gfxSssSunOff )'));assert.equal(out.replaceAll('( vSunShadowWorldPosition.xyz + gfxSssSunOff )','').includes('vSunShadowWorldPosition.xyz'),false);}
+  assert.equal(liftSunShadow('void main(){}'),null);assert.equal(liftSunPars('void main(){}'),null);
 });

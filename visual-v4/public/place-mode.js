@@ -92,6 +92,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
  const api={
   get lamps(){return state?.root.userData.lamps??[];},
   get terrain(){return state?.terrain??null;},get vehicles(){return state?.frame?.vehicles??[];},get people(){return state?.frame?.people??[];},
+  get actors(){return pedestrians.group;},get root(){return state?.root??null;},
   get active(){return !!state;},get place(){return state?.place??null;},get spawns(){return state?.spawns??[];},get summary(){return state?.summary??'';},get busy(){return busy;},
   async list(){if(!index){const r=await fetch('/places/index.json',{cache:'no-store'});if(!r.ok)throw Error('Places index unavailable');index=[...(await r.json()).places,VILLAGE];}return index;},
   async enter(id,{spawnIndex=0,at=null}={}){
