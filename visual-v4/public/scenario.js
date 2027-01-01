@@ -10,12 +10,12 @@ export const SCENARIOS=Object.freeze({
   startMinute:16*60+50, // the lamps begin to come on at 17:00 (cinematic.js lightAt)
   // The afternoon-to-night stretch runs faster than the ordinary clock, so that evening falls within one sitting.
   pace:2.7,paceUntil:20*60+15,
-  spawn:Object.freeze({x:78,z:-129,heading:-.25}),
+  spawn:Object.freeze({x:77.55,z:-123.4,heading:0}),
   // The way in to the hand-built lane (Loom, Summit, Padma Spa, Pulse): a signed doorway on the east kerb of Amrit Marg.
   gate:Object.freeze({x:56.29,z:-44.37,face:-1.907,reach:2.6,label:'Loom lane'}),
   // Way points for the automated playthrough: the northbound (left-hand) lane of Amrit Marg, which is clear of
   // house corners all the way, ending at the kerb just short of the gate; then on north after dark.
-  route:Object.freeze([[78,-129],[77.5,-120.4],[78.4,-111.6],[79.4,-102.6],[79.3,-93.3],[77.8,-84.5],[73.2,-76.2],[68.4,-68.6],[63.6,-61],[58,-53.8],[55.3,-47.9]]),
+  route:Object.freeze([[77.55,-123.4],[77.5,-117],[78.4,-111.6],[79.4,-102.6],[79.3,-93.3],[77.8,-84.5],[73.2,-76.2],[68.4,-68.6],[63.6,-61],[58,-53.8],[55.3,-47.9]]),
   onward:Object.freeze([[52.2,-39.4],[49.5,-31.9],[47.2,-24.4],[45.5,-16.6],[43.2,-8.8]]),
   // [clock minute, cloud, rain]: steady rain thins to drizzle, then a broken overcast, then a clearing night sky.
   sky:Object.freeze([[16*60+50,.86,.56],[17*60+40,.82,.36],[18*60+30,.72,.13],[19*60+15,.58,0],[20*60+15,.32,0],[22*60,.18,0]]),

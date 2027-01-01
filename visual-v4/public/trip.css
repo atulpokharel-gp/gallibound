@@ -12,5 +12,6 @@ body:has(#thamel-dialog) #trip-tracker,body:has(#boot-status[open]) #trip-tracke
 #trip-panel small{color:#cbdce6}
 @media (max-width:760px),(pointer:coarse){
  #trip-tracker{top:auto;bottom:calc(var(--floor) + 190px);font-size:12px}
+ #trip-prompt{bottom:auto;top:calc(var(--edge) + 108px)}
  body:has(#mission-tracker:not([hidden])) #trip-tracker{top:auto;bottom:calc(var(--floor) + 262px)}
 }

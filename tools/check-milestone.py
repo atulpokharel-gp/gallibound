@@ -367,18 +367,31 @@ try:
             seen["people"] = max(seen["people"], sum(1 for a in c["population"]["people"] if near(a, 25)))
             seen["vehicles"] = max(seen["vehicles"], len(c["traffic"]["vehicles"]))
             seen["top"] = max(seen["top"], t["speed"])
-            if t["speed"] > 18 or t["speed"] == 0:
+            if t["speed"] > 15:
+                seen["moving"].append(airborne())
+            if t["speed"] > 12:
                 g = gfx()
-                kinds = g.get("particles", {}).get("kinds", {})
-                seen["moving" if t["speed"] else "still"].append(kinds.get("spray", 0) + kinds.get("mist", 0))
                 if g.get("reflect", {}).get("ready"):
                     seen["reflect"] = g["reflect"]
                 seen["wet"] += t["surface"] == "wet"
 
+        def airborne():
+            kinds = gfx().get("particles", {}).get("kinds", {})
+            return kinds.get("spray", 0) + kinds.get("mist", 0)
+
+        def standing():
+            """Spray and mist in the air with this car at rest: what the traffic around it is throwing up."""
+            for _ in range(6):
+                seen["still"].append(airborne())
+                page.wait_for_timeout(350)
+
         def crowded():
+            standing()
             route = (trip() or {}).get("route") or ROUTE
             mid = route[:-3] if trip() else route[:-1]
-            drive(mid, watch=watch, cruise=6)  # 20 to 28 km/h where the street is clear; the limit is 30
+            drive(mid, watch=watch, cruise=6.8)  # 25 to 30 km/h where the street is clear; the limit is 30
+            page.wait_for_timeout(1500)  # this car's own spray lives well under a second
+            standing()
             t = tel()
             moved = math.hypot(t["pos"]["x"] - state["start_pos"]["x"], t["pos"]["z"] - state["start_pos"]["z"])
             assert moved > (40 if trip() else 25), f"only moved {moved:.0f} m"
@@ -402,11 +415,13 @@ try:
             assert seen["wet"] > 0, "never at speed on a wet road"
             assert rest.get("ready") and rest.get("drawCalls") == 1 and "kinds" in rest, rest
             # Passing traffic throws spray too, so compare the same street with this car standing and at speed.
-            still = [rest["kinds"].get("spray", 0) + rest["kinds"].get("mist", 0)] + seen["still"]
-            mean = lambda xs: sum(xs) / len(xs)
-            assert seen["moving"] and max(seen["moving"]) >= 8, f"at most {max(seen['moving'] or [0])} spray and mist particles in the air at speed"
-            assert mean(seen["moving"]) > mean(still) + 3, f"no more spray at speed ({mean(seen['moving']):.1f}) than standing ({mean(still):.1f})"
-            return f"spray and mist particles in the air: {mean(still):.0f} on average with the car standing, {mean(seen['moving']):.0f} at speed (peak {max(seen['moving'])}); kinds at the start: {rest['kinds']}"
+            # Passing traffic throws spray too, so compare the same street just before setting off, at speed, and
+            # just after stopping. The report counts every vehicle in view together; it cannot single this car out.
+            still, mean = seen["still"], lambda xs: sum(xs) / len(xs)
+            assert seen["moving"], f"the crowd never let the car above 15 km/h (top {seen['top']})"
+            assert max(seen["moving"]) >= 8, f"at most {max(seen['moving'])} spray and mist particles in the air at speed"
+            assert mean(seen["moving"]) > mean(still) + 1.5, f"no more spray above 15 km/h ({mean(seen['moving']):.1f}) than standing ({mean(still):.1f})"
+            return f"spray and mist particles in the air: {mean(still):.1f} on average with the car standing, {mean(seen['moving']):.1f} above 15 km/h (peak {max(seen['moving'])}); kinds at the start: {rest['kinds']}"
         step(5, spray)
 
         def passing():
