@@ -109,6 +109,27 @@ test('the road stays drivable: a car crosses every pothole and heave on the main
  assert.equal(snap.damage.impactCount,0,'or damaged');
 });
 
+test('a pothole taken at speed is felt, gently, by every kind of vehicle',async()=>{
+ const relief=street(),hole=relief.features.filter(f=>f.kind==='pothole').sort((a,b)=>a.v-b.v)[0];
+ for(const preset of ['sedan','motorcycle','rickshaw','bus']){
+  const cross=async ground=>{
+   const sim=await createVehicleSimulation({preset,spawn:{x:hole.x+(preset==='motorcycle'||preset==='rickshaw'?0:.78),y:1.2,z:hole.z-90,heading:0},ground,groundSize:900});
+   let snap,minY=Infinity,maxY=-Infinity,tilt=0;
+   for(let i=0;i<3000&&!(snap?.position.z>hole.z+14);i++){
+    snap=sim.step(1/60,{throttle:snap&&snap.speedMps>13?0:1});
+    if(snap.position.z>hole.z-6){minY=Math.min(minY,snap.position.y);maxY=Math.max(maxY,snap.position.y);const q=snap.rotation;tilt=Math.max(tilt,Math.abs(2*(q.y*q.z+q.w*q.x)),Math.abs(2*(q.x*q.y-q.w*q.z)));}
+   }
+   sim.dispose();return {moved:maxY-minY,tilt,snap};
+  };
+  const flat=await cross(null),holed=await cross({height:(x,z)=>relief.height(x,z),grip:()=>1});
+  assert.ok(holed.snap.position.z>hole.z+14,preset+' got past it');
+  assert.ok(holed.moved>flat.moved+.004,preset+' felt it: body moved '+(holed.moved*1000).toFixed(1)+' mm against '+(flat.moved*1000).toFixed(1)+' on the flat');
+  assert.ok(holed.moved<.09&&holed.tilt<.08,preset+' was not thrown: '+(holed.moved*1000).toFixed(1)+' mm, tilt '+holed.tilt.toFixed(3));
+  assert.equal(holed.snap.damage.impactCount,0,preset+' took no damage');
+  assert.ok(Math.abs(holed.snap.position.x-flat.snap.position.x)<.4,preset+' kept its line');
+ }
+});
+
 test('the physics asks the shared ground by default, and is flat when the feature is off',async()=>{
  const relief=street(),hole=relief.features.find(f=>f.kind==='pothole');
  assert.equal(roadGround.height(hole.x,hole.z),0);assert.equal(roadGround.grip(0,0,20),1);

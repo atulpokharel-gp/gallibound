@@ -365,7 +365,10 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
         let puddle=1;
         if(ground){
           const at=rotate(bodyTurn,mounts[i]),wx=bodyAt.x+at.x,wz=bodyAt.z+at.z,lift=clamp(num(ground.height(wx,wz)),-.12,.12);
-          if(lift!==wheelLift[i]){wheelLift[i]=lift;car.setWheelChassisConnectionPointCs(i,{x:mounts[i].x,y:mounts[i].y-lift,z:mounts[i].z});}
+          const rise=lift-wheelLift[i];
+          if(rise){wheelLift[i]=lift;car.setWheelChassisConnectionPointCs(i,{x:mounts[i].x,y:mounts[i].y-lift,z:mounts[i].z});}
+          // A wheel climbing an edge at speed knocks the body upwards; the wheels here have no mass of their own to do it.
+          if(rise>0&&grounded)chassis.applyImpulseAtPoint({x:0,y:Math.min(2.2,rise/fixed*.35)*mass/4*(spec.bike?.4:1),z:0},{x:wx,y:bodyAt.y+at.y,z:wz},true);
           puddle=clamp(num(ground.grip(wx,wz,speed),1),.2,1);
         }
         const tyreCompound=(spec.traction??1)*puddle;

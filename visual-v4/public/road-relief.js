@@ -150,7 +150,7 @@ export function stepWater(state,dt,{rain=0,sun=0,cloud=0,manual=false}={}){
 // a pothole is under the line first and is the last to drain. Water does not stand on a hill either: the rank
 // also rises with the slope (slopeRank), so by an 8% grade nothing floods. deep: water this deep costs a tyre
 // all the grip standing water can cost it.
-export const PUDDLE={rank:12,lo:.14,cover:.44,deep:.03,slip:.3,plane:.35,slope:300};
+export const PUDDLE={rank:28,lo:.14,cover:.44,deep:.03,slip:.3,plane:.35,slope:300};
 // gx, gz: the ground's gradient (rise over run) east and south.
 export const slopeRank=(gx,gz)=>clamp((1-1/Math.hypot(1,gx,gz))*PUDDLE.slope);
 export const floodLine=(wet,cover=PUDDLE.cover)=>mix(PUDDLE.lo,cover,clamp(wet));

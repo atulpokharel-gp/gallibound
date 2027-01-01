@@ -13,6 +13,7 @@ import {occlusionField,footprintMask} from './gfx-ao.js';
 import {surfaceTextures} from './gfx-surface.js';
 import {setWetnessSource,reflectState,puddleRank} from './gfx-reflect.js';
 import {due} from './gfx-particles.js';
+import {kantiJunction} from './kanti-path.js';
 import {CELL,RELIEF_GLSL,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack} from './road-relief.js';
 
 export const ROAD={depth:.075,micro:.006,near:14,far:26,edgeReach:1.8,vergeReach:2.4,texel:.4,fieldMax:2048,crack:512,markLife:50,markLift:.055,ripples:8,rippleLife:2.2};
@@ -271,9 +272,18 @@ export function createRoadFx({scene,group=scene,camera,quarter=null,state,partic
   geo.setDrawRange(0,Math.min(skid.laid,skid.segments)*6);marksLaid++;
  }
 
- // Noise for the wear, stains and dust (small, baked once), and the asphalt grain the parallax walks over.
- try{noiseTex=tex(bakeMacro(128),128,128,T.RGBAFormat,T.UnsignedByteType,true,true);shared.roadNoise.value=noiseTex;}catch(err){console.warn('Road noise skipped',err);}
- surfaceTextures('asphalt').then(set=>{if(R&&set?.packed)shared.roadMicro.value=set.packed;}).catch(()=>{});
+ // What only the full surface reads is made the first time a level asks for it, so low and balanced never
+ // pay for it: noise for the wear, stains and dust, the asphalt grain the parallax walks over, the crack
+ // lines (a few milliseconds a frame until done) and the world's edge field.
+ let dressed=false,fieldFor=null;
+ function dressUp(){
+  if(!dressed){dressed=true;
+   try{noiseTex=tex(bakeMacro(128),128,128,T.RGBAFormat,T.UnsignedByteType,true,true);shared.roadNoise.value=noiseTex;}catch(err){console.warn('Road noise skipped',err);}
+   surfaceTextures('asphalt').then(set=>{if(R&&set?.packed)shared.roadMicro.value=set.packed;}).catch(()=>{});
+  }
+  if(crack&&crack.step(3)){crackTex=tex(crack.bytes,ROAD.crack,ROAD.crack,T.RedFormat,T.UnsignedByteType,true,true);shared.roadCrack.value=crackTex;crack=null;}
+  if(world&&fieldFor!==world.id){fieldFor=world.id;bakeField(world);}
+ }
 
  // Does the GPU's height agree with the physics'? Draw the shader's own function over each of a few features
  // and read it back. Worst difference in millimetres; null if it could not be read.
@@ -318,9 +328,11 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
  const onRoad=(x,z)=>{if(!fieldBytes)return false;const i=Math.floor((x-fieldRect.minX)/(fieldRect.maxX-fieldRect.minX)*fieldSize),j=Math.floor((z-fieldRect.minZ)/(fieldRect.maxZ-fieldRect.minZ)*fieldSize);return i>=0&&j>=0&&i<fieldSize&&j<fieldSize&&fieldBytes[(j*fieldSize+i)*2]<255;};
  // Water standing at a point of the road, in metres: what the shader floods, asked of the same numbers.
  function depthAt(x,z){
-  const wet=R.water.wet;if(!relief||!(wet>.02)||!live()||!onRoad(x,z))return 0;
+  const wet=R.water.wet;if(!relief||!(wet>.02)||!live())return 0;
   let rank=.5;
-  if(R.mirror){const t=world.terrain;rank=(puddleRank(x,z)??.5)+(t?slopeRank(t.height(x+.5,z)-t.height(x-.5,z),t.height(x,z+.5)-t.height(x,z-.5)):0);}
+  if(R.mirror){
+   if(!onRoad(x,z))return 0; // the mirror's puddles lie on the whole road; without it only potholes hold water
+   const t=world.terrain;rank=(puddleRank(x,z)??.5)+(t?slopeRank(t.height(x+.5,z)-t.height(x-.5,z),t.height(x,z+.5)-t.height(x,z-.5)):0);}
   return waterDepth(wet,relief.height(x,z),rank);
  }
  R.depthAt=depthAt;
@@ -330,11 +342,13 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
  function survey(S){
   const id=S.place?S.place.place.id:'street';if(world?.id===id)return;
   const place=S.place?.place,at=S.snap?.position??S.car?.position;
-  world=S.place?{id,half:place.half,terrain:S.place.terrain??null,roads:place.roads,avoid:[]}:quarter?streetWorld(quarter):{id,half:250,terrain:null,roads:[],avoid:[]};
+  // A district's hand-built junction paints its own crossings and stop lines: no holes under those.
+  const built=S.place?kantiJunction(place):null;
+  world=S.place?{id,half:place.half,terrain:S.place.terrain??null,roads:place.roads,avoid:built?[{x:built.spawn.x,z:built.spawn.z,r:30}]:[]}:quarter?streetWorld(quarter):{id,half:250,terrain:null,roads:[],avoid:[]};
   relief=buildRelief({roads:world.roads,half:world.half,seed:id==='street'?7:[...id].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))|0,11)&0xffff,spawn:at?{x:at.x,z:at.z}:null,avoid:world.avoid});
   gridTex?.dispose();gridTex=tex(relief.grid,relief.n,relief.n,T.RGBAFormat,T.FloatType,false);
   shared.roadGrid.value=gridTex;shared.roadG.value.set(world.half,1/CELL,relief.n,0);
-  bakeField(world);skid.clear();geo.setDrawRange(0,0);for(const t of tracks)t.lift();wheels.length=0;
+  fieldFor=null;fieldBytes=null;fieldMs=0;shared.roadEdge.value=none.edge;skid.clear();geo.setDrawRange(0,0);for(const t of tracks)t.lift();wheels.length=0;
   for(const v of shared.roadRip.value)v.set(0,0,0,0);
   R.apply();agree=live()?selfCheck():null;
  }
@@ -375,13 +389,13 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
   try{
    const S=state(),rain=S.weather?.rain??0,minutes=S.minutes??720;
    survey(S);
-   if(crack&&crack.step(3)){crackTex=tex(crack.bytes,ROAD.crack,ROAD.crack,T.RedFormat,T.UnsignedByteType,true,true);shared.roadCrack.value=crackTex;crack=null;}
    // One wetness for the whole game: rain fills it, sun and clear sky empty it.
    if(pinned===null)stepWater(R.water,dt,{rain,sun:sunAt(minutes),cloud:S.weather?.cloud??0,manual:!!S.wet&&rain<=.3});
    const wet=R.water.wet,dusty=Math.max(0,1-2.2*R.water.mud);
    shared.roadW.value.set(wet,R.water.mud,clock,dusty*dusty*(3-2*dusty));
    if(R.mirror!==mirror())refresh(); // the reflection came or went: the puddle code moves with it
    const on=live();
+   if(on&&tier()==='full')dressUp();
    if(on!==(roadGround.relief!==null))R.apply();
    marks.visible=on&&skid.laid>0;markMat.uniforms.uTime.value=clock;markMat.uniforms.uWet.value=1-.6*Math.min(1,wet*1.4);
    const terrain=S.place?.terrain,ground=terrain?(x,z)=>terrain.height(x,z):()=>0;

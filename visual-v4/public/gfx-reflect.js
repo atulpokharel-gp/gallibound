@@ -374,11 +374,14 @@ export function renderReflection(scene,camera,{focus=null,terrain=null,rain=0,we
  }catch(err){fail('mirror pass failed',err);}
 }
 export const reflectState=()=>S?{wetness:S.wetness,mode:S.mode,planeY:S.planeY,live:live()&&!!S.puddle,patched:live()}:null;
-// The puddle mask as the road shader reads it (wetSurface), for code that has to know where the water is:
-// 0 the lowest ground .. 1 the highest, or null until the mask is baked. tile: metres per repeat.
+// The puddle mask about as the road shader reads it (wetSurface) from a driver's distance, for code that has to
+// know where the water is: 0 the lowest ground .. 1 the highest, or null until the mask is baked. The shader
+// reads the mask through its mips, so this reads a quarter-size copy. tile: metres per repeat.
 export function puddleRank(x,z,tile=REFLECT.tile){
- const b=S?.bytes;if(!b)return null;
- const tap=(u,v,c)=>{const fx=u*PUDDLE_SIZE-.5,fy=v*PUDDLE_SIZE-.5,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,at=(i,j)=>b[((((j%PUDDLE_SIZE)+PUDDLE_SIZE)%PUDDLE_SIZE)*PUDDLE_SIZE+((i%PUDDLE_SIZE)+PUDDLE_SIZE)%PUDDLE_SIZE)*4+c]/255;
+ if(!S?.bytes)return null;
+ const n=PUDDLE_SIZE/4;
+ if(!S.small){S.small=new Float32Array(n*n*2);for(let j=0;j<n;j++)for(let i=0;i<n;i++)for(let c=0;c<2;c++){let sum=0;for(let v=0;v<4;v++)for(let u=0;u<4;u++)sum+=S.bytes[((j*4+v)*PUDDLE_SIZE+i*4+u)*4+c];S.small[(j*n+i)*2+c]=sum/(16*255);}}
+ const b=S.small,tap=(u,v,c)=>{const fx=u*n-.5,fy=v*n-.5,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,at=(i,j)=>b[((((j%n)+n)%n)*n+((i%n)+n)%n)*2+c];
   return (at(x0,y0)*(1-tx)+at(x0+1,y0)*tx)*(1-ty)+(at(x0,y0+1)*(1-tx)+at(x0+1,y0+1)*tx)*ty;};
  return tap(x/tile,z/tile,0)*.64+tap(z/tile*2.71+.37,-x/tile*2.71+.37,1)*.36;
 }
