@@ -68,6 +68,7 @@ const assets=new Map([
 ['/gfx-post.js',['./public/gfx-post.js','text/javascript']],
 ['/gfx-reflect.js',['./public/gfx-reflect.js','text/javascript']],
 ['/gfx-road.js',['./public/gfx-road.js','text/javascript']],
+['/gfx-road-worker.js',['./public/gfx-road-worker.js','text/javascript']],
 ['/road-relief.js',['./public/road-relief.js','text/javascript']],
 ['/gfx-sky.js',['./public/gfx-sky.js','text/javascript']],
 ['/gfx-shadows.js',['./public/gfx-shadows.js','text/javascript']],

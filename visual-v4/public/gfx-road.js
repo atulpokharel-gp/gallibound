@@ -8,13 +8,13 @@
 // parallax, the worn/fresh blend, cracks, patches, oil, gravel and dust. Whatever is drawn, the wheels feel:
 // the shader and vehicle-physics.js read the same grid, and if this feature is off both go flat together.
 // Shader patches are chained like those in gfx-surface.js and gfx-reflect.js, and compiled out when off.
-import {bakeMacro,fbm,worley,warp} from './gfx-noise.js';
+import {bakeMacro} from './gfx-noise.js';
 import {occlusionField,footprintMask} from './gfx-ao.js';
 import {surfaceTextures} from './gfx-surface.js';
 import {setWetnessSource,reflectState,puddleRank} from './gfx-reflect.js';
 import {due} from './gfx-particles.js';
 import {kantiJunction} from './kanti-path.js';
-import {CELL,RELIEF_GLSL,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack} from './road-relief.js';
+import {CELL,RELIEF_GLSL,crackBaker,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack} from './road-relief.js';
 
 export const ROAD={depth:.075,micro:.006,near:14,far:26,edgeReach:1.8,vergeReach:2.4,texel:.4,fieldMax:2048,crack:512,markLife:50,markLift:.055,ripples:8,rippleLife:2.2};
 const FULL=new Set(['detail','cinematic']),f=v=>v.toFixed(4);
@@ -47,7 +47,8 @@ varying vec3 vRoadW;
 float roadLow=0.,roadH=0.,roadM=.5;vec2 roadQ=vec2(0.),roadGr=vec2(0.),roadUvS=vec2(0.);vec4 roadC=vec4(0.);
 ${RELIEF_GLSL}
 // How far below the road plane the surface is at p, 0..1 of the deepest it goes: potholes, and the grain of the asphalt.
-float roadDepth(vec2 p,float lod){vec2 g;return clamp(((1.-textureLod(roadMicro,p*.62,lod).a)*${f(ROAD.micro)}-roadHeight(roadCellAt(p),p,g)*roadG.w)/${f(ROAD.depth)},0.,1.);}
+// Leaves what it read at p (cell, height, slope, grain) in the globals, so the last step need not be read twice.
+float roadDepth(vec2 p,float lod){roadC=roadCellAt(p);roadH=roadHeight(roadC,p,roadGr)*roadG.w;roadGr*=roadG.w;roadM=textureLod(roadMicro,p*.62,lod).a;return clamp(((1.-roadM)*${f(ROAD.micro)}-roadH)/${f(ROAD.depth)},0.,1.);}
 // Rings spreading from where a tyre (or a foot) went into the water.
 vec2 roadRipple(vec2 p){
  vec2 r=vec2(0.);
@@ -67,9 +68,9 @@ const ENTER_FULL=`
 #ifdef USE_MAP
  vec2 gUx=dFdx(vMapUv),gUy=dFdy(vMapUv);
 #endif
- float gF=(1.-smoothstep(${f(ROAD.near)},${f(ROAD.far)},gD))*smoothstep(.07,.2,gV.y),gLod=clamp(log2(gD*.21),0.,6.);
+ float gF=(1.-smoothstep(${f(ROAD.near)},${f(ROAD.far)},gD))*smoothstep(.07,.2,gV.y),gLod=clamp(log2(gD*.21),0.,6.),gL=0.;
  if(gF>.01){
-  vec2 gS=-gV.xz/max(gV.y,.2)*${f(ROAD.depth)}*gF,gX=gP;float gL=0.,gPl=0.,gPd=0.,gDd=0.;
+  vec2 gS=-gV.xz/max(gV.y,.2)*${f(ROAD.depth)}*gF,gX=gP;float gPl=0.,gPd=0.,gDd=0.;
   for(int i=0;i<6;i++){gDd=roadDepth(gX,gLod);if(gL>=gDd)break;gPl=gL;gPd=gDd;gL+=.2;gX=gP+gS*gL;}
   float gA=gDd-gL,gB=gPd-gPl;roadQ=gP+gS*max(0.,gL-.2*clamp(gA/(gA-gB-1e-5),0.,1.));
 #ifdef USE_MAP
@@ -78,7 +79,8 @@ const ENTER_FULL=`
   if(abs(gDet)>1e-12){vec2 gJ=vec2(gM.x*gAy.y-gM.y*gAy.x,gAx.x*gM.y-gAx.y*gM.x)/gDet;roadUvS=gJ.x*gUx+gJ.y*gUy;}
 #endif
  }
- roadC=roadCellAt(roadQ);roadH=roadHeight(roadC,roadQ,roadGr)*roadG.w;roadGr*=roadG.w;roadM=textureLod(roadMicro,roadQ*.62,gLod).a;}
+ if(gF<=.01||gL>0.)roadDepth(roadQ,gLod); // flat ground stops on its first step, and that read stands
+}
 #define vMapUv (vMapUv+roadUvS)
 #define vNormalMapUv (vNormalMapUv+roadUvS)
 #define vRoughnessMapUv (vRoughnessMapUv+roadUvS)
@@ -109,6 +111,7 @@ ${wetHook(own)}}`,
 {vec2 gQ=roadQ;vec4 gN1=texture2D(roadNoise,gQ*.043+vec2(.13,.71)),gN2=texture2D(roadNoise,vec2(gQ.y,-gQ.x)*.117+.37);
 vec2 gE=texture2D(roadEdge,(gQ-roadE.xy)*roadE.zw).rg;float gEdge=sqrt(gE.r);
 // Worn against fresh: traffic polishes the tops of the grains first, so the blend follows the height.
+float gSp=texture2D(roadMicro,gQ*1.63+vec2(.3,.61)).a; // loose stones: the same speckle serves the rim and the edge
 float gWear=smoothstep(.4,.62,gN1.r*.6+gN2.a*.4+(roadM-.5)*.5);
 diffuseColor.rgb*=mix(vec3(.74,.76,.8),vec3(1.14,1.11,1.05),gWear);roughnessFactor*=mix(1.06,.88,gWear);
 float gIn=0.;
@@ -131,9 +134,9 @@ ${HOLE}
 // A pothole is down to the base course: paler, stony, with loose chippings round the rim.
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.066,.05)*(.45+1.1*roadM),gHole*.85)*(1.-.25*gHole)*(1.-.6*gWall);roughnessFactor=mix(roughnessFactor,1.,gHole);
 float gRim=roadC.w<0.?(1.-smoothstep(1.,1.3,length(gQ-roadC.xy)/roadC.z))*(1.-gHole):0.;
-diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.25*gRim),vec3(.17,.155,.135),gRim*step(.55,texture2D(roadMicro,gQ*1.9+.3).a)*.85);
+diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.25*gRim),vec3(.17,.155,.135),gRim*step(.55,gSp)*.85);
 // Gravel washed to the edges, and the dust that settles there in dry weather.
-float gGr=smoothstep(.6,.95,gEdge+(gN2.a-.5)*.4)*step(.42,texture2D(roadMicro,gQ*1.37+.61).a);
+float gGr=smoothstep(.6,.95,gEdge+(gN2.a-.5)*.4)*step(.42,gSp);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.148,.128)*(.5+roadM),gGr*.8);roughnessFactor=mix(roughnessFactor,1.,gGr);
 float gDust=roadW.w*(.07+.5*smoothstep(.3,.95,gEdge*.9+(gN1.g-.5)*.8));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.168,.125),gDust);roughnessFactor=mix(roughnessFactor,1.,gDust*.6);
@@ -216,24 +219,6 @@ export function configureRoad({T,gfx,renderer}){
 // For other effects: how wet the world is, and the depth of water (metres) standing at a point on the road.
 export const roadWater=()=>R?{wet:R.water.wet,mud:R.water.mud,depthAt:R.depthAt}:{wet:0,mud:0,depthAt:()=>0};
 
-// Thin dark lines for the crack texture: the borders of a warped cell pattern, broken into runs, plus finer
-// hairlines. step(ms) works for about that long and returns true once bytes is complete.
-function crackBaker(size){
- const bytes=new Uint8Array(size*size),wx=warp((x,y)=>fbm(x,y,4,4,611,2),1,4,4,612),gap=(x,y,p,seed)=>{const f1=worley(x,y,p,p,seed,.9);return worley.f2-f1;};let y=0;
- return {bytes,step(ms=Infinity){
-  const t0=performance.now();
-  for(;y<size;y++){
-   if(performance.now()-t0>ms)return false;
-   for(let x=0;x<size;x++){
-    const u=x/size,v=y/size,b=.35*(wx(u*4,v*4)-.5),run=fbm(u*5,v*5,5,5,621,3);
-    const wide=(1-Math.min(1,gap(u*9+b,v*9-b,9,631)/.05))*Math.min(1,Math.max(0,(run-.44)/.1)),fine=(1-Math.min(1,gap(u*23-b,v*23+b,23,641)/.09))*Math.min(1,Math.max(0,(.5-run)/.1))*.55;
-    bytes[y*size+x]=Math.round(255*Math.max(0,wide,fine));
-   }
-  }
-  return true;
- }};
-}
-
 // The hand-built street's roads, as asan-city.js lays them; the first is the long plane drive.js makes itself
 // (11.5 m x 176 m about z = 51). Its speed humps, crossing and bollards are left clear.
 function streetWorld(quarter){
@@ -255,7 +240,7 @@ void main(){float s=abs(vSide),a=vA*uWet*(1.-smoothstep(45.,75.,vDist))*(1.-smoo
 export function createRoadFx({scene,group=scene,camera,quarter=null,state,particles=()=>null,query=''}){
  if(!R)return {frame(){},dispose(){}};
  const {T,gfx,renderer,tex,none,shared}=R,asked=new URLSearchParams(query).get('gfxwet'),pinned=asked!==null&&asked!==''&&Number.isFinite(Number(asked))?Math.min(1,Math.max(0,Number(asked))):null;
- let world=null,relief=null,field=null,fieldBytes=null,fieldSize=0,fieldRect=null,gridTex=null,crack=crackBaker(ROAD.crack),crackTex=null,noiseTex=null;
+ let world=null,relief=null,field=null,fieldBytes=null,fieldSize=0,fieldRect=null,gridTex=null,crack=null,crackTex=null,noiseTex=null;
  let last=0,clock=0,reportAt=0,agree=null,fieldMs=0,marksLaid=0,ripple=0,rippleCount=0,failed='';
  const skid=createSkidBuffer(),tracks=[],wheels=[],walkRip={at:0,x:0,z:0},rnd=(()=>{let s=977;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};})(),Rn=(a,b)=>a+(b-a)*rnd();
  if(pinned!==null)R.water.wet=R.water.mud=pinned;
@@ -276,12 +261,17 @@ export function createRoadFx({scene,group=scene,camera,quarter=null,state,partic
  // pay for it: noise for the wear, stains and dust, the asphalt grain the parallax walks over, the crack
  // lines (a few milliseconds a frame until done) and the world's edge field.
  let dressed=false,fieldFor=null;
+ function cracked(bytes){if(crackTex||!R)return;crackTex=tex(bytes,ROAD.crack,ROAD.crack,T.RedFormat,T.UnsignedByteType,true,true);shared.roadCrack.value=crackTex;}
  function dressUp(){
   if(!dressed){dressed=true;
+   // The crack lines take most of a second to work out: a worker does it, or failing that this thread, a
+   // few milliseconds a frame.
+   try{const w=new Worker('/gfx-road-worker.js',{type:'module'});w.onmessage=({data})=>{cracked(data);w.terminate();};w.onerror=()=>{w.terminate();crack??=crackBaker(ROAD.crack);};w.postMessage(ROAD.crack);}
+   catch{crack=crackBaker(ROAD.crack);}
    try{noiseTex=tex(bakeMacro(128),128,128,T.RGBAFormat,T.UnsignedByteType,true,true);shared.roadNoise.value=noiseTex;}catch(err){console.warn('Road noise skipped',err);}
    surfaceTextures('asphalt').then(set=>{if(R&&set?.packed)shared.roadMicro.value=set.packed;}).catch(()=>{});
   }
-  if(crack&&crack.step(3)){crackTex=tex(crack.bytes,ROAD.crack,ROAD.crack,T.RedFormat,T.UnsignedByteType,true,true);shared.roadCrack.value=crackTex;crack=null;}
+  if(crack&&crack.step(3)){cracked(crack.bytes);crack=null;}
   if(world&&fieldFor!==world.id){fieldFor=world.id;bakeField(world);}
  }
 
@@ -409,7 +399,7 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
     // The nearest pothole to the car, as [east, south] metres from it: where a check should point its camera.
     let near;if(at&&relief){let best=1e9;for(const q of relief.features)if(q.kind==='pothole'){const d=Math.hypot(q.x-at.x,q.z-at.z);if(d<best){best=d;near=[Math.round((q.x-at.x)*10)/10,Math.round((q.z-at.z)*10)/10];}}}
     gfx.report('road',{ready:on,tier:on?tier():undefined,world:world?.id,near,potholes:c.pothole,heaves:c.heave,patches:c.patch,stains:c.oil,agreeMm:agree??undefined,puddles:on?(R.mirror?'reflect':'own'):undefined,
-     wet:Math.round(wet*100)/100,mud:Math.round(R.water.mud*100)/100,underCarMm:at?Math.round(depthAt(at.x,at.z)*1000):undefined,marks:Math.min(skid.laid,skid.segments),ripples:rippleCount,fieldMs,cracks:!crack,why:R.broken||undefined});
+     wet:Math.round(wet*100)/100,mud:Math.round(R.water.mud*100)/100,underCarMm:at?Math.round(depthAt(at.x,at.z)*1000):undefined,marks:Math.min(skid.laid,skid.segments),ripples:rippleCount,fieldMs,cracks:!!crackTex,why:R.broken||undefined});
    }
   }catch(err){
    // Never let a bad frame here stop the game drawing: go flat and say why.

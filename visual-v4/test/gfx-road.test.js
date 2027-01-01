@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {CELL,RELIEF,RELIEF_BODY,cellHeight,buildRelief,junctions,roadGround,WATER,dryRate,stepWater,sunAt,wetTarget,PUDDLE,floodLine,waterDepth,slopeRank,skidStrength,createSkidBuffer,createSkidTrack} from '../public/road-relief.js';
+import {CELL,RELIEF,RELIEF_BODY,cellHeight,buildRelief,junctions,roadGround,WATER,dryRate,stepWater,sunAt,wetTarget,PUDDLE,floodLine,waterDepth,slopeRank,crackBaker,skidStrength,createSkidBuffer,createSkidTrack} from '../public/road-relief.js';
 import {createQuarter} from '../public/asan-city.js';
 import {createVehicleSimulation} from '../public/vehicle-physics.js';
 import {FEATURES,createGfx} from '../public/gfx.js';
@@ -207,4 +207,16 @@ test('junctions are where roads share a point',()=>{
  const j=junctions([{p:[[0,0],[10,0]]},{p:[[10,0],[10,10]]},{p:[[50,50],[60,50]]}]);
  assert.deepEqual(j,[{x:10,z:0}]);
  assert.ok(junctions(quarter.roads).length>10);
+});
+
+test('the crack texture: thin lines on a mostly clean field, the same whether baked at once or in slices',()=>{
+ const whole=crackBaker(96);assert.equal(whole.step(),true);
+ const sliced=crackBaker(96);let turns=0;while(!sliced.step(.5)&&turns<1e5)turns++;
+ assert.deepEqual(sliced.bytes,whole.bytes);
+ const lines=whole.bytes.filter(v=>v>128).length/whole.bytes.length,clean=whole.bytes.filter(v=>v===0).length/whole.bytes.length;
+ assert.ok(lines>.005&&lines<.2,'share of crack: '+lines);assert.ok(clean>.6,'share untouched: '+clean);
+ // It tiles: the two edges of the texture meet.
+ let jump=0;for(let y=0;y<96;y++)jump+=Math.abs(whole.bytes[y*96]-whole.bytes[y*96+95]);
+ let inner=0;for(let y=0;y<96;y++)inner+=Math.abs(whole.bytes[y*96+40]-whole.bytes[y*96+41]);
+ assert.ok(jump<inner*3+600,'seam '+jump+' against '+inner+' inside');
 });

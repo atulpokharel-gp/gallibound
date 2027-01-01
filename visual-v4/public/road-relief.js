@@ -5,7 +5,7 @@
 // One height function serves both sides. The features live in a grid of CELL-metre cells, one feature a cell and
 // each wholly inside its cell, so a lookup is one cell read: reliefAt() here for the wheels, RELIEF_GLSL in the
 // shader for the picture, both from the same Float32Array.
-import {hash2} from './gfx-noise.js';
+import {hash2,fbm,worley,warp} from './gfx-noise.js';
 
 export const CELL=4;
 // Depths in metres. Gentle on purpose: a raycast wheel takes these without bottoming out (travel is .19 m).
@@ -158,6 +158,25 @@ export const floodLine=(wet,cover=PUDDLE.cover)=>mix(PUDDLE.lo,cover,clamp(wet))
 export function waterDepth(wet,relief=0,rank=.5,cover=PUDDLE.cover){
  if(!(wet>.02))return 0;
  return Math.max(0,(floodLine(wet,cover)-rank)/PUDDLE.rank-relief)*smooth(clamp(wet/.1));
+}
+
+// ---- Cracks ----
+// Thin dark lines for the crack texture: the borders of a warped cell pattern, broken into runs, plus finer
+// hairlines. step(ms) works for about that long and returns true once bytes is complete.
+export function crackBaker(size){
+ const bytes=new Uint8Array(size*size),wx=warp((x,y)=>fbm(x,y,4,4,611,2),1,4,4,612),gap=(x,y,p,seed)=>{const f1=worley(x,y,p,p,seed,.9);return worley.f2-f1;};let y=0;
+ return {bytes,step(ms=Infinity){
+  const t0=performance.now();
+  for(;y<size;y++){
+   if(performance.now()-t0>ms)return false;
+   for(let x=0;x<size;x++){
+    const u=x/size,v=y/size,b=.35*(wx(u*4,v*4)-.5),run=fbm(u*5,v*5,5,5,621,3);
+    const wide=(1-Math.min(1,gap(u*9+b,v*9-b,9,631)/.05))*Math.min(1,Math.max(0,(run-.44)/.1)),fine=(1-Math.min(1,gap(u*23-b,v*23+b,23,641)/.09))*Math.min(1,Math.max(0,(.5-run)/.1))*.55;
+    bytes[y*size+x]=Math.round(255*Math.max(0,wide,fine));
+   }
+  }
+  return true;
+ }};
 }
 
 // ---- Tyre marks ----
