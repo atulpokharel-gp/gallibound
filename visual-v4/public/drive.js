@@ -2,7 +2,8 @@ import {createQuarter,buildQuarter,junction} from './asan-city.js';
 import {createPolice,serviceSites} from './police.js';
 import {createCinematic} from './cinematic.js';
 import {createGfx} from './gfx.js';
-import {configureSurfaces,dress,vary} from '/gfx-surface.js';
+import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
+import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
 import {createPoliceView} from './police-view.js';
 import {createAtlas} from './atlas.js';
 import {nearestRoadName} from './places.js';
@@ -84,7 +85,11 @@ dress(plasterTrim,'plaster',{normal:0});dress(shutter,'metal',{normal:0});dress(
 for(const m of [curb,gutter])dress(m,'concrete');for(const m of [drain,steel])dress(m,'metal');for(const m of [eave,timber])dress(m,'wood');for(const m of [cloth,red,green])dress(m,'cloth');
 for(let i=0,z=-35;z<138;i++,z+=2.5){if(junction(z))continue;for(const side of [-1,1]){B(curb,side*5.8,.045,z,.22,.09,2.48);B(gutter,side*5.50,.011,z,.23,.012,2.49);if(i%6===0){B(drain,side*5.50,.019,z,.25,.014,.58);for(let k=-2;k<=2;k++)B(dark,side*5.50,.027,z+k*.085,.21,.006,.027);}}if(i%2===0)B(white,0,.006,z,.105,.012,1.23);}
 const signs=['OLD TOWN HOMES','GUEST HOUSE','ASAN CHIYA','NAYA BAZAAR','MITHO MOMO','CIVIC OFFICE','CO-WORK SPACE','CLINIC','OFFICE COURT','RIVERSIDE HOMES','RESIDENCES','GARDEN COURT'];
-const obstacles=[],walkObstacles=[],quarter=createQuarter();
+const obstacles=[],walkObstacles=[],aoCards=[],aoLayer=new T.Group(),quarter=createQuarter();aoLayer.name='contact-shade';scene.add(aoLayer); // one group, so a mapped district hides the street's cards with the street
+// Contact shade for levels without the screen-space pass: walls darken towards the pavement, and the ground
+// darkens beside every building footprint (read when the map is first needed, so the whole quarter is in it).
+const streetField=groundField({minX:-quarter.half,minZ:-quarter.half,maxX:quarter.half,maxZ:quarter.half},()=>quarter.buildings.map(b=>b.p));
+for(const m of wallMaterials)shade(m,{kind:'wall'});for(const m of [road.material,pavingMat,floor.material])shade(m,{kind:'ground',field:streetField});
  const cityFacades=['#b58469','#bcad96','#a55f4b','#bba477','#93897e'].map((color,i)=>{
   const map=texture(256,256,g=>{
    g.fillStyle=color;g.fillRect(0,0,256,256);
@@ -106,9 +111,16 @@ const obstacles=[],walkObstacles=[],quarter=createQuarter();
     g.fillStyle='#373b3b';for(let y=206;y<256;y+=5)g.fillRect(j*85+4,y,77,1);
    }
   });
-  return vary(dress(new T.MeshLambertMaterial({map}),'plaster'),{kind:'wall',grimeHeight:2.2});
+  return shade(vary(dress(new T.MeshLambertMaterial({map}),'plaster'),{kind:'wall',grimeHeight:2.2}),{kind:'wall',reach:.9});
  });
- buildQuarter(quarter,B,{asphalt:vary(dress(mat(0x47494a),'asphalt'),{tone:.12,damp:.6}),edge:curb,paint:white,grass:vary(dress(mat(0x597344),'grass'),{tone:.2,damp:0}),water:dress(mat(0x326e84),'water'),facades:cityFacades,roof,wood:timber,leaf},obstacles);
+ buildQuarter(quarter,B,{asphalt:shade(vary(dress(mat(0x47494a),'asphalt'),{tone:.12,damp:.6}),{kind:'ground',field:streetField}),edge:shade(curb,{kind:'ground',field:streetField}),paint:white,grass:shade(vary(dress(mat(0x597344),'grass'),{tone:.2,damp:0}),{kind:'ground',field:streetField}),water:dress(mat(0x326e84),'water'),facades:cityFacades,roof,wood:timber,leaf},obstacles);
+// The builder knows where the facade is recessed or overhung, so on levels without screen-space occlusion it
+// lays thin cards there: black, fading downwards from the overhang (aoUnder), or a soft patch on the ground
+// (aoPatch). They are hidden whenever the screen-space pass is doing the same job.
+const aoUnder=new T.MeshBasicMaterial({map:texture(4,64,(g,w,h)=>{const f=g.createLinearGradient(0,0,0,h);f.addColorStop(0,`rgba(0,0,0,${AO.contact.recess})`);f.addColorStop(.35,`rgba(0,0,0,${AO.contact.recess*.42})`);f.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=f;g.fillRect(0,0,w,h);}),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const aoPatch=new T.MeshBasicMaterial({map:texture(64,64,(g,w,h)=>{const d=g.createImageData(w,h),e=t=>{const k=Math.min(1,Math.min(t,1-t)/.32);return k*k*(3-2*k);};for(let y=0;y<h;y++)for(let x=0;x<w;x++)d.data[(y*w+x)*4+3]=255*AO.contact.recess*.62*e((x+.5)/w)*e((y+.5)/h);g.putImageData(d,0,0);}),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+// top = the underside of whatever overhangs; the card hangs down from it, a few millimetres proud of `offset`.
+function underShade(side,z,top,width,drop,offset){if(!baseline)B(aoUnder,side*(8.4-offset),top-drop/2,z,.004,drop,width);}
 function faceBox(material,side,z,y,width,height,depth=.09,offset=.03){B(material,side*(8.4-offset),y,z,depth,height,width);}
 function windowBay(side,z,y,width,height,variant,lit){
  const border=variant===1?plasterTrim:timber;
@@ -120,6 +132,7 @@ function windowBay(side,z,y,width,height,variant,lit){
  if(variant!==1)faceBox(border,side,z,y+height*.18,width-.12,.065,.12,.17);
  faceBox(trim,side,z,y-height*.54,width+.24,.12,.23,.20);
  faceBox(variant===1?plasterTrim:eave,side,z,y+height*.55,width+.22,.16,.20,.17);
+ if(!lit)underShade(side,z,y+height*.49-.05,width-.12,.34,.118); // the glass sits back under its frame; a window that lights up at night is left alone
 }
 for(let side of [-1,1])for(let j=0;j<20;j++){
  const z=-30+j*8.6,office=z>=43&&z<86,market=z>=6&&z<43,h=office?9.7+r()*2.2:7.1+r()*3.2,w=7.9,d=5+r()*3,x=side*(8.4+d/2),wall=office?wallMaterials[3+j%2]:wallMaterials[j%5];
@@ -127,6 +140,7 @@ for(let side of [-1,1])for(let j=0;j<20;j++){
  quarter.buildings.push({p:[[x-d/2,z-w/2],[x+d/2,z-w/2],[x+d/2,z+w/2],[x-d/2,z+w/2]],h});
  B(wall,x,h/2,z,w,h,d,Math.PI/2);B(roof,x,h+.08,z,d+.45,.17,w+.5);B(trim,x,h+.29,z,d+.30,.34,w+.18);
  faceBox(plasterTrim,side,z,.35,w,.65,.15,.065);faceBox(eave,side,z,3.10,w,.17,.38,.18);faceBox(roof,side,z,h-.32,w,.18,.32,.14);
+ underShade(side,z,3.015,w,.5,.004);underShade(side,z,h-.41,w,.7,.004); // under the shop eave and the roof cornice
  const floors=office?3:2;for(let row=0;row<floors;row++){const top=3.4+(row+.5)*(h-3.75)/floors,wh=Math.min(1.65,(h-3.75)/floors*.62);for(let k=-1;k<=1;k++){const span=office?1.60:1.36;windowBay(side,z+k*2.18,top,span,wh,office?1:0,(j+row+k+20)%3===0);}
   if(row!==floors-1)faceBox(office?plasterTrim:eave,side,z,top+(h-3.75)/floors*.5,w,.11,.19,.11);
  }
@@ -135,9 +149,10 @@ for(let side of [-1,1])for(let j=0;j<20;j++){
  if(market||j%2===0){faceBox(shutter,side,zz,1.44,1.95,2.35,.055,.12);faceBox(steel,side,zz,2.60,2.05,.14,.16,.15);}
  else{faceBox((j+k)%3===0?warmGlass:glass,side,zz,1.65,1.9,2.15,.05,.10);faceBox(timber,side,zz,1.58,.10,2.40,.12,.16);faceBox(timber,side,zz,.79,1.95,.14,.10,.16);}
  B(timber,side*8.05,1.6,zz,.17,3.16,.13);walkObstacles.push({x:side*8.05,z:zz,w:.25,d:.14});faceBox(trim,side,zz,2.84,2.18,.15,.20,.16);
+ if(market||j%2===0||(j+k)%3!==0)underShade(side,zz,market||j%2===0?2.53:2.72,1.93,.6,.15); // the doorway under its lintel (not over lit glass)
  }
  obstacles.push({x:side*10.9,y:2.5,z,width:6,height:5,depth:8.5});
- if(market||j%3===0){const am=[red,green,cloth][j%3];B(am,side*7.27,2.71,z,1.78,.12,5.94);B(am,side*6.36,2.59,z,.09,.24,5.94);for(let k=-2;k<3;k++)B(trim,side*7.27,2.78,z+k*1.13,1.72,.047,.06);B(timber,side*7.65,.48,z-1.5,.8,.94,1.0);walkObstacles.push({x:side*7.65,z:z-1.5,w:.85,d:1.1});B(cloth,side*7.60,1.0,z-1.5,.85,.15,1.1);
+ if(market||j%3===0){const am=[red,green,cloth][j%3];B(am,side*7.27,2.71,z,1.78,.12,5.94);B(am,side*6.36,2.59,z,.09,.24,5.94);if(!baseline)B(aoPatch,side*7.27,.037,z,2.5,.004,6.8);for(let k=-2;k<3;k++)B(trim,side*7.27,2.78,z+k*1.13,1.72,.047,.06);B(timber,side*7.65,.48,z-1.5,.8,.94,1.0);walkObstacles.push({x:side*7.65,z:z-1.5,w:.85,d:1.1});B(cloth,side*7.60,1.0,z-1.5,.85,.15,1.1);
  // Compact weathered produce crates on the existing collidable stall, no new walkway obstruction.
  for(let k=0;k<3;k++)B(k===1?green:roof,side*7.63,1.13,z-1.79+k*.28,.63,.22,.24);
  }
@@ -162,7 +177,8 @@ for(let z of [-37,136]){
  if(z<0){B(steel,0,.65,z,11.5,1.3,.6);for(let x=-5;x<6;x++)B(stripe,x,.92,z-.32,.65,.25,.025);}
  obstacles.push({x:0,y:.65,z,width:11.5,height:1.3,depth:.6});}
 for(let s of [-1,1])for(let z of [7,48,112]){B(red,s*4.9,.45,z,.85,.9,.85);B(white,s*4.9,.7,z,.86,.18,.86);obstacles.push({x:s*4.9,y:.45,z,width:.85,height:.9,depth:.85});walkObstacles.push({x:s*4.9,z,w:.86,d:.86});}
-let staticInstances=0;for(const [m,list] of batches){const im=new T.InstancedMesh(box,m,list.length);list.forEach((matrix,i)=>im.setMatrixAt(i,matrix));im.computeBoundingSphere();im.castShadow=wallMaterials.includes(m)||m===roof||m===eave||m===timber;im.receiveShadow=true;staticInstances+=list.length;scene.add(im);}
+let staticInstances=0;for(const [m,list] of batches){const im=new T.InstancedMesh(box,m,list.length);list.forEach((matrix,i)=>im.setMatrixAt(i,matrix));im.computeBoundingSphere();im.castShadow=wallMaterials.includes(m)||m===roof||m===eave||m===timber;im.receiveShadow=true;staticInstances+=list.length;if(m===aoUnder||m===aoPatch){im.castShadow=im.receiveShadow=false;im.visible=false;im.renderOrder=1;aoCards.push(im);aoLayer.add(im);}else scene.add(im);}
+onAoMode(mode=>{for(const c of aoCards)c.visible=mode==='contact';});
  const softShadow=texture(128,32,(g,w,h)=>{const f=g.createLinearGradient(0,0,w,0);f.addColorStop(0,'rgba(10,9,8,0.52)');f.addColorStop(.22,'rgba(10,9,8,0.31)');f.addColorStop(1,'rgba(10,9,8,0)');g.fillStyle=f;g.fillRect(0,0,w,h);});
  for(const side of [-1,1]){const p=new T.Mesh(new T.PlaneGeometry(.76,172),new T.MeshBasicMaterial({map:softShadow,transparent:true,depthWrite:false}));p.rotation.x=-Math.PI/2;p.rotation.z=side<0?0:Math.PI;p.position.set(side*8.01,.032,50);scene.add(p);}
  const poolTex=texture(96,96,(g,w,h)=>{const gr=g.createRadialGradient(w*.5,h*.5,0,w*.5,h*.5,w*.5);gr.addColorStop(0,'rgba(255,192,105,.28)');gr.addColorStop(.52,'rgba(255,180,90,.12)');gr.addColorStop(1,'rgba(255,150,50,0)');g.fillStyle=gr;g.fillRect(0,0,w,h);});
@@ -613,12 +629,17 @@ function openMap(){
 }
 const cp=new T.Vector3(), look=new T.Vector3(), desired=new T.Vector3(), q=new T.Quaternion(), forward=new T.Vector3(), tmp=new T.Vector3(), local=new T.Vector3();let profileCache=null,lastProfileAt=0;let lastWalkImpactCount=0,lastWalkPhase='upright';let first=true, quality=1, visualMode='balanced',shadowZ=Infinity, activeFrames=0, activeSeconds=0, windowFrames=0, windowSeconds=0;
 var cinematic=null,cinematicOn=false; // var: frames may be presented before this line runs
+// Ambient occlusion has one live route at a time: screen-space inside the film chain, or the contact shade
+// the surface shaders carry when frames go straight to the screen (gfx-ao.js).
+var ssaoFailed=false;
+function syncAo(){const mode=pickAoMode({on:!baseline&&gfx.on('ao'),post:cinematicOn,ssaoFailed});setAoMode(mode);if(mode!=='ssao')gfx.report('ao',{ready:mode==='contact',mode,samples:0,halfRes:false,cards:mode==='contact'&&aoLayer.visible?aoCards.reduce((n,c)=>n+c.count,0):0});}
+const aoHooks={show:new URLSearchParams(location.search).get('gfxao')==='show',wanted:()=>aoMode()==='ssao',report:info=>gfx.report('ao',info),failed:err=>{ssaoFailed=true;syncAo();gfx.report('ao',{why:String(err?.message??err)});}};
 // One place decides how a frame reaches the screen: plain, or through the film-style finish.
 // Checks can park the camera for a close look at a surface: ?gfxcam=x,y,z,tx,ty,tz, offsets in metres from
 // the point the camera normally looks at (tools/check-gfx.py --cam).
 const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',').map(Number);
-function present(){if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer);if(cinematic.render(scene,camera))return;cinematicOn=false;$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
-function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
+function present(){if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks});if(cinematic.render(scene,camera))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=visualMode==='detail'&&day&&cityPressure<8;if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);sunlight.position.set(shadowX-24,26+sy,viewer.z+13);renderer.shadowMap.needsUpdate=true;}if(visualMode==='detail'&&!shadows&&day)$('#visual-status').textContent='Detail · shadows reduced for performance';}
  function animate(now){requestAnimationFrame(animate);if(law.outcome||atlas.active){last=now;return;}if(doorTransition){try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;

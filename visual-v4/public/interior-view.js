@@ -1,6 +1,6 @@
 // Draws the rooms from interiors.js and the door signs on the street. Original procedural geometry.
 import {CEILING} from './interiors.js';
-import {dress} from './gfx-surface.js';
+import {dress,shade} from './gfx-surface.js';
 
 function textTexture(T,text,{w=512,h=128,bg='#17222b',fg='#ffe9bd',font='bold 62px system-ui'}={}){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
@@ -82,6 +82,9 @@ export function createInteriorView(T,scene,layer=scene,rig=null){
   const wallZ=surface('PaintedPlaster017',spec.wall,sx/2.6,1.2),wallX=surface('PaintedPlaster017',spec.wall,sz/2.6,1.2);
   const floor=WOOD_FLOOR.has(kind)?new T.MeshStandardMaterial({color:spec.floor,map:tiled(planks(),sx/2.4,sz/2.4),roughness:.62,metalness:0}):surface('Concrete048',spec.floor,sx/3,sz/3,{roughness:.9});
   floor.color.multiplyScalar(WOOD_FLOOR.has(kind)?1.9:1.5);if(WOOD_FLOOR.has(kind))dress(floor,'wood',{normal:.5});
+  // Contact shade where the walls meet the floor and the ceiling, for levels without the screen-space pass.
+  shade(floor,{kind:'ground',rect:[bounds.minX,bounds.minZ,bounds.maxX,bounds.maxZ],reach:.8,strength:.38});
+  for(const m of [wallZ,wallX])shade(m,{kind:'wall',base:FLOOR_Y,top:FLOOR_Y+CEILING,reach:.42,strength:.34});
   block(g,floor,cx,FLOOR_Y-.05,cz,sx+.4,.1,sz+.4);
   block(g,mat(0xf1ede2,{roughness:1}),cx,FLOOR_Y+CEILING+.05,cz,sx+.4,.1,sz+.4);
   block(g,wallZ,cx,FLOOR_Y+CEILING/2,bounds.minZ-.1,sx+.4,CEILING,.2);
