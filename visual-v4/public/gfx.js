@@ -18,6 +18,7 @@ export const FEATURES={
  shafts:   {level:'cinematic',label:'Volumetric light'},
  blur:     {level:'cinematic',label:'Motion blur'},
  grade:    {level:'cinematic',label:'Colour grade'},
+ road:     {level:'low',      label:'Road surface and water'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

@@ -19,6 +19,7 @@ function rotate(q,v) { // quaternion times vector times inverse
   return {x:v.x+q.w*tx+q.y*tz-q.z*ty,y:v.y+q.w*ty+q.z*tx-q.x*tz,z:v.z+q.w*tz+q.x*ty-q.y*tx};
 }
 import {VEHICLE_PRESETS} from './vehicle-presets.js';
+import {roadGround} from './road-relief.js';
 export {VEHICLE_PRESETS};
 const CORNERS=['FL','FR','RL','RR'];
 const PARTS=['frontBumper','rearBumper','hood','trunk','leftBody','rightBody','chassis','engine','radiator','transmission','steering','frontBrakes','rearBrakes',...CORNERS.flatMap(c=>['wheel'+c,'tyre'+c,'suspension'+c])];
@@ -48,7 +49,7 @@ function checkedObstacles(obstacles) {
     return {...o};
   });
 }
-export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=500,terrain=null,surface='dry',preset='sedan',restore=null}={}) {
+export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=500,terrain=null,surface='dry',preset='sedan',restore=null,ground=roadGround}={}) {
   await (initialization??=RAPIER.init());
   if(!Number.isFinite(groundSize)||groundSize<20||groundSize>2000)throw Error('invalid groundSize');
   if(typeof preset!=='string'||!Object.hasOwn(VEHICLE_PRESETS,preset))throw Error('unknown vehicle preset');
@@ -68,7 +69,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
   }
   const initialSurface=surface==='wet'?'wet':surface==='dry'?'dry':safeRestore?.surface==='wet'?'wet':'dry';
   let world,chassis,chassisCollider,car,acc=0,steering=0,ticks=0,disposed=false;let renderPrevious,renderCurrent;let bikeLean=0,bikeTargetLean=0;
-  let parts=healthy(),impactCount=0,lastImpact=null,impactEvents=[],activeContacts=new Set(),lastHit=new Map(),wheelGrounds=mounts.map(()=>null);
+  let parts=healthy(),impactCount=0,lastImpact=null,impactEvents=[],activeContacts=new Set(),lastHit=new Map(),wheelGrounds=mounts.map(()=>null),wheelLift=mounts.map(()=>0);
   function isBroken(){return parts.engine<=15||parts.radiator<=12||parts.transmission<=10||parts.chassis<=12||mounts.filter(m=>parts['wheel'+m.corner]<10).length>=Math.max(1,mounts.length-1);}
   function recordImpact(zone,speedLoss,impulseNs,severity,weights){
     const scaled=clamp(severity/spec.durability,0,100);if(scaled<.5)return;
@@ -247,7 +248,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       car.setWheelFrictionSlip(i,2.5);
       car.setWheelSideFrictionStiffness(i,.95);
     }
-    parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];activeContacts=new Set();lastHit=new Map();wheelGrounds=mounts.map(()=>null);
+    parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];activeContacts=new Set();lastHit=new Map();wheelGrounds=mounts.map(()=>null);wheelLift=mounts.map(()=>0);
     acc=0;steering=0;ticks=0;brakePressure=0;road=initialSurface;throttleActual=0;gear=1;rpm=spec.electric?0:850;torque=0;regenActive=false;bikeLean=0;bikeTargetLean=0;shiftTicks=0;lastSteps=0;droppedTimeSeconds=0;
     wheelTelem=mounts.map(()=>({loadN:0,slipAngleRad:0,rollingSlipEstimate:0,wheelForwardImpulseNs:0,wheelSideImpulseNs:0}));
     world.step(); // populate broad phase
@@ -343,6 +344,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       const engineForce=direction*gearingForce*speedLimiter*(shiftTicks>0?.42:1)*(spec.bike&&direction<0?.45:1);
       const traction=grip[road];
       const oldRotation=mounts.map((_,i)=>num(car.wheelRotation(i)));
+      const bodyTurn=chassis.rotation(),bodyAt=chassis.translation();
       for(let i=0;i<mounts.length;i++){
         const front=mounts[i].front;
         const grounded=car.wheelIsInContact(i);
@@ -358,7 +360,15 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
         car.setWheelSuspensionStiffness(i,spec.spring[front?0:1]*(.42+.58*suspHealth));
         car.setWheelSuspensionCompression(i,spec.compression[front?0:1]*(.4+.6*suspHealth));
         car.setWheelSuspensionRelaxation(i,spec.relaxation[front?0:1]*(.4+.6*suspHealth));
-        const tyreCompound=spec.traction??1;
+        // Road relief and standing water (road-relief.js): a pothole lowers the ground under this one wheel,
+        // which is the same as raising the point its suspension hangs from; a puddle takes some of its grip.
+        let puddle=1;
+        if(ground){
+          const at=rotate(bodyTurn,mounts[i]),wx=bodyAt.x+at.x,wz=bodyAt.z+at.z,lift=clamp(num(ground.height(wx,wz)),-.12,.12);
+          if(lift!==wheelLift[i]){wheelLift[i]=lift;car.setWheelChassisConnectionPointCs(i,{x:mounts[i].x,y:mounts[i].y-lift,z:mounts[i].z});}
+          puddle=clamp(num(ground.grip(wx,wz,speed),1),.2,1);
+        }
+        const tyreCompound=(spec.traction??1)*puddle;
         const cap=normal*traction.mu*gripHealth*tyreCompound;
         const driveTorque=engineForce*(spec.native?(front?.24:.26):dimensions.wheelCount===2?(front?0:1):dimensions.wheelCount===3?(front?.20:.40):.25);
         const slipPenalty=1/(1+Math.abs(wheelTelem[i].slipAngleRad)*.65);

@@ -5,6 +5,7 @@ import {createCinematic,roadFinish,lightAt} from './cinematic.js';
 import {createGfx} from './gfx.js';
 import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
 import {configureReflect,reflective,renderReflection} from '/gfx-reflect.js';
+import {configureRoad,roadSurface,createRoadFx} from '/gfx-road.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
 import {createScatter} from '/gfx-sss.js';
 import {createSky,skyState} from '/gfx-sky.js';
@@ -31,6 +32,7 @@ const baseline=new URLSearchParams(location.search).get('profile')==='baseline';
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
 if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
 if(!baseline)configureReflect({T,gfx,renderer}); // planar reflection on wet roads and water (gfx-reflect.js)
+if(!baseline)configureRoad({T,gfx,renderer}); // worn asphalt, potholes the wheels feel, standing water, tyre marks (gfx-road.js)
 // A sky or shadow shader that will not compile must cost only that feature: each falls back to the plain path.
 // The shadow sampler sits inside every lit material, so it is blamed only once the patches that share the
 // shader (surfaces, reflection, scatter) have had their turn and compiled themselves out.
@@ -108,6 +110,7 @@ const wallMaterials=[
 // surfaces so the 512px tiles and flat colours stop reading as one even sheet (gfx-surface.js).
 vary(road.material,{tone:.13,damp:.7});vary(dress(pavingMat,'concrete',{normal:0}),{tone:.13,damp:.6});vary(dress(floor.material,'soil'),{tone:.14,damp:.4,scale:41});
 reflective(road.material);reflective(pavingMat,{cover:.3,tile:9,damp:.7}); // wet: puddles mirror the street (gfx-reflect.js)
+roadSurface(road.material);roadSurface(sideRoad);roadSurface(pavingMat,{kind:'pave'});roadSurface(floor.material,{kind:'ground'});roadSurface(white,{kind:'paint',maxY:.1}); // gfx-road.js
 wallMaterials.forEach((m,i)=>vary(dress(m,i<3?'brickwear':'plaster',{normal:0}),{kind:'wall'}));
 dress(plasterTrim,'plaster',{normal:0});dress(shutter,'metal',{normal:0});dress(trim,'plaster');dress(roof,'concrete');
 for(const m of [curb,gutter])dress(m,'concrete');for(const m of [drain,steel])dress(m,'metal');for(const m of [eave,timber])dress(m,'wood');for(const m of [cloth,red,green])dress(m,'cloth');
@@ -812,7 +815,7 @@ const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',')
 // What gfx-post.js (motion blur, colour grade) reads each frame. `cut` changes whenever the view is cut rather than moved.
 const postHooks={cuts:0,show:new URLSearchParams(location.search).get('gfxblur')==='show',wanted:key=>!baseline&&gfx.on(key),report:(key,info)=>gfx.report(key,info),state:()=>{const foot=!!walking?.active,inside=!!walking?.street.estate.inside||camera.position.y<-20;return{minute:clockMinutes,rain:weatherFx?.cur.rain??0,cloud:weatherFx?.cur.cloud??0,inside,cut:[postHooks.cuts,cameraMode,foot,inside,currentVehicleId,placeMode?.active?placeMode.place.id:''].join(),subject:foot||!carLoaded?null:{matrix:car.matrixWorld,size:vehicleDimensions()}};}};
 const skySys=baseline?null:createSky({T,renderer,scene,report:info=>gfx.report('sky',info)}),softShadows=baseline?null:createSoftShadows({T,renderer,scene,camera,sunlight,plain:new URLSearchParams(location.search).get('gfxshadow')==='plain',report:info=>gfx.report('shadows',info)}),sunOffset=new T.Vector3(-24,26,13);let skyLit=false,softOn=false;
-function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}roadFx?.frame();renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled&&!softOn;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR, contact shading, wet reflections':visualMode==='detail'?'Detail · adaptive sun shadows':visualMode==='low'?'PBR low · lower render resolution':'Balanced · HDR sky and adaptive shadows';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  let shadowSlot=-1,shadowRoom;
@@ -1023,6 +1026,8 @@ async function choosePlace(id,opts={}){
 loadWorld().then(refreshExits).catch(err=>console.warn('World graph unavailable',err));
 // Exhaust, dust, spray, motes, leaves, steam and the rest: one pooled buffer, stepped from present() (gfx-particles.js).
 var particles=null;if(!baseline)import('/gfx-particles.js').then(m=>{particles=m.createParticles({T,scene,group:wxGroup,camera,renderer,gfx,sunlight,hemi,quarter,presets:VEHICLE_PRESETS,query:location.search,state:()=>({car,snap,driving:!walking?.active,walk:walking?.active?walking.map():null,walkImpact:walking?.active?walking.impactSnapshot():null,vehicles:allObstacles(),place:placeMode?.active?placeMode:null,weather:weatherFx?.cur,wet:surface==='wet',minutes:clockMinutes})});}).catch(err=>{console.warn('Particles unavailable',err);gfx.report('particles',{ready:false,why:String(err?.message??err)});});
+// The road surface's moving side: wetness, puddles, tyre marks and splashes, stepped from present() (gfx-road.js).
+var roadFx=baseline?null:createRoadFx({scene,group:wxGroup,camera,quarter,query:location.search,particles:()=>particles,state:()=>({car,snap,driving:!walking?.active,walk:walking?.active?walking.map():null,place:placeMode?.active?placeMode:null,weather:weatherFx?.cur,wet:surface==='wet',minutes:clockMinutes})});
 (async()=>{const sel=$('#weather-mode');try{weatherMod=await import('/weather.js');weatherFx=weatherMod.createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group:wxGroup,audio:()=>gameAudio,lit:()=>!skyLit});}catch(err){console.warn('Weather unavailable',err);if(sel)sel.disabled=true;return;}
  if(sel){if([...sel.options].some(o=>o.value===weatherMode))sel.value=weatherMode;else weatherMode='auto';
  // Start in the requested weather. Later changes still blend over time.
