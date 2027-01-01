@@ -201,7 +201,8 @@ export function createPlaceLife(place,boxes,terrain){
     // Send a green city bus down Kanti Path on the same left-hand route as other traffic.
     const transit=bazaar&&!walking&&route.width===14&&Math.cos(p.heading)>.9&&p.z>player.z+8&&
       !list.some(v=>v.type==='bus'&&v.route.width===14);
-    const spec=walking?{cruise:.9+random()*.65}:transit?fleet.find(v=>v.type==='bus'):bazaar&&random()<.55?fleet[1]:choices[Math.floor(random()*choices.length)];
+    // Thamel's lanes are mostly motorcycles, then taxis, then everything else.
+    const spec=walking?{cruise:.9+random()*.65}:transit?fleet.find(v=>v.type==='bus'):bazaar&&random()<.55?fleet[1]:bazaar&&choices.includes(fleet[0])&&random()<.45?fleet[0]:choices[Math.floor(random()*choices.length)];
     if(!spec)continue;
     const dir=walking&&random()<.5?-1:1;
     list.push({...spec,...pose(route,s,dir),id:'place-'+(++serial),route,s,dir,travel:0,speed:0,wait:0,colorIndex:transit?7:serial%13,occupied:true});

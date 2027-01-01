@@ -20,6 +20,8 @@ The Cloudflare build supports single-player exploration, typed conversations and
 
 Choose **Walk Thamel** at startup or **H → World → Walk Thamel** during solo play. On foot in mapped Thamel, press **N** to step into the hand-built lane. You can also [start the walk directly](http://127.0.0.1:8791/thamel) while the server is running.
 
+For the whole evening in one session, choose **Thamel After Rain** at startup or [open it directly](http://127.0.0.1:8791/?scenario=thamel-after-rain): start the car in the rain, park by the Loom sign, walk the lane and drive on after dark, with the trip saved in your browser.
+
 Walk into Loom, Summit, Padma Spa and Pulse Club. Talk to Milan about a delivery, bargain for a hat, or ask the DJ how he made his first beat. Use **WASD** to walk, drag to look and press **E** to interact. Keys **1–4** guide you through the doors. See the [Thamel controls and build guide](visual-v4/THAMEL.md).
 
 ## [Thamel after dark](https://gallibound.pokharelatul5.workers.dev/?place=kathmandu-thamel&hour=22&graphics=cinematic&weather=clear)
