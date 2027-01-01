@@ -6,6 +6,7 @@ import {createGfx} from './gfx.js';
 import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
 import {configureReflect,reflective,renderReflection} from '/gfx-reflect.js';
 import {configureRoad,roadSurface,createRoadFx} from '/gfx-road.js';
+import {blockSwitch} from '/street-block.js';
 import {configurePaint,paintFrame} from '/gfx-paint.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
 import {createScatter} from '/gfx-sss.js';
@@ -37,6 +38,7 @@ const baseline=new URLSearchParams(location.search).get('profile')==='baseline';
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
 if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
 if(!baseline)configureReflect({T,gfx,renderer}); // planar reflection on wet roads and water (gfx-reflect.js)
+blockSwitch.gfx=gfx;blockSwitch.on=gfx.allowed('block'); // the detailed street block (street-block.js, place-block.js)
 if(!baseline)configureRoad({T,gfx,renderer}); // worn asphalt, potholes the wheels feel, standing water, tyre marks (gfx-road.js)
 if(!baseline)configurePaint({T,gfx,renderer}); // vehicle paint, weathering and the reflection probe (gfx-paint.js, gfx-probe.js)
 // A sky or shadow shader that will not compile must cost only that feature: each falls back to the plain path.

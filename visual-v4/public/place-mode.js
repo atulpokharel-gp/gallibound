@@ -1,7 +1,8 @@
 // Place mode: swaps the hand-built Asan street for an OSM-derived place (see places.js / place-world.js) and back.
 // Loaded on demand so a failure here can never block the original street from booting.
 import * as T from '/vendor/three.module.js';
-import {validatePlace,buildColliders,pickSpawns,nearestRoadName,placeSummary,PLACE_GROUND} from '/places.js';
+import {validatePlace,buildColliders,pickSpawns,nearestRoadName,placeSummary,PLACE_GROUND,clearCarriageways} from '/places.js';
+import {blockColliders} from './street-block.js';
 import {loadMaterialSet,buildPlaceWorld} from '/place-world.js';
 
 import {kantiJunction} from './kanti-path.js';
@@ -105,6 +106,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
      const res=await fetch('/places/'+id+'.json',{cache:'no-store'});
      if(!res.ok)throw Error('Place data unavailable');
      place=validatePlace(await res.json());
+     clearCarriageways(place); // house corners mapped inside the road ribbon are trimmed back to its edge
      place.local=index?.find(p=>p.id===id)?.local;
     }
     if(!village&&!elevation){
@@ -122,7 +124,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     root=buildPlaceWorld(place,materials,{terrain,satellite,junction});
     if(landmarks.length){const lm=buildLandmarks(landmarks,{height:terrain?.height,brick:materials.Bricks105&&{map:materials.Bricks105.color,normalMap:materials.Bricks105.normal}});root.add(lm);const prior=root.userData.dispose;root.userData.dispose=()=>{lm.userData.dispose();prior();};}
     const colliders=buildColliders(place);
-    colliders.boxes.push(...(junction?.boxes??[]),...gatesFor(id).flatMap(gatePosts),...landmarks.flatMap(landmarkBoxes));
+    colliders.boxes.push(...(junction?.boxes??[]),...gatesFor(id).flatMap(gatePosts),...landmarks.flatMap(landmarkBoxes),...blockColliders(place));
     const spawns=pickSpawns(place,{count:10,colliders:colliders.boxes});if(!spawns.length)throw Error('No clear road spawn in this place');
     const stop=circuitStop(id);
     if(stop)spawns.splice(0,spawns.length,stop,...spawns.filter(p=>Math.hypot(p.x-stop.x,p.z-stop.z)>=35).slice(0,9));
@@ -158,6 +160,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     return frustum.intersectsSphere(sphere);
    };
    const frame=state.frame=life.step(dt,player,minutes,wet,inView);
+   root.userData.blockFrame?.(dt,player,frame); // birds and dogs of the detailed block
    pedestrians.group.visible=true;
    const crowd=state.place.id==='kathmandu-thamel'&&budget>4?budget+4:budget;
    frame.ready=pedestrians.update(frame.people,player,terrain,dt,crowd,inView);

@@ -85,6 +85,38 @@ export function pickSpawns(place,{count=8,spacing=35,clearance=CAR_CLEARANCE,col
  return out;
 }
 
+// Mapped footprints and mapped centre lines do not always agree: a house corner can sit inside the ribbon the
+// road is drawn and driven on. Trim such a corner back to the road edge (a straight cut along the road), so the
+// wall, its collider and its roof all clear the carriageway. Only shallow cuts are made; a building that sits
+// across the road is left alone. Returns how many footprints were trimmed.
+export function clearCarriageways(place,{margin=.15,maxCut=2.6,maxLoss=.4,pad=.3,bendPad=4}={}){
+ const boxes=place.buildings.map(b=>bbox(b.p));let trimmed=0;
+ for(const r of place.roads){
+  if(r.w<3.4||r.h==='pedestrian'||r.h==='track'||r.h==='footway')continue;
+  const lim=r.w/2+margin;
+  for(let i=1;i<r.p.length;i++){
+   const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<1)continue;
+   const ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L,nx=-uz,nz=ux;
+   // Where the road runs on nearly straight, the cut may reach past this segment's end; at a corner or a road end it may not.
+   const onward=(p,q)=>{if(!p||!q)return pad;const l=Math.hypot(q[0]-p[0],q[1]-p[1])||1;return ((q[0]-p[0])*ux+(q[1]-p[1])*uz)/l>.9?bendPad:pad;},pad0=onward(r.p[i-2],a),pad1=onward(b,r.p[i+1]);
+   const x0=Math.min(a[0],b[0])-lim,x1=Math.max(a[0],b[0])+lim,z0=Math.min(a[1],b[1])-lim,z1=Math.max(a[1],b[1])+lim;
+   place.buildings.forEach((bd,k)=>{
+    const bb=boxes[k];if(bb[0]>x1||bb[2]<x0||bb[1]>z1||bb[3]<z0||bd.pavilion)return;
+    let cx=0,cz=0;for(const q of bd.p){cx+=q[0];cz+=q[1];}cx/=bd.p.length;cz/=bd.p.length;
+    const side=Math.sign((cx-a[0])*nx+(cz-a[1])*nz),c=a[0]*nx+a[1]*nz+side*lim;
+    if(!side||Math.abs((cx-a[0])*nx+(cz-a[1])*nz)<lim)return;
+    const cut=clipHalf(bd.p,nx,nz,c,side>0); // the part on the road's side of its edge
+    if(cut.length<3||polyArea(cut)<.02)return;
+    for(const q of cut){const t=(q[0]-a[0])*ux+(q[1]-a[1])*uz,d=side*((q[0]-a[0])*nx+(q[1]-a[1])*nz);if(t<-pad0||t>L+pad1||lim-d>maxCut)return;}
+    const keep=clipHalf(bd.p,nx,nz,c,side<0),area=polyArea(bd.p);
+    if(keep.length<3||polyArea(keep)<Math.max(6,area*(1-maxLoss)))return;
+    bd.p=keep.map(q=>[+q[0].toFixed(2),+q[1].toFixed(2)]);boxes[k]=bbox(bd.p);trimmed++;
+   });
+  }
+ }
+ return trimmed;
+}
+
 // Static colliders for the physics world: OSM building footprints (nearest drivable roads first) + a perimeter wall.
 export function buildColliders(place,{max=MAX_COLLIDERS,minArea=12}={}){
  const road=[];for(const r of place.roads)for(let i=0;i<r.p.length;i++){road.push(r.p[i]);if(i>0)road.push([(r.p[i][0]+r.p[i-1][0])/2,(r.p[i][1]+r.p[i-1][1])/2]);}
