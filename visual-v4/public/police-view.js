@@ -1,3 +1,4 @@
+import {groundUnder} from './traffic-ground.js';
 import * as T from '/vendor/three.module.js';
 import {SPEED_LIMIT} from './police.js';
 
@@ -104,7 +105,7 @@ export function createPoliceView(layer,law,onRecover){
   cars.forEach(({car,red,blue},i)=>{
    const unit=law.units[i];car.visible=!!unit;if(!unit)return;
    const {x,z,heading}=unit;
-   car.position.set(x,(terrain?.height(x,z)??0)+.04,z);
+   car.position.set(x,(terrain?.height(x,z)??0)+.04+groundUnder({x,z,heading,length:4.35,width:1.85}).dip,z); // into the potholes with everyone else
    if(terrain)car.quaternion.copy(terrain.rotation(x,z,heading));else car.rotation.set(0,heading,0);
    const pulse=Math.sin(now*.012+i)>0;
    red.color.setHex(pulse?0xff3748:0x771522);blue.color.setHex(pulse?0x163068:0x3d9eff);

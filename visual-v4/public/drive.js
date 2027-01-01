@@ -27,6 +27,7 @@ import * as T from '/vendor/three.module.js';
 import {GLTFLoader} from '/vendor/loaders/GLTFLoader.js';
 import {mergeGeometries} from '/vendor/utils/BufferGeometryUtils.js';
 import {createVehicleSimulation,VEHICLE_PRESETS} from '/vehicle-physics.js';
+import {createDriverAids} from '/driver-aids.js';
 const $=s=>document.querySelector(s), scene=new T.Scene();
 // Keep the driven vehicle visible when the rest of the Asan scene is hidden.
 const streetActors=new T.Group(),vehicleArt=new T.Group();
@@ -291,7 +292,7 @@ function lightStreet(viewer){
   light.color.setHex(source?.shopColor??(i?0xffc780:0xffb65f));
   light.intensity=source?power*(source.shopColor?165:118)*Math.max(0,1-(i?b:a)/440):0;
  }
- headlights.intensity=walking?.active?0:power*1320;
+ headlights.intensity=walking?.active?0:(driverAids?driverAids.lamps(power):power)*1320;
  if(headlights.intensity){
   headlights.position.copy(car.position).addScaledVector(forward,2);
   headlights.target.position.copy(car.position).addScaledVector(forward,14);
@@ -875,14 +876,14 @@ function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cin
  const button=$('#foot-return'),entry=walking.entryCandidate();
  button.hidden=false;button.disabled=!entry;
  button.textContent=entry?(entry.vehicle.occupied?'Ask driver':'Enter vehicle')+' · F':'Parked car · '+Math.round(Math.hypot(p.x-p.park.exit.x,p.z-p.park.exit.z))+' m';
- $('#scene').dataset.walkTelemetry=JSON.stringify(walking.telemetry());$('#perf').textContent='Pedestrian / local characters';}return;}
+ $('#scene').dataset.walkTelemetry=JSON.stringify(walking.telemetry());$('#perf').textContent='Pedestrian / local characters';}driverAids?.hide();return;}
  const totalStart=performance.now();prof.begin(now);frames++;elapsed+=dt;visualLighting(snap.position);prof.lap('light');cityFrame(dt,snap.position,snap,now);prof.lap('ai');mp?.frame(dt,now);weatherFrame(dt,now);gateFrame(dt,now);prof.lap('world');
  travelStop?.update(snap,gameMenu.hidden&&!travelBusy&&!changingPreset&&!placeMode?.busy&&!doorTransition&&!walkingPending&&!walking?.active);
  let throttle=Number(keys.forward)-Number(keys.reverse),steer=Number(keys.left)-Number(keys.right),brake=keys.brake||autoHoldBrake;
  if(autoMode.enabled){const control=doorStateTools.autoDriveControl(autoMode,snap,{road:autoRoad,vehicles:allObstacles(),obstacles:obstacles.filter(o=>o.height>.2),pedestrians:walking?.people()??[],signal:trafficFrame?.signal,wet:surface==='wet'});throttle=control.throttle;steer=control.steer;brake=control.brake;autoMode.reason=control.reason;autoMode.targetSpeed=control.targetSpeed;autoMode.control=control;if(control.disengage){stopAuto(control.reason,true,true);brake=true;throttle=steer=0;}}
  if(travelBusy||travelStop?.open){throttle=steer=0;brake=true;}
  if(trip?.engineOff){throttle=0;brake=true;} // parked in gear until the player starts the engine
- syncAutoUi();if((throttle||steer||brake)&&rawDt<.25){activeSeconds+=rawDt;activeFrames++;windowFrames++;windowSeconds+=rawDt;if(windowSeconds>=2){const activeFps=windowFrames/windowSeconds;if(activeFps<24&&quality>.50){quality=Math.max(.50,quality-.10);renderer.setPixelRatio(Math.min(quality,devicePixelRatio,1280/innerWidth,720/innerHeight));renderer.setSize(innerWidth,innerHeight);}windowFrames=0;windowSeconds=0;}if(activeSeconds>=10){document.querySelector('#perf').title='Active input sample: '+(activeFrames/activeSeconds).toFixed(1)+' FPS over '+activeSeconds.toFixed(1)+'s';document.querySelector('#perf').dataset.activeFps=(activeFrames/activeSeconds).toFixed(1);activeFrames=0;activeSeconds=0;}}prof.lap('input');const physStart=performance.now();snap=sim.step(dt,{throttle,steer,brake,surface,trafficVehicles:law.units.length?[...law.units,...allObstacles()]:allObstacles(),remotePlayers:mp?.solids})??sim.getSnapshot();const physMs=performance.now()-physStart;prof.lap('physics');if(!snap?.position)snap=sim.getSnapshot();
+ syncAutoUi();if((throttle||steer||brake)&&rawDt<.25){activeSeconds+=rawDt;activeFrames++;windowFrames++;windowSeconds+=rawDt;if(windowSeconds>=2){const activeFps=windowFrames/windowSeconds;if(activeFps<24&&quality>.50){quality=Math.max(.50,quality-.10);renderer.setPixelRatio(Math.min(quality,devicePixelRatio,1280/innerWidth,720/innerHeight));renderer.setSize(innerWidth,innerHeight);}windowFrames=0;windowSeconds=0;}if(activeSeconds>=10){document.querySelector('#perf').title='Active input sample: '+(activeFrames/activeSeconds).toFixed(1)+' FPS over '+activeSeconds.toFixed(1)+'s';document.querySelector('#perf').dataset.activeFps=(activeFrames/activeSeconds).toFixed(1);activeFrames=0;activeSeconds=0;}}prof.lap('input');const physStart=performance.now();snap=sim.step(dt,{throttle,steer,brake,surface,...driverAids?.input(),trafficVehicles:law.units.length?[...law.units,...allObstacles()]:allObstacles(),remotePlayers:mp?.solids})??sim.getSnapshot();const physMs=performance.now()-physStart;prof.lap('physics');if(!snap?.position)snap=sim.getSnapshot();driverAids?.frame(dt,snap,{steer});if(law.units.length)driverAids?.traffic(law.units,dt);
  if(policeFrame(dt,now))return;prof.lap('police');
  const poses=sim.getRenderPoses(),impactCount=snap.damage?.impactCount??0;
  
@@ -893,7 +894,7 @@ function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cin
  for(const group of wheelGroups){const w=rendered.wheels[group.physicsIndex];group.steer.position.set(group.rest.x,-.18-w.suspensionLength,group.rest.z);group.steer.quaternion.setFromAxisAngle(steerAxis,w.steering);group.roll.quaternion.setFromAxisAngle(spinAxis,w.phase);}
  if(currentArt==='glb'){
   if(brakeLight)brakeLight.emissiveIntensity=snap.handling.brakePressure>.05?3.6:.16+.45*lampLevel;
-  if(headLight)headLight.emissiveIntensity=.18+2.2*lampLevel;
+  if(headLight)headLight.emissiveIntensity=.18+2.2*(driverAids?driverAids.lamps(lampLevel,false):lampLevel);
  }
  car.visible=currentArt==='glb'&&!cockpitActive();
  updateTrafficArt(p,rendered,cockpitActive());updateSmoke(dt,snap);const terrain=placeMode?.terrain;
@@ -1049,6 +1050,8 @@ async function choosePlace(id,opts={}){
 loadWorld().then(refreshExits).catch(err=>console.warn('World graph unavailable',err));
 // Exhaust, dust, spray, motes, leaves, steam and the rest: one pooled buffer, stepped from present() (gfx-particles.js).
 var particles=null;if(!baseline)import('/gfx-particles.js').then(m=>{particles=m.createParticles({T,scene,group:wxGroup,camera,renderer,gfx,sunlight,hemi,quarter,presets:VEHICLE_PRESETS,query:location.search,state:()=>({car,snap,driving:!walking?.active,walk:walking?.active?walking.map():null,walkImpact:walking?.active?walking.impactSnapshot():null,vehicles:allObstacles(),place:placeMode?.active?placeMode:null,weather:weatherFx?.cur,wet:surface==='wet',minutes:clockMinutes})});}).catch(err=>{console.warn('Particles unavailable',err);gfx.report('particles',{ready:false,why:String(err?.message??err)});});
+// The driver's switches, the lamps and horns they work, and local traffic's footing on the road relief (driver-aids.js).
+var driverAids=createDriverAids({T,scene,audio:gameAudio,say:showActionFeedback,quarter,particles:()=>particles,active:()=>!thamelActive&&$('#boot-status').hidden&&!law.outcome&&!atlas.active&&!travelStop?.open&&!travelBusy&&!doorTransition&&gameMenu.hidden&&!walking?.active&&!walkingPending&&!changingPreset,state:()=>({car,snap,driving:!walking?.active,cockpit:cockpitActive(),place:placeMode?.active?placeMode:null,weather:weatherFx?.cur,vehicles:allObstacles(),trafficView})});
 // The road surface's moving side: wetness, puddles, tyre marks and splashes, stepped from present() (gfx-road.js).
 var roadFx=baseline?null:createRoadFx({group:wxGroup,quarter,query:location.search,particles:()=>particles,state:()=>({car,snap,driving:!walking?.active,walk:walking?.active?walking.map():null,place:placeMode?.active?placeMode:null,weather:weatherFx?.cur,wet:surface==='wet',minutes:clockMinutes})});
 (async()=>{const sel=$('#weather-mode');try{weatherMod=await import('/weather.js');weatherFx=weatherMod.createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group:wxGroup,audio:()=>gameAudio,lit:()=>!skyLit});}catch(err){console.warn('Weather unavailable',err);if(sel)sel.disabled=true;return;}

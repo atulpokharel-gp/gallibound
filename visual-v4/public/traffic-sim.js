@@ -291,7 +291,9 @@ export function createTrafficSimulation({count=13,seed=757}={}){
      }
      const nextS=mod(v.s+travel,L),after=trafficPose(nextS);
      stepSweeps.push({id:v.id,vehicleId:v.id,vehicleType:v.type,length:v.length,width:v.width,previous:{...before,speed:v.speed},current:{...after,speed},tickTime:time+h});
-     next.push({...v,travel:v.travel+travel,pickupIndex,pickupRemaining,pickupServed,s:nextS,speed,braking:speed<v.speed-.005||(speed<.045&&reason!=='cruise'),reason});
+     // Standing behind a car left in the road: after a couple of seconds, the horn, and again every so often.
+     const stuck=speed<.05&&(reason==='player obstacle'||reason==='parked vehicle')?(v.stuck??0)+h:0,sound=stuck>2.2&&time-(v.honked??-9)>5.5;
+     next.push({...v,travel:v.travel+travel,pickupIndex,pickupRemaining,pickupServed,s:nextS,speed,braking:speed<v.speed-.005||(speed<.045&&reason!=='cruise'),reason,stuck,...(sound?{honk:time,honked:time}:{})});
    }
    vehicles=next.sort((a,b)=>Number(a.id.slice(8))-Number(b.id.slice(8)));
    time+=h;
