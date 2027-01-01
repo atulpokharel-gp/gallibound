@@ -74,6 +74,8 @@ try:
 
         for level in args.level.split(","):  # several levels in turn (low,detail) exercise switching effects off and back on
             pick("#visual-quality", level)
+            # A new level is applied once its shaders are built (gfx-warm.js), not at once: wait for it to be in force.
+            page.wait_for_function("l => { const s = document.querySelector('#scene').dataset, w = JSON.parse(s.warm || '{}').phase; return JSON.parse(s.gfx || '{}').level === l && w !== 'dry' && w !== 'wait'; }", arg=level, timeout=90000)
             page.wait_for_timeout(1500 if "," in args.level else 0)
         if args.resize:
             w, _, h = args.resize.partition("x")

@@ -76,6 +76,7 @@ const assets=new Map([
 ['/gfx-sky.js',['./public/gfx-sky.js','text/javascript']],
 ['/gfx-shadows.js',['./public/gfx-shadows.js','text/javascript']],
 ['/gfx-profiler.js',['./public/gfx-profiler.js','text/javascript']],
+['/gfx-warm.js',['./public/gfx-warm.js','text/javascript']],
 ['/gfx-profiler.css',['./public/gfx-profiler.css','text/css']],
 ['/gfx-paint.js',['./public/gfx-paint.js','text/javascript']],
 ['/gfx-probe.js',['./public/gfx-probe.js','text/javascript']],

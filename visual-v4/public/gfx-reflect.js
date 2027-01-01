@@ -183,7 +183,7 @@ export function reflective(material,{kind='road',cover=.44,tile=REFLECT.tile,dam
  // Keep whatever patch the material already had, and its place in the program cache.
  const before=material.onBeforeCompile,ownKey=material.customProgramCacheKey!==S.T.Material.prototype.customProgramCacheKey?material.customProgramCacheKey:null,beforeKey=before.toString();
  material.onBeforeCompile=function(sh,renderer){before.call(this,sh,renderer);try{patch(sh,entry);}catch(err){console.warn('Reflection patch skipped',err);}};
- material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|rfl'+(live()?':'+kind:'');};
+ material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+(live()?'|rfl:'+kind:'');};   // off: the key it had before, so an unchanged shader is not built twice
  // Drawn in the last frame or not: a surface that is hidden, culled or in the other world asks for no mirror.
  const drawn=material.onBeforeRender;material.onBeforeRender=function(...args){entry.seen=S.frame;drawn.apply(this,args);};
  material.addEventListener('dispose',()=>{entries.delete(material);unwatch(entry);});
@@ -237,7 +237,7 @@ function say(extra={}){
 export function configureReflect({T,gfx,renderer}){
  if(S)return;
  const neutral=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1,T.RGBAFormat);neutral.needsUpdate=true; // "high ground": no puddles until the mask is baked
- S={T,gfx,renderer,gl:renderer.getContext(),view:null,asking:null,watchMat:null,ponds:'',broken:'',target:null,wetness:0,pinned:null,planeY:0,mode:'idle',last:0,frame:0,warmKey:undefined,warmed:false,warmQueue:null,warmAt:0,fade:0,every:1,first:undefined,calls:0,tris:0,seen:0,said:'',saidAt:-1e9,saidReady:null,ms:0,frames:0,hidden:[],scanned:-1e9,children:-1,puddle:null,baker:null,code:0,neutral,
+ S={T,gfx,renderer,gl:renderer.getContext(),view:null,asking:null,watchMat:null,ponds:'',broken:'',target:null,wetness:0,pinned:null,planeY:0,mode:'idle',last:0,frame:0,warmKey:undefined,warmed:false,warmQueue:null,warmSet:new Set(),warmAt:0,fade:0,every:1,first:undefined,calls:0,tris:0,seen:0,said:'',saidAt:-1e9,saidReady:null,ms:0,frames:0,hidden:[],scanned:-1e9,children:-1,puddle:null,baker:null,code:0,neutral,
   touched:new WeakSet(),worlds:new WeakMap(),worldId:0,camera:new T.PerspectiveCamera(),size:new T.Vector2(),a:new T.Vector3(),b:new T.Vector3(),c:new T.Vector3(),rot:new T.Matrix4(),frustum:new T.Frustum(),vp:new T.Matrix4(),sphere:new T.Sphere(),
   shared:{rflMap:{value:null},rflPuddle:{value:neutral},rflMatrix:{value:new T.Matrix4()},rflA:{value:new T.Vector4()},rflB:{value:new T.Vector4(0,0,0,REFLECT.distort)},rflE:{value:new T.Vector2(0,1)}}};
  // ?gfxwet=0.7 pins the wetness, for checks and screenshots.
@@ -286,7 +286,7 @@ function ensureTarget(code){
 // and whether shadows are on, since both change the shaders.
 function warm(scene,key){
  const r=S.renderer,now=performance.now();
- if(S.warmKey!==key){S.warmKey=key;S.warmed=false;S.warmQueue=null;S.warmAt=now;}
+ if(S.warmKey!==key){S.warmKey=key;S.warmed=false;S.warmQueue=null;S.warmAt=now;S.warmSet=new Set();}
  if(S.warmed)return true;
  if(!S.warmQueue){
   // One object for each material and kind of mesh it is drawn on.
@@ -302,16 +302,18 @@ function warm(scene,key){
   visit(scene);
  }
  const saved=r.getRenderTarget();
- try{r.setRenderTarget(S.target);while(S.warmQueue.length&&performance.now()-now<4)r.compile(S.warmQueue.pop(),S.camera,scene);}
+ // Only the shaders this pass will use are waited for: others being built meanwhile (a graphics level in
+ // preparation, gfx-warm.js) are not the mirror's business and must not switch it off.
+ try{r.setRenderTarget(S.target);while(S.warmQueue.length&&performance.now()-now<4)for(const m of r.compile(S.warmQueue.pop(),S.camera,scene)){const p=r.properties.get(m).currentProgram;if(p)S.warmSet.add(p);}}
  finally{r.setRenderTarget(saved);}
- if(S.warmQueue.length||(now-S.warmAt<20000&&!r.info.programs.every(p=>p.isReady())))return false;
+ if(S.warmQueue.length||(now-S.warmAt<20000&&![...S.warmSet].every(p=>p.isReady())))return false;
  // A linked program still looks up its uniforms the first time it is used: do that here too, in slices.
- for(const p of r.info.programs){
+ for(const p of S.warmSet){
   if(S.touched.has(p))continue;
   if(performance.now()-now>4)return false;
   p.getUniforms();p.getAttributes();S.touched.add(p);
  }
- S.warmed=true;S.warmQueue=null;return true;
+ S.warmed=true;S.warmQueue=null;S.warmSet=new Set();return true;
 }
 // What the mirrored pass leaves out: rain, sparks and other point or line effects, sprites, the contact-shade
 // cards, and loose meshes too small to read in a half-resolution puddle. Looked up now and then, not per frame.
