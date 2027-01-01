@@ -5,12 +5,13 @@ import {gatesFor,gateScale,along} from './road-network.js';
 const timber=0x4b211c,red=0xa33020,brass=0xe7a745,slate=0x283940;
 const flags=[0x267ec1,0xfff9df,0xe04a32,0x39a669,0xf9be35];
 
-// Batch the eaves, lanterns, pennants and roof tiles into two draws per scene.
+// Batch the eaves, lanterns and roof tiles into two draws per scene, and the pennants into a third: they are
+// thin cloth, named so that gfx-sss.js lets the sun through them.
 function build(group){
- const blocks=[],lights=[],dummy=new T.Object3D();
+ const blocks=[],lights=[],pennants=[],dummy=new T.Object3D();
  function box(color,x,y,z,w,h,d,roll=0,yaw=0,lit=false){
   dummy.position.set(x,y,z);dummy.rotation.set(0,yaw,roll);dummy.scale.set(w,h,d);dummy.updateMatrix();
-  (lit?lights:blocks).push([dummy.matrix.clone(),new T.Color(color)]);
+  (lit==='cloth'?pennants:lit?lights:blocks).push([dummy.matrix.clone(),new T.Color(color)]);
  }
  function roof(x,y,z,w,d,steps){
   box(timber,x,y-.14,z,w,.26,d);
@@ -22,9 +23,9 @@ function build(group){
   box(brass,x,y+.1+steps*.135,z,w*.38,.15,.24);
  }
  function finish(){
-  for(const parts of [blocks,lights]){
+  for(const parts of [blocks,lights,pennants]){
    if(!parts.length)continue;
-   const mat=parts===lights?new T.MeshBasicMaterial({toneMapped:false}):new T.MeshLambertMaterial();
+   const mat=parts===lights?new T.MeshBasicMaterial({toneMapped:false}):new T.MeshLambertMaterial();if(parts===pennants)mat.name='prayer-flags';
    const mesh=new T.InstancedMesh(new T.BoxGeometry(),mat,parts.length);
    parts.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
    mesh.receiveShadow=true;group.add(mesh);
@@ -78,7 +79,7 @@ function arch(gate){
  box(brass,0,8.76,0,.22,1.05,.22);
  for(let i=0;i<25;i++){
   const x=(i-12)*.43;
-  box(flags[i%5],x,4.13+.019*x*x,-1.14,.36,.5,.04,x*.04);
+  box(flags[i%5],x,4.13+.019*x*x,-1.14,.36,.5,.04,x*.04,0,'cloth');
  }
  finish();
  return group;
@@ -153,7 +154,7 @@ function hillside(place,terrain){
   for(const dx of [-8,8])box(timber,x+dx,4.3,z-7.9,.15,8.6,.15);
   for(let i=-16;i<=16;i++){
    box(timber,x+i*.49,4.18+.017*i*i,z-7.9,.65,.045,.05,.067*i);
-   box(flags[(i+20)%5],x+i*.49,3.85+.017*i*i,z-7.9,.43,.6,.04,.05*i);
+   box(flags[(i+20)%5],x+i*.49,3.85+.017*i*i,z-7.9,.43,.6,.04,.05*i,0,'cloth');
   }
  }
  // Step the tea beds across the hillside, clear of the roads and market.

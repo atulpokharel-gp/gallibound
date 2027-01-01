@@ -5,6 +5,7 @@ import {createCinematic,roadFinish,lightAt} from './cinematic.js';
 import {createGfx} from './gfx.js';
 import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
+import {createScatter} from '/gfx-sss.js';
 import {createPoliceView} from './police-view.js';
 import {createAtlas} from './atlas.js';
 import {nearestRoadName} from './places.js';
@@ -37,6 +38,8 @@ volumeSlider.oninput=()=>gameAudio.setVolume(Number(volumeSlider.value)/100);
 recordButton.onclick=()=>{try{if(recorder.active)recorder.stop();else recorder.start();}catch(e){recordStatus.textContent=e.message;}};
 saveClip.onclick=async()=>{saveClip.disabled=true;try{const result=await recorder.saveLocal();recordStatus.textContent='Saved locally / '+result.name;recordStatus.dataset.savedRecording=result.name;}catch(e){recordStatus.textContent=e.message;saveClip.disabled=false;}};document.addEventListener('visibilitychange',()=>{gameAudio.applyVisibility();if(document.hidden){Object.keys(keys).forEach(k=>keys[k]=false);if(recorder.active)recorder.stop();}last=performance.now();});
 const camera=new T.PerspectiveCamera(52,innerWidth/innerHeight,.1,220);const hemi=new T.HemisphereLight(0xc8e1f5,0x89745e,1.55);scene.add(hemi);const sunlight=new T.DirectionalLight(0xffce8a,2.8);sunlight.position.set(-24,26,13);scene.add(sunlight,sunlight.target);sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-34,right:34,top:34,bottom:-34,near:.5,far:135});sunlight.shadow.camera.updateProjectionMatrix();sunlight.shadow.bias=-.00016;sunlight.shadow.normalBias=.025;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
+// Skin, leaves and awnings let light through (gfx-sss.js). It finds them by mesh and material name.
+const scatterFx=baseline?null:createScatter(T,{gfx,scene,sunlight,renderer,probe:new URLSearchParams(location.search).get('gfxsss')});
 let seed=757;function r(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
 function texture(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');paint(g,w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
 let sky=texture(1024,512,(g,w,h)=>{let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#6292b4');gr.addColorStop(.45,'#dbe6db');gr.addColorStop(.53,'#f2cfa9');gr.addColorStop(.60,'#afa197');gr.addColorStop(1,'#555d5a');g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#ffe6af';g.beginPath();g.arc(w*.33,h*.38,33,0,Math.PI*2);g.fill();for(let layer=0;layer<2;layer++){g.fillStyle=layer===0?'#b1a99b':'#9c9c8b';g.beginPath();g.moveTo(0,h*.55);for(let x=0;x<=w;x+=8){let ridge=Math.sin(x*.018+layer*6)*.6+Math.sin(x*.039+layer)*.3+Math.sin(x*.07)*.1;g.lineTo(x,h*(.50+layer*.013)-ridge*15);}g.lineTo(w,h*.60);g.lineTo(0,h*.60);g.closePath();g.fill();}});sky.mapping=T.EquirectangularReflectionMapping;scene.background=sky;scene.environment=sky;scene.environmentIntensity=.60;
@@ -99,6 +102,8 @@ vary(road.material,{tone:.13,damp:.7});vary(dress(pavingMat,'concrete',{normal:0
 wallMaterials.forEach((m,i)=>vary(dress(m,i<3?'brickwear':'plaster',{normal:0}),{kind:'wall'}));
 dress(plasterTrim,'plaster',{normal:0});dress(shutter,'metal',{normal:0});dress(trim,'plaster');dress(roof,'concrete');
 for(const m of [curb,gutter])dress(m,'concrete');for(const m of [drain,steel])dress(m,'metal');for(const m of [eave,timber])dress(m,'wood');for(const m of [cloth,red,green])dress(m,'cloth');
+// Named for gfx-sss.js. Awnings get their own copies: the same red also paints solid boxes.
+leaf.name=leaf2.name='leaf';const awnings=[red,green,cloth].map(m=>{const a=dress(m.clone(),'cloth');a.name='awning';return a;});
 for(let i=0,z=-35;z<138;i++,z+=2.5){if(junction(z))continue;for(const side of [-1,1]){B(curb,side*5.8,.045,z,.22,.09,2.48);B(gutter,side*5.50,.011,z,.23,.012,2.49);if(i%6===0){B(drain,side*5.50,.019,z,.25,.014,.58);for(let k=-2;k<=2;k++)B(dark,side*5.50,.027,z+k*.085,.21,.006,.027);}}if(i%2===0)B(white,0,.006,z,.105,.012,1.23);}
 const signs=['OLD TOWN HOMES','GUEST HOUSE','ASAN CHIYA','NAYA BAZAAR','MITHO MOMO','CIVIC OFFICE','CO-WORK SPACE','CLINIC','OFFICE COURT','RIVERSIDE HOMES','RESIDENCES','GARDEN COURT'];
 const obstacles=[],walkObstacles=[],aoCards=[],aoLayer=new T.Group(),quarter=createQuarter();aoLayer.name='contact-shade';scene.add(aoLayer); // one group, so a mapped district hides the street's cards with the street
@@ -197,7 +202,7 @@ for(let side of [-1,1])for(let j=0;j<20;j++){
  if(market||j%2===0||(j+k)%3!==0)underShade(side,zz,market||j%2===0?2.53:2.72,1.93,.6,.15); // the doorway under its lintel (not over lit glass)
  }
  obstacles.push({x:side*10.9,y:2.5,z,width:6,height:5,depth:8.5});
- if(market||j%3===0){const am=[red,green,cloth][j%3];B(am,side*7.27,2.71,z,1.78,.12,5.94);B(am,side*6.36,2.59,z,.09,.24,5.94);if(!baseline)B(aoPatch,side*7.27,.037,z,2.5,.004,6.8);for(let k=-2;k<3;k++)B(trim,side*7.27,2.78,z+k*1.13,1.72,.047,.06);B(timber,side*7.65,.48,z-1.5,.8,.94,1.0);walkObstacles.push({x:side*7.65,z:z-1.5,w:.85,d:1.1});B(cloth,side*7.60,1.0,z-1.5,.85,.15,1.1);
+ if(market||j%3===0){const am=awnings[j%3];B(am,side*7.27,2.71,z,1.78,.12,5.94);B(am,side*6.36,2.59,z,.09,.24,5.94);if(!baseline)B(aoPatch,side*7.27,.037,z,2.5,.004,6.8);for(let k=-2;k<3;k++)B(trim,side*7.27,2.78,z+k*1.13,1.72,.047,.06);B(timber,side*7.65,.48,z-1.5,.8,.94,1.0);walkObstacles.push({x:side*7.65,z:z-1.5,w:.85,d:1.1});B(cloth,side*7.60,1.0,z-1.5,.85,.15,1.1);
  // Compact weathered produce crates on the existing collidable stall, no new walkway obstruction.
  for(let k=0;k<3;k++)B(k===1?green:roof,side*7.63,1.13,z-1.79+k*.28,.63,.22,.24);
  }
@@ -791,7 +796,7 @@ gfx.onLevel(()=>{if(!gfx.on('shafts'))gfx.report('shafts',{ready:false,mode:'off
 // Checks can park the camera for a close look at a surface: ?gfxcam=x,y,z,tx,ty,tz, offsets in metres from
 // the point the camera normally looks at (tools/check-gfx.py --cam).
 const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',').map(Number);
-function present(){lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR, contact shading, wet reflections':visualMode==='detail'?'Detail · adaptive sun shadows':visualMode==='low'?'PBR low · lower render resolution':'Balanced · HDR sky and adaptive shadows';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  let shadowSlot=-1,shadowRoom;
