@@ -11,13 +11,15 @@
 // in place of one textureLod; on lacquer and glass, which read the top mips, the two look alike. Away from the
 // probe, or with the feature off, the shaders keep the sky reflection they had.
 // No Three.js import: configureProbe is handed it, which keeps the schedule below testable in node.
-export const PROBE={size:128,near:.3,far:100,height:1.05,radius:18,reach:60,jump:22,stride:1.5,restMs:1500,small:.6,slowMs:2.6,fastMs:1.4,maxEvery:4};
+export const PROBE={size:128,near:.3,far:100,height:1.05,radius:18,reach:60,jump:22,stride:1.5,restMs:1500,small:.6,budget:.8,maxEvery:4};
 
 // ---- Pure ----
 // Which face to draw next: the four walls, then the sky and the road. step counts faces drawn since the probe
 // started. Returns {face, last}: face is the cube face index (+x,-x,+y,-y,+z,-z), last marks the end of a round.
 const ROUND=[0,1,4,5,2,3];
 export function faceAt(step){const k=((step%6)+6)%6;return {face:ROUND[k],last:k===5};}
+// Frames from one face to the next, for a face that takes `faceMs` to draw.
+export function cadence(faceMs,base=1){return Math.max(base,Math.min(PROBE.maxEvery,Math.ceil(faceMs/PROBE.budget)));}
 // Is a new round due? One starts when the vehicle has moved `stride` metres since the last began, or, standing
 // still, every `restMs` (traffic passes, the light changes). A parked car therefore costs next to nothing.
 export function roundDue(movedMetres,sinceLastMs){return movedMetres>=PROBE.stride||sinceLastMs>=PROBE.restMs;}
@@ -176,13 +178,14 @@ export function renderProbe(scene,{position=null,hide=[],camera=null,hdr=false}=
    if(!S.filled){S.filled=true;A.set(S.centre.x,S.centre.y,S.centre.z,0);S.saidAt=-1e9;}
    S.roundMs+=(now-S.roundAt-S.roundMs)*(S.frames>12?.2:1);
   }
-  // Running mean past the first frames. A face that is dear (a crowded street on a slow machine) is drawn less often.
+  // Running mean past the first frames. Faces are spaced so that, spread over the frames between them, one
+  // costs about `budget` ms a frame: a dear face (a crowded street, a slow machine) is drawn less often.
   if(++S.frames>12){
    S.ms+=(Math.min(12,performance.now()-t0)-S.ms)*.05; // capped: a face that had to wait for a shader to compile says nothing about the next
-   if(S.frames%60===0)S.every=S.ms>PROBE.slowMs?Math.min(PROBE.maxEvery,S.every+1):S.ms<PROBE.fastMs?Math.max(S.base,S.every-1):S.every;
+   if(S.frames%30===0)S.every=cadence(S.ms,S.base);
   }
   say();
  }catch(err){fail('probe pass failed',err);}
 }
 // The slowest the faces are drawn when frames are on time: every frame at Cinematic, every other at Detail.
-export function probeCadence(base){if(S){S.base=base;S.every=Math.max(S.every,base);}}
+export function probeCadence(base){if(S){S.base=base;S.every=cadence(S.ms,base);}}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stepWear,seedOf,finishOf,offRoad,parsePaint,coatBaker,WEAR,FINISHES,PARTS} from '../public/gfx-paint.js';
-import {faceAt,probeBlend,roundDue,probeWeight,probeLod,PROBE} from '../public/gfx-probe.js';
+import {faceAt,probeBlend,roundDue,cadence,probeWeight,probeLod,PROBE} from '../public/gfx-probe.js';
 import {FEATURES,createGfx} from '../public/gfx.js';
 
 const clean={dust:0,mud:0,wet:0};
@@ -110,6 +110,13 @@ test('a parked vehicle redraws its probe now and then, a moving one every stride
  assert.equal(roundDue(PROBE.stride*.9,PROBE.restMs*.9),false);
  assert.equal(roundDue(PROBE.stride,10),true);
  assert.equal(roundDue(0,PROBE.restMs),true);
+});
+
+test('dear faces are drawn less often, between the floor the level sets and a ceiling',()=>{
+ assert.equal(cadence(.3,1),1);assert.equal(cadence(.3,2),2);
+ assert.equal(cadence(PROBE.budget*2.5,1),3);
+ assert.equal(cadence(50,1),PROBE.maxEvery);
+ for(const ms of [.5,1,2,3])assert.ok(ms/cadence(ms,1)<=PROBE.budget+1e-9,'within budget at '+ms);
 });
 
 test('the newest round eases in over the time a round takes',()=>{
