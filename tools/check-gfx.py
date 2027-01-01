@@ -1,7 +1,7 @@
 """Load the game at a graphics level, report which rendering features are on, the frame rate, and save screenshots.
 
   python tools/check-gfx.py <shots-dir> [--place kathmandu-thamel] [--level cinematic] [--gfx only:shafts]
-                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--cam 4,1.5,2,8,1,6] [--uncapped] [--query gfxao=show] [--resize 960x540] [--name tag]
+                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--cam 4,1.5,2,8,1,6] [--cut] [--uncapped] [--query gfxao=show] [--resize 960x540] [--name tag]
 
 Prints one JSON line: {"gfx": {...}, "fps": n, "errors": [...]}. Exit code 1 on page errors.
 """
@@ -30,6 +30,7 @@ ap.add_argument("--keys", default="", help="after --walk/--drive: hold each key 
 ap.add_argument("--cam", default="", help="park the camera: x,y,z,tx,ty,tz in metres from the point it normally looks at")
 ap.add_argument("--query", default="", help="extra address parameters, e.g. gfxao=show (the bare occlusion buffer)")
 ap.add_argument("--resize", default="", help="change the window to WxH once the level is set, e.g. 960x540 (render targets must follow)")
+ap.add_argument("--cut", action="store_true", help="with --drive: switch camera at speed and shoot the very next frames (nothing may smear)")
 ap.add_argument("--uncapped", action="store_true", help="lift the display-rate cap so fps shows the real frame cost")
 ap.add_argument("--snap", action="store_true", help="also save <tag>-<key>.png at the end of each --keys hold, before the key is released")
 ap.add_argument("--name", default="")
@@ -62,6 +63,8 @@ try:
         page.click("#start-drive")  # the start screen comes back on every load
         page.wait_for_timeout(4000)
 
+        FPS = """() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = t => { n++; if (t - t0 > 3000) done(Math.round(n / ((t - t0) / 1000))); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })"""
+
         def pick(selector, value):
             # The menus sit in a collapsed drawer, so set them directly rather than clicking.
             page.evaluate("""([q, v]) => { const el = document.querySelector(q); el.value = v; el.dispatchEvent(new Event('change', {bubbles: true})); }""", [selector, value])
@@ -80,10 +83,19 @@ try:
         if args.wet:
             page.evaluate("() => document.querySelector('#wet').click()")
         page.locator("#scene canvas").click(position={"x": 640, "y": 360})
+        moving = None
         if args.drive:
             page.keyboard.down("w")
             page.wait_for_timeout(int(args.drive * 1000))
+            moving_fps = page.evaluate(FPS)  # the frame rate at speed: motion effects cost nothing at rest
             page.screenshot(path=str(shots / f"{tag}-moving.png"))
+            moving = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'"))
+            moving["fps"] = moving_fps
+            if args.cut:
+                page.keyboard.press("c")
+                page.wait_for_timeout(230)  # the report is refreshed five times a second
+                moving["afterCut"] = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'")).get("blur")
+                page.screenshot(path=str(shots / f"{tag}-cut.png"))
             page.keyboard.up("w")
             page.wait_for_timeout(2500)
         if args.walk:
@@ -95,12 +107,13 @@ try:
             page.wait_for_timeout(int(float(seconds or 1) * 1000))
             if args.snap:
                 page.screenshot(path=str(shots / f"{tag}-{key.lower()}.png"))
+            moving = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'"))  # the report while still in motion
             page.keyboard.up(key)
         page.wait_for_timeout(2500)
-        fps = page.evaluate("""() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = t => { n++; if (t - t0 > 3000) done(Math.round(n / ((t - t0) / 1000))); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })""")
+        fps = page.evaluate(FPS)
         page.screenshot(path=str(shots / f"{tag}.png"))
         gfx = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'"))
-        print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "fps": fps, "errors": errors}))
+        print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "moving": moving and {k: moving.get(k) for k in ("blur", "grade", "afterCut", "fps")}, "fps": fps, "errors": errors}))
         browser.close()
         sys.exit(1 if errors else 0)
 finally:

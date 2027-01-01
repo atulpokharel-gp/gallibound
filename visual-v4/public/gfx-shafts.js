@@ -160,7 +160,7 @@ void main(){
 #ifdef SHOW
  gl_FragColor=vec4((s00.rgb*w.x+s10.rgb*w.y+s01.rgb*w.z+s11.rgb*w.w)/(w.x+w.y+w.z+w.w),1.);
 #else
- gl_FragColor=vec4(texture2D(map,vUv).rgb+(s00.rgb*w.x+s10.rgb*w.y+s01.rgb*w.z+s11.rgb*w.w)/(w.x+w.y+w.z+w.w),1.);
+ gl_FragColor=vec4(texture2D(map,vUv).rgb+(s00.rgb*w.x+s10.rgb*w.y+s01.rgb*w.z+s11.rgb*w.w)/(w.x+w.y+w.z+w.w),texture2D(map,vUv).a);
 #endif
 }`;
 

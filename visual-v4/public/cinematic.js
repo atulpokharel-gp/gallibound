@@ -4,6 +4,7 @@
 // chain when its feature is on: it darkens the scene colour before bloom reads it.
 import {createSsao,AO_APPLY,AO} from './gfx-ao.js';
 import {createShafts} from './gfx-shafts.js';
+import {createPost,GRADE_GLSL,GRADE_FRINGE,GRADE_APPLY} from './gfx-post.js';
 const VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 // Light sources keep their full value: occlusion belongs to reflected light, not to a lamp or a lit sign.
 const OCCLUDED=`
@@ -76,9 +77,9 @@ float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453
 ${AO_APPLY}
 #define AO_VALUE aoAt(vUv)
 #endif
-void main(){
+${GRADE_GLSL}void main(){
  vec4 base=texture2D(map,vUv);
- vec3 c=base.rgb;
+ vec3 c=base.rgb;${GRADE_FRINGE}
  vec3 pos=positionAt(vUv);
  vec3 geom=cross(dFdx(pos),dFdy(pos));
  vec3 n=geom/max(length(geom),1e-10);
@@ -98,8 +99,7 @@ void main(){
 #ifdef GFX_AO_SHOW
  gl_FragColor=vec4(vec3(pow(aoAt(vUv),1./2.2)),1.);return;
 #endif
- c=film(c*exposure*.78);
- float l=dot(c,vec3(.2126,.7152,.0722));
+ c=film(c*exposure*.78);${GRADE_APPLY} float l=dot(c,vec3(.2126,.7152,.0722));
  c=mix(vec3(l),c,1.06);                                   // a touch more colour
  c=mix(c,c*c*(3.-2.*c),.22);                              // gentle contrast curve
  c+=mix(vec3(-.004,.001,.005),vec3(.018,.006,-.01),l);   // cool shadows, warm highlights
@@ -110,7 +110,8 @@ void main(){
 
 // ao: {wanted():bool, failed(err), report(info)} from the caller; omitted means no occlusion pass.
 // shafts: {wanted():bool, report(info), …light sources} (gfx-shafts.js); omitted means no volumetric light.
-export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
+// post: hooks for gfx-post.js (motion blur, colour grade); omitted means neither.
+export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=null}={}){
  const size=new T.Vector2(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quadScene=new T.Scene();
  const mesh=new T.Mesh(new T.PlaneGeometry(2,2));mesh.frustumCulled=false;quadScene.add(mesh);
  const material=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,toneMapped:false});
@@ -123,11 +124,16 @@ export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
  let sceneTarget=null,glowA=null,glowB=null,width=0,height=0,failed=false,ssao=null,aoFailed=false,depthOn=false,aoSaid='';
  let haze=null,hazeFailed=false,hazeSaid='';const hazeWanted=()=>!!shafts&&!hazeFailed&&shafts.wanted();
  const pass=(shader,target)=>{mesh.material=shader;renderer.setRenderTarget(target);renderer.render(quadScene,camera);};
+ // gfx-post: motion blur sits between occlusion and bloom; the grade is a variant of the final program.
+ const post=postHooks?createPost(T,renderer,pass,postHooks,{aoApply:AO_APPLY,occluded:OCCLUDED}):null;
+ const finalGrade=post&&material(FINAL,{...final.uniforms,...post.gradeUniforms},{GFX_GRADE:1}),finalAoGrade=post&&material(FINAL,{...final.uniforms,...aoUniforms,...post.gradeUniforms},{GFX_AO:1,GFX_GRADE:1});
+ let aoOn=false;const gradeChecked=new Set();
  function say(info){const key=JSON.stringify(info);if(key!==aoSaid){aoSaid=key;ao?.report?.(info);}}
  const supported=renderer.capabilities.isWebGL2!==false&&(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'));
  function resize(){
   renderer.getDrawingBufferSize(size);
-  const depth=(!!ao&&!aoFailed&&ao.wanted())||hazeWanted();
+  aoOn=!!ao&&!aoFailed&&ao.wanted();
+  const depth=aoOn||hazeWanted()||!!post?.needsDepth();   // light shafts and blur read depth too
   if(size.x===width&&size.y===height&&sceneTarget&&depth===depthOn)return;
   width=size.x;height=size.y;depthOn=depth;
   for(const t of [sceneTarget,glowA,glowB])t?.dispose();
@@ -135,13 +141,13 @@ export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
   sceneTarget=new T.WebGLRenderTarget(width,height,{...options,depthBuffer:true,samples:Math.min(2,renderer.capabilities.maxSamples??0)});
   // The target is multisampled; Three resolves its depth into this texture along with the colour.
   {sceneTarget.depthTexture=new T.DepthTexture(width,height);sceneTarget.depthTexture.minFilter=sceneTarget.depthTexture.magFilter=T.NearestFilter;}
-  if(!depth){ssao?.dispose();haze?.dispose();}
+  if(!aoOn)ssao?.dispose();if(!hazeWanted())haze?.dispose();
   const w=Math.max(2,width>>2),h=Math.max(2,height>>2);
   glowA=new T.WebGLRenderTarget(w,h,options);glowB=new T.WebGLRenderTarget(w,h,options);
  }
  // Returns the occlusion texture, or null when the pass is off or has failed (the chain then runs plain).
  function occlusion(scene,view){
-  if(!depthOn||!ao||aoFailed||!ao.wanted())return null;
+  if(!depthOn||!aoOn)return null;
   try{
    ssao??=createSsao(T,renderer,pass);
    const map=ssao.render(sceneTarget.depthTexture,view,scene.fog,width,height);
@@ -172,11 +178,15 @@ export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
   const reset=renderer.info.autoReset;
   if(reset){renderer.info.reset();renderer.info.autoReset=false;}
   try{
-   resize();
+   post?.frame();resize();
    renderer.setRenderTarget(sceneTarget);renderer.render(scene,view);
-   const shade=occlusion(scene,view),brightPass=shade?brightAo:bright,finalPass=shade?finalAo:final;
-   const lit=scattered(scene,view);   // after occlusion is worked out, before bloom reads the scene
-   bright.uniforms.map.value=lit;pass(brightPass,glowA);
+   const shade=occlusion(scene,view);
+   const hazed=scattered(scene,view);   // volumetric light: after occlusion is worked out, before blur and bloom read the scene
+   // gfx-post: blur hands back the colour the rest of the chain reads (already occluded when the occlusion
+   // pass is on), or null when nothing moved. Order: scene, occlusion, blur, bloom, tone curve, grade.
+   const moved=post?.blur(hazed,sceneTarget.depthTexture,view,width,height,shade&&!ao?.show?aoUniforms:null)??null,colour=moved?.texture??hazed,lit=!!shade&&!moved?.occluded;
+   const graded=!ao?.show&&post?.grade(),brightPass=lit?brightAo:bright,finalPass=graded?(lit?finalAoGrade:finalGrade):lit?finalAo:final;
+   bright.uniforms.map.value=colour;pass(brightPass,glowA);
    for(let i=0;i<2;i++){
     const spread=1+i*1.6;
     blur.uniforms.map.value=glowA.texture;blur.uniforms.step.value.set(spread/glowA.width,0);pass(blur,glowB);
@@ -187,9 +197,10 @@ export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
    final.uniforms.inverseProjection.value=view.projectionMatrixInverse;
    final.uniforms.pixel.value.set(1/width,1/height);
    final.uniforms.wet.value=wet?1:0;
-   final.uniforms.map.value=lit;final.uniforms.glow.value=glowA.texture;
+   final.uniforms.map.value=colour;final.uniforms.glow.value=glowA.texture;
    final.uniforms.exposure.value=renderer.toneMappingExposure;final.uniforms.time.value=(performance.now()%1000)/1000;
    pass(finalPass,null);
+   if(graded&&!gradeChecked.has(finalPass)){gradeChecked.add(finalPass);post.checkGrade(finalPass);}
    return true;
   }catch(err){
    // Never let a missing float-buffer extension take the game down: fall back to the plain renderer.
@@ -197,7 +208,7 @@ export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
    renderer.setRenderTarget(null);renderer.render(scene,view);return false;
   }finally{renderer.info.autoReset=reset;}
  }
- function dispose(){for(const t of [sceneTarget,glowA,glowB])t?.dispose();sceneTarget?.depthTexture?.dispose();ssao?.dispose();haze?.dispose();sceneTarget=glowA=glowB=null;width=height=0;aoSaid='';hazeSaid='';}
+ function dispose(){for(const t of [sceneTarget,glowA,glowB])t?.dispose();sceneTarget?.depthTexture?.dispose();ssao?.dispose();haze?.dispose();post?.dispose();sceneTarget=glowA=glowB=null;width=height=0;aoSaid='';hazeSaid='';}
  return {render,dispose,get available(){return supported&&!failed;}};
 }
 

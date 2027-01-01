@@ -182,6 +182,8 @@ try:
         # A room: go in, the counter refuses a bed to someone healthy, come back out where you went in.
         enter("room")
         shot("02-room")
+        if LEVEL:  # what the optional rendering features report once indoors (the colour grade names its look)
+            print("In the room:", page.evaluate("() => { const g = JSON.parse(document.querySelector('#scene').dataset.gfx || '{}'); return JSON.stringify({grade: g.grade, blur: g.blur}); }"), flush=True)
         assert page.locator("#game-menu").is_hidden(), "E at a door must not open the conversation menu"
         assert walk()["actors"] == [] and walk()["nearest"] is None, "the street must not reach indoors"
         counter()
