@@ -225,6 +225,15 @@ function build(place,cfg){
 
  // Zebra crossing on a straight piece, away from side roads.
  for(let off=0;off<60&&!furn.crossing;off+=3)for(const dir of [1,-1]){const s=track.length*.46+dir*off;if(s<8||s>track.length-8||junction(s-3,s+3,4)||gateS&&Math.abs(s-gateS.s)<7)continue;const a=track.at(s-2),b=track.at(s+2);if(a.ux*b.ux+a.uz*b.uz<.995)continue;furn.crossing={...track.at(s),w:track.width};for(const side of [1,-1])reserve(side,s-2.4,s+2.4);break;}
+ // Bamboo scaffolding over one street front with room before it, bricks and barriers at its foot.
+ {let best=null;for(const f of owned.values())for(const e of f.edges){if(!e.main||e.L<5||e.L>13||f.loom||f.style==='newari'||f.h<7)continue;const a=track.project(e.ox,e.oz),b=track.project(e.ox+e.ux*e.L,e.oz+e.uz*e.L),side=a.lat>0?1:-1,s0=Math.min(a.s,b.s),s1=Math.max(a.s,b.s);
+   if(Math.abs(a.lat)<5.12||Math.abs(b.lat)<5.12||e.clear<3.4||!isFree(side,s0-.5,s1+.5))continue;
+   if(!fits({x:e.ox+e.ux*e.L/2+e.nx*.62,z:e.oz+e.uz*e.L/2+e.nz*.62,ux:e.ux,uz:e.uz},e.L,1.04)||!fits({x:e.ox+e.ux*e.L/2+e.nx*1.5,z:e.oz+e.uz*e.L/2+e.nz*1.5,ux:e.ux,uz:e.uz},e.L,.3))continue;
+   const score=Math.abs((s0+s1)/2-track.length*.6)+Math.max(Math.abs(a.lat),Math.abs(b.lat))*2;if(!best||score<best.score)best={f,e,side,s0,s1,score};}
+  if(best){const {f,e}=best;furn.scaffold={bi:f.bi,i:e.i,h:f.h};f.scaffold=e;f.unfinished=true;e.att=e.att.filter(a=>!['balcony','awning','blade','ac','eave'].includes(a.kind));
+   const mid={x:e.ox+e.ux*e.L/2+e.nx*.62,z:e.oz+e.uz*e.L/2+e.nz*.62,ux:e.ux,uz:e.uz};box(mid,e.L,1.04,2.2);
+   for(let u=.8;u<e.L;u+=2.1){const q={x:e.ox+e.ux*u+e.nx*1.5,z:e.oz+e.uz*u+e.nz*1.5,ux:e.ux,uz:e.uz};furn.barriers.push({x:q.x,z:q.z,yaw:Math.atan2(e.ux,e.uz)});}
+   box({x:e.ox+e.ux*e.L/2+e.nx*1.5,z:e.oz+e.uz*e.L/2+e.nz*1.5,ux:e.ux,uz:e.uz},e.L,.3,1);reserve(best.side,best.s0-1,best.s1+1);}}
  // Shrine, tea stall, two produce carts: each against the wall, keeper beside it, clear of doors.
  {const t=site(track.length*.7,2.2,4.75,{door:2});if(t){const q=track.spot(t.s,t.side,t.free-.75);if(fits(q,1.1,1.1)){furn.shrine={x:q.x,z:q.z,yaw:Math.atan2(-q.nx,-q.nz)};box(q,1.1,1.1,2.2);reserve(t.side,t.s0-.5,t.s1+.5);}}}
  [['tea',.36,3.8],['fruit',.56,3.8],['veg',.84,3.8]].forEach(([kind,at,len],k)=>{
@@ -234,13 +243,6 @@ function build(place,cfg){
   furn.stalls.push({kind,x:q.x,z:q.z,yaw:face,ux:q.ux,uz:q.uz,nx:q.nx,nz:q.nz,id:cfg.id+'-'+kind,keeper:{x:v.x,z:v.z,heading:face}});
   box(q,kind==='tea'?1.7:1.75,1.02,1.15);reserve(t.side,t.s0-.6,t.s1+.6);
  });
- // Bamboo scaffolding over one street front with room before it, bricks and barriers at its foot.
- {let best=null;for(const f of owned.values())for(const e of f.edges){if(!e.main||e.L<5||e.L>13||f.loom||f.style==='newari')continue;const a=track.project(e.ox,e.oz),b=track.project(e.ox+e.ux*e.L,e.oz+e.uz*e.L),side=a.lat>0?1:-1,s0=Math.min(a.s,b.s),s1=Math.max(a.s,b.s);
-   if(Math.abs(a.lat)<5.4||Math.abs(b.lat)<5.4||e.clear<4.3||!isFree(side,s0-.5,s1+.5))continue;const score=Math.abs((s0+s1)/2-track.length*.22);if(!best||score<best.score)best={f,e,side,s0,s1,score};}
-  if(best){const {f,e}=best;furn.scaffold={bi:f.bi,i:e.i,h:f.h};f.scaffold=e;f.unfinished=true;e.att=e.att.filter(a=>!['balcony','awning','blade','ac','eave'].includes(a.kind));
-   const mid={x:e.ox+e.ux*e.L/2+e.nx*.75,z:e.oz+e.uz*e.L/2+e.nz*.75,ux:e.ux,uz:e.uz};box(mid,e.L,1.3,2.2);
-   for(let u=.8;u<e.L;u+=2.1){const q={x:e.ox+e.ux*u+e.nx*1.75,z:e.oz+e.uz*u+e.nz*1.75,ux:e.ux,uz:e.uz};furn.barriers.push({x:q.x,z:q.z,yaw:Math.atan2(e.ux,e.uz)});}
-   box({x:e.ox+e.ux*e.L/2+e.nx*1.75,z:e.oz+e.uz*e.L/2+e.nz*1.75,ux:e.ux,uz:e.uz},e.L,.3,1);reserve(best.side,best.s0-1,best.s1+1);}}
  // Motorcycles parked in rows, nose to the wall where the footway is deep, along it where it is not.
  for(const at of [.16,.44,.63,.9]){
   const count=4+Math.floor(r()*4),len=count*.78,t=site(track.length*at,len,4.75,{door:1.2,reach:26,shops:false});if(!t)continue;
@@ -252,9 +254,14 @@ function build(place,cfg){
  }
  // Utility poles about every 29 m, hard against the building line, alternating sides where there is a choice.
  for(let s=6,k=0;s<track.length-4;s+=29,k++){
-  let put=null;for(let off=0;off<=9&&!put;off+=1.5)for(const dir of off?[1,-1]:[1])for(const side of k%2?[1,-1]:[-1,1]){const at=s+dir*off;if(!isFree(side,at-.5,at+.5))continue;const f=minFree(side,at-.6,at+.6);if(f<3.8)continue;const q=track.spot(at,side,Math.min(f-.22,4.6));if(doorNear(q.x,q.z,1.1))continue;put={...q,side,h:8.2+r()*.6,lamp:k%2===0,box:k%3===1,coil:r()<.6};break;}
+  let put=null;for(let off=0;off<=9&&!put;off+=1.5)for(const dir of off?[1,-1]:[1])for(const side of k%2?[1,-1]:[-1,1]){const at=s+dir*off;if(!isFree(side,at-.5,at+.5))continue;const f=minFree(side,at-.6,at+.6);if(f<3.8)continue;const q=track.spot(at,side,Math.min(f-.22,4.6));if(doorNear(q.x,q.z,1.1))continue;put={...q,side,h:8.2+r()*.6,lamp:true,box:k%3===1,coil:r()<.6};break;}
   if(!put)continue;furn.poles.push(put);box(put,.34,.34,7);reserve(put.side,put.s-.5,put.s+.5);
  }
+ // Nothing fixed to a wall may pass through what stands before it: an awning, balcony or hanging sign that would
+ // meet a pole, a stall's shade or the shrine roof is left off that wall.
+ const keepClear=(x,z,rad,top)=>{for(const f of owned.values())for(const e of f.edges){const u=(x-e.ox)*e.ux+(z-e.oz)*e.uz,w=(x-e.ox)*e.nx+(z-e.oz)*e.nz;if(w<-rad||w>1.5+rad||u<-rad-1||u>e.L+rad+1)continue;
+  e.att=e.att.filter(a=>{const reach={balcony:a.depth,awning:a.depth,blade:1.15,ac:.4,eave:a.depth}[a.kind];if(!reach||w>reach+rad)return true;const low=a.kind==='awning'?a.y-.6:a.kind==='eave'?a.y-1.3:a.y-.4;if(low>top)return true;const u0=a.u0??(a.kind==='eave'?0:a.u-.45),u1=a.u1??(a.kind==='eave'?e.L:a.u+.45);return u<u0-rad||u>u1+rad;});}};
+ for(const p of furn.poles)keepClear(p.x,p.z,.3,9);for(const s of furn.stalls)keepClear(s.x,s.z,1.25,2.5);if(furn.shrine)keepClear(furn.shrine.x,furn.shrine.z,.8,2.2);
  // Cables: the pole-to-pole runs, then service drops to house fronts. A span is kept only if it clears every roof under it.
  const heightAt=(x,z)=>{for(const bi of near)if(pointInPoly(x,z,place.buildings[bi].p))return place.buildings[bi].h;return -1;};
  const clearSpan=(a,b,sag)=>catenary(a,b,sag,14).every((q,i,all)=>i===0||i===all.length-1||heightAt(q[0],q[2])<q[1]-.35);
@@ -281,8 +288,8 @@ function build(place,cfg){
  for(let k=0;k<70;k++){const s=3+r()*(track.length-6),side=r()<.5?1:-1,f=free[side][Math.round(s)];if(f<3.1)continue;const q=track.spot(s,side,Math.min(f-.15,r()<.6?half+.3+r()*.5:f-.2-r()*.6));furn.litter.push({x:q.x,z:q.z,yaw:r()*TAU,v:Math.floor(r()*5),size:.7+r()*.6});}
  {const t=site(track.length*.26,1.6,3.6,{door:0});if(t){const q=track.spot(t.s,t.side,half+.58);furn.barriers.push({x:q.x,z:q.z,yaw:Math.atan2(q.ux,q.uz),drain:true});}}
  // Pigeons feed where the street opens out and fly up to the nearest parapets; dogs keep to the footways.
- for(const want of [.5,.82,.2]){let best=null;for(let s=6;s<track.length-6;s+=2)for(const side of [1,-1]){const f=Math.min(minFree(side,s-2,s+2),9);if(f<5.4||!isFree(side,s-2,s+2))continue;const score=f-Math.abs(s-track.length*want)*.12;if(!best||score>best.score)best={s,side,f,score};}
-  if(best){const q=track.spot(best.s,best.side,Math.min(best.f-1.4,half+2.6));if(!furn.pigeons.some(g=>Math.hypot(g.x-q.x,g.z-q.z)<25)){furn.pigeons.push({x:q.x,z:q.z,r:1.3});reserve(best.side,best.s-2,best.s+2);}}}
+ for(const want of [.5,.82,.2]){let best=null;for(let s=6;s<track.length-6;s+=2)for(const side of [1,-1]){const f=Math.min(minFree(side,s-2,s+2),9);if(f<6.4||!isFree(side,s-2,s+2))continue;const score=f-Math.abs(s-track.length*want)*.12;if(!best||score>best.score)best={s,side,f,score};}
+  if(best){const q=track.spot(best.s,best.side,Math.min(best.f-1.3,half+3.6));if(!furn.pigeons.some(g=>Math.hypot(g.x-q.x,g.z-q.z)<25)){furn.pigeons.push({x:q.x,z:q.z,r:1.3});reserve(best.side,best.s-2,best.s+2);}}}
  for(const f of owned.values()){if(f.h<5)continue;const b=place.buildings[f.bi].p;for(let i=0;i<b.length;i++){const a=b[i],c=b[(i+1)%b.length],L=Math.hypot(c[0]-a[0],c[1]-a[1]);if(L<3)continue;furn.perches.push({bi:f.bi,x:(a[0]+c[0])/2,z:(a[1]+c[1])/2,y:f.h+.72,ux:(c[0]-a[0])/L,uz:(c[1]-a[1])/L,L});}}
  for(const side of [1,-1])for(let s=4;s<track.length-4;s+=5){const f=free[side][Math.round(s)];if(f<4.2)continue;const q=track.spot(s,side,Math.min(f-.6,half+1.35));if(!boxes.some(bx=>Math.hypot(bx.x-q.x,bx.z-q.z)<Math.max(bx.width,bx.depth)/2+.7))furn.dogs.push({x:q.x,z:q.z,s,side});}
  const walkable=(x,z)=>!inside(x,z)&&!boxes.some(b=>{const c=Math.cos(b.yaw),s=Math.sin(b.yaw),dx=x-b.x,dz=z-b.z;return Math.abs(dx*c-dz*s)<b.width/2+.4&&Math.abs(dx*s+dz*c)<b.depth/2+.4;});
@@ -290,7 +297,9 @@ function build(place,cfg){
  furn.dogs.forEach((a,i)=>furn.dogs.forEach((b,j)=>{if(j<=i)return;const ds=Math.abs(a.s-b.s);if(!(a.side===b.side?ds<=5.5:ds<=2.6))return;const n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.4);for(let k=1;k<n;k++)if(!walkable(a.x+(b.x-a.x)*k/n,a.z+(b.z-a.z)*k/n))return;furn.dogLinks.push([i,j]);}));
  // The Loom doorway: its two porch posts are solid.
  if(loom?.wall)for(const k of [-1,1])boxes.push({x:+(loom.x+loom.ux*k*1.36+loom.nx*.25).toFixed(2),y:1.4,z:+(loom.z+loom.uz*k*1.36+loom.nz*.25).toFixed(2),width:.26,height:2.8,depth:.4,yaw:+(-Math.atan2(loom.uz,loom.ux)).toFixed(4)});
- return {id:cfg.id,track,owned,furn,boxes,names,shops:Math.min(shops,names.length),loom,half,doors:ctx.doors,
+ // The stock street lamps and banners stand down where this block has its own poles (place-world.js asks).
+ const covers=(x,z)=>{const f=track.project(x,z);return f.dist<cfg.reach&&f.s>.5&&f.s<track.length-.5;};
+ return {id:cfg.id,covers,track,owned,furn,boxes,names,shops:Math.min(shops,names.length),loom,half,doors:ctx.doors,
   bounds:{x:(X0+X1)/2,z:(Z0+Z1)/2,r:Math.hypot(X1-X0,Z1-Z0)/2+cfg.reach}};
 }
 

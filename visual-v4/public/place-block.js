@@ -28,7 +28,7 @@ function Geo(){
    idx.push(o,o+1,o+2,o,o+2,o+3);return o;
   },
   both(a,b,c,d,color,k,uvs){G.quad(a,b,c,d,color,k,uvs);G.quad(b,a,d,c,color,k&&[k[1],k[0],k[3],k[2]],uvs&&[uvs[2],uvs[3],uvs[0],uvs[1],uvs[6],uvs[7],uvs[4],uvs[5]]);},
-  tri(a,b,c,color){G.quad(a,b,c,c,color);},
+  tri(a,b,c,color,k=null){G.quad(a,b,c,c,color,k);},
   // A box in a frame (u along, y up, w out). `skip` lists faces to leave out: f front, k back, l, r, t, b.
   box(F,u0,u1,y0,y1,w0,w1,color,skip=''){
    const P=F,c=color;
@@ -160,7 +160,9 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
   const grime=y=>1-f.grime*(.3*Math.max(0,1-y/1.5)+.12*Math.max(0,1-(top-y)/.9));
   for(const e of f.edges){
    const F=frame(e.ox,base,e.oz,e.ux,e.uz),L=e.L,wq=(G,u0,u1,y0,y1,w,color,k,uvs)=>G.quad(F(u0,y0,w),F(u1,y0,w),F(u1,y1,w),F(u0,y1,w),color,k,uvs);
-   const wall=(u0,u1,y0,y1,color,stain=0)=>{if(u1-u0<.004||y1-y0<.004)return;const k0=grime(y0),k1=grime(y1)*(1-stain);wq(W,u0,u1,y0,y1,0,color,[k0,k0,k1,k1],wallUv(u0,u1,y0,y1,off));};
+   const piece=(u0,u1,y0,y1,color,stain=0)=>{if(u1-u0<.004||y1-y0<.004)return;const k0=grime(y0),k1=grime(y1)*(1-stain);wq(W,u0,u1,y0,y1,0,color,[k0,k0,k1,k1],wallUv(u0,u1,y0,y1,off));};
+   // Painted houses have a darker band at the foot of the wall, where the rain splashes.
+   const dado=f.style==='plaster'&&!e.blind?.85:0,wall=(u0,u1,y0,y1,color,stain)=>{if(dado&&y0<dado-.05&&y1>dado+.05){piece(u0,u1,y0,dado,dim(color,.7));piece(u0,u1,dado,y1,color,stain);}else piece(u0,u1,y0,y1,y1<=dado+.05&&dado?dim(color,.7):color,stain);};
    for(let fl=0;fl<f.levels.length-1;fl++){
     const y0=fl?f.levels[fl]:floorY-base,y1=f.levels[fl+1],color=e.blind&&f.style==='plaster'?0xb4afa3:fl?f.tint:f.base, // a party wall is left as bare render
      ops=e.ops.filter(o=>o.f===fl).sort((a,b)=>a.u0-b.u0);let u=0;
@@ -272,16 +274,16 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
 
  function scaffold(f,e,F,trim){
   const L=e.L,top=f.h+1.1,cols=Math.max(2,Math.round(L/1.7)),r=rng(f.seed);
-  for(let i=0;i<=cols;i++){const u=.15+(L-.3)*i/cols;for(const w of [.28,1.18]){trim.tube(F(u+(r()-.5)*.06,f.drop,w),F(u+(r()-.5)*.06,top+r()*.5,w),.045,.035,4,dim(BAMBOO,.8+r()*.3));}
-   for(let y=1.9;y<top;y+=1.9)trim.tube(F(u,y+.03,.18),F(u,y+.03,1.3),.035,.035,3,BAMBOO);}
-  for(let y=1.9;y<top;y+=1.9){for(const w of [.28,1.18])trim.tube(F(-.1,y,w),F(L+.1,y+(r()-.5)*.08,w),.04,.04,4,dim(BAMBOO,.85+r()*.25));
-   if(r()<.75)trim.box(F,.3,L-.3,y+.07,y+.11,.3,1.1,0x8a6a44,'');}
-  for(let i=0;i<cols;i+=2){const u0=.15+(L-.3)*i/cols,u1=.15+(L-.3)*Math.min(cols,i+1)/cols;trim.tube(F(u0,.1,1.2),F(u1,3.8,1.2),.03,.03,3,BAMBOO);}
-  trim.both(F(L*.1,f.h*.45,1.25),F(L*.9,f.h*.45,1.25),F(L*.9,top-.2,1.25),F(L*.1,top-.2,1.25),0x2f7a4a,[.7,.8,1,.9]);
+  for(let i=0;i<=cols;i++){const u=.15+(L-.3)*i/cols;for(const w of [.25,.98]){trim.tube(F(u+(r()-.5)*.06,f.drop,w),F(u+(r()-.5)*.06,top+r()*.5,w),.045,.035,4,dim(BAMBOO,.8+r()*.3));}
+   for(let y=1.9;y<top;y+=1.9)trim.tube(F(u,y+.03,.15),F(u,y+.03,1.08),.035,.035,3,BAMBOO);}
+  for(let y=1.9;y<top;y+=1.9){for(const w of [.25,.98])trim.tube(F(-.1,y,w),F(L+.1,y+(r()-.5)*.08,w),.04,.04,4,dim(BAMBOO,.85+r()*.25));
+   if(r()<.75)trim.box(F,.3,L-.3,y+.07,y+.11,.28,.95,0x8a6a44,'');}
+  for(let i=0;i<cols;i+=2){const u0=.15+(L-.3)*i/cols,u1=.15+(L-.3)*Math.min(cols,i+1)/cols;trim.tube(F(u0,.1,1.0),F(u1,3.8,1.0),.03,.03,3,BAMBOO);}
+  trim.both(F(L*.1,f.h*.45,1.04),F(L*.9,f.h*.45,1.04),F(L*.9,top-.2,1.04),F(L*.1,top-.2,1.04),0x2f7a4a,[.7,.8,1,.9]);
   // Materials at its foot: a stack of bricks, a heap of sand, bags of cement.
-  trim.box(F,.6,1.7,0,.62,1.5,2.05,0xa5563a,'k');trim.box(F,1.9,2.5,0,.3,1.5,1.95,0xa5563a,'k');
-  const c=F(L*.55,0,1.75);for(let i=0;i<8;i++){const a=i/8*6.283,b=(i+1)/8*6.283;trim.tri([c[0]+Math.cos(a)*.85,c[1]+.02,c[2]+Math.sin(a)*.85],[c[0],c[1]+.5,c[2]],[c[0]+Math.cos(b)*.85,c[1]+.02,c[2]+Math.sin(b)*.85],0xcdbb94);}
-  for(let i=0;i<3;i++)trim.box(F,L*.75+i*.12,L*.75+.62+i*.12,i*.16,i*.16+.16,1.45,1.85,0xbfc0ba,'');
+  trim.box(F,.6,1.7,f.drop,.62,.32,.9,0xa5563a,'k');trim.box(F,1.9,2.5,f.drop,.3,.32,.8,0xa5563a,'k');
+  const c=F(L*.55,f.drop,.62);for(let i=0;i<8;i++){const a=i/8*6.283,b=(i+1)/8*6.283;trim.tri([c[0]+Math.cos(a)*.5,c[1]+.02,c[2]+Math.sin(a)*.5],[c[0],c[1]+.42,c[2]],[c[0]+Math.cos(b)*.5,c[1]+.02,c[2]+Math.sin(b)*.5],0xcdbb94);}
+  for(let i=0;i<3;i++)trim.box(F,L*.75+i*.12,L*.75+.62+i*.12,i*.16,i*.16+.16,.35,.75,0xbfc0ba,'');
  }
 
  function roofItems(f,base,pitched){
@@ -338,7 +340,7 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
   const lr=rng(9173);
   for(const l of furn.litter){const F=yawFrame(l.x,H(l.x,l.z)+.03,l.z,l.yaw),trim=fineAt(l.x,l.z),s=l.size;
    if(l.v===0)trim.quad(F(-.1*s,.01,-.14*s),F(.1*s,.02,-.14*s),F(.1*s,.01,.14*s),F(-.1*s,.03,.14*s),0xd9d6cc);
-   else if(l.v===1)trim.box(F,-.1*s,.1*s,0,.06*s,-.08*s,.08*s,[0x5f8fd0,0xe29ab5,0xe9e6dc,0x2a2a2e][Math.floor(lr()*4)],'b');
+   else if(l.v===1)trim.box(F,-.07*s,.07*s,0,.025*s,-.05*s,.05*s,[0x6f8fb0,0xc9a0a8,0xd9d6cc,0x2a2a2e][Math.floor(lr()*4)],'b');
    else if(l.v===2)trim.tube(F(-.1,.035,0),F(.1,.035,0),.033,.028,5,[0x5a9a6a,0x8fb4c9,0x7a4a2a][Math.floor(lr()*3)],true);
    else if(l.v===3)trim.quad(F(-.07*s,.01,-.05*s),F(.07*s,.015,-.05*s),F(.07*s,.01,.05*s),F(-.07*s,.02,.05*s),[0xd9402e,0xf2c230,0x2f9a5a,0xf6f4ea][Math.floor(lr()*4)]);
    else{const c=F(0,0,0);for(let i=0;i<6;i++){const a=i/6*6.283,b=(i+1)/6*6.283;trim.tri([c[0]+Math.cos(a)*.3*s,c[1],c[2]+Math.sin(a)*.3*s],[c[0],c[1]+.13*s,c[2]],[c[0]+Math.cos(b)*.3*s,c[1],c[2]+Math.sin(b)*.3*s],[0x4a4538,0x5a5a4a,0x3a3a34][i%3]);}}}
@@ -371,10 +373,12 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
    const fruit=[[0xc9302a,.05],[0xe98a1e,.052],[0xe9c93a,.045],[0x7ab648,.055],[0x9a2f5a,.04],[0xd9c23c,.06],[0x5f9a3a,.075],[0xd25a2a,.048]],veg=[[0xc9302a,.045],[0xf1ead8,.09],[0x3f8a3a,.07],[0x9a7a4a,.05],[0xf1ead8,.04],[0x4f9a3f,.03],[0x7a3f8a,.055],[0xe98a1e,.04]],kinds=s.kind==='fruit'?fruit:veg;
    for(let i=0;i<8;i++){const cu=-.66+(i%4)*.44,cw=-.24+Math.floor(i/4)*.48,[col,rad0]=kinds[i];
     for(let k=0;k<13;k++){const a=r()*6.283,d=Math.sqrt(r())*.17,layer=k<8?0:1,rad=rad0*1.55,p=F(cu+Math.cos(a)*d*(layer?.5:1),.8+rad*.6+layer*rad*1.3,cw+Math.sin(a)*d*(layer?.5:1)),c=dim(col,.82+r()*.3);
-     for(let j=0;j<5;j++){const t0=j/5*6.283,t1=(j+1)/5*6.283,q=t=>[p[0]+Math.cos(t)*rad,p[1]-rad*.2,p[2]+Math.sin(t)*rad];G.tri(q(t1),[p[0],p[1]+rad,p[2]],q(t0),c);}}}
+     // A rounded lump: a ring at its widest, a smaller ring above, a cap.
+     for(let j=0;j<6;j++){const t0=j/6*6.283,t1=(j+1)/6*6.283,q=(t,k,h)=>[p[0]+Math.cos(t)*rad*k,p[1]+rad*h,p[2]+Math.sin(t)*rad*k];G.quad(q(t1,1,-.1),q(t0,1,-.1),q(t0,.72,.62),q(t1,.72,.62),c);G.tri(q(t1,.72,.62),q(t0,.72,.62),[p[0],p[1]+rad*.95,p[2]],c,[1.1,1.1,1.1,1.1]);}}}
    G.box(F,.55,.8,.8,.98,-.1,.1,0x4a6a7a,'b');G.tube(F(.67,.98,0),F(.67,1.0,0),.14,.14,8,0xb9bcbf,true);
-   G.tube(F(-.3,.8,-.45),F(-.3,2.25,-.45),.022,.022,4,IRON);const c=F(-.3,2.28,-.3),n=8,cols=s.kind==='fruit'?[0xd9402e,0xf1ead8]:[0x2f7a4a,0xf2c230];
-   for(let i=0;i<n;i++){const a=i/n*6.283,b=(i+1)/n*6.283,q=t=>[c[0]+Math.cos(t)*1.05,c[1]-.34,c[2]+Math.sin(t)*1.05];G.tri(q(b),c,q(a),cols[i%2]);G.tri(q(a),c,q(b),dim(cols[i%2],.7));}
+   const road=(-s.uz*s.nx+s.ux*s.nz)>0?-1:1; // which way along w the road lies: the shade leans out over the customer, not into the wall
+   G.tube(F(-.3,.8,road*.3),F(-.3,2.25,road*.3),.022,.022,4,IRON);const c=F(-.3,2.28,road*.2),n=8,cols=s.kind==='fruit'?[0xd9402e,0xf1ead8]:[0x2f7a4a,0xf2c230];
+   for(let i=0;i<n;i++){const a=i/n*6.283,b=(i+1)/n*6.283,q=t=>[c[0]+Math.cos(t)*.85,c[1]-.3,c[2]+Math.sin(t)*.85];G.tri(q(b),c,q(a),cols[i%2]);G.tri(q(a),c,q(b),dim(cols[i%2],.7));}
   }
  }
  function shrine(G,F){
@@ -486,9 +490,9 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
   dogs.list.forEach((d,i)=>{for(let k=0;k<PARTS;k++)pack.setColorAt(i*PARTS+k,tint.setHex(coats[i%3][k===2||k===9?1:0]));});
   for(const m of [bodies,wings,pack]){m.frustumCulled=false;m.userData.noReflect=true;m.castShadow=false;group.add(m);}
   bodies.name='block:pigeons';wings.name='block:pigeon-wings';pack.name='block:dogs';bodies.count=N;wings.count=N*2;pack.count=dogs.list.length*PARTS;
-  const o=new T.Object3D(),part=new T.Object3D(),root3=new T.Object3D();root3.add(part);let last={x:0,z:0,t:0};
+  const o=new T.Object3D(),part=new T.Object3D(),root3=new T.Object3D();root3.add(part);let last=null,told=0;
   function frameStep(dt,player,frame){
-   const speed=dt>0?Math.hypot(player.x-last.x,player.z-last.z)/dt:0;last={x:player.x,z:player.z};
+   const speed=dt>0&&last?Math.hypot(player.x-last.x,player.z-last.z)/dt:0;last={x:player.x,z:player.z};
    const threats=[{x:player.x,z:player.z,speed:Math.min(speed,30)}];for(const v of frame?.vehicles??[])threats.push({x:v.x,z:v.z,speed:v.speed??0});
    const near=Math.hypot(player.x-plan.bounds.x,player.z-plan.bounds.z)<plan.bounds.r+120;
    bodies.visible=wings.visible=pack.visible=near;if(!near)return;
@@ -510,6 +514,8 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
     put(9,0,body+.08-(sit?.18:0),-.36,.04,.04,.24,-.7+Math.sin(d.gait*1.7)*(d.moving?.25:.08));put(10,0,body-.02,.1,.19,.18,.3,sit);
    });
    pack.instanceMatrix.needsUpdate=true;
+   // What the animals are doing, once a second, for checks to read.
+   if((told+=dt)>1){told=0;const b=flock.birds[0];blockSwitch.gfx?.report('block',{flying:flock.birds.filter(q=>q.air).length,bird:b&&[+b.x.toFixed(1),+b.y.toFixed(2),+b.z.toFixed(1),b.state],dog:dogs.list.map(d=>[+d.x.toFixed(1),+d.z.toFixed(1),d.pose,d.crossing?1:0])});}
   }
   return {frame:frameStep,birds:N,dogs:dogs.list.length,dispose(){for(const m of [bodies,wings,pack]){m.geometry.dispose();m.material.dispose();m.dispose();}}};
  }
@@ -518,7 +524,7 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
   // place-world.js hands over each building it would have drawn; true means this module draws its walls.
   take(bi,base,floorY){const f=plan.owned.get(bi);if(!f)return false;facade(f,base,floorY);return true;},
   roof(bi,base,pitched){const f=plan.owned.get(bi);if(f)roofItems(f,base,pitched);},
-  finish,night,update,addLightSources,
+  finish,night,update,addLightSources,covers:plan.covers,
   frame(dt,player,frame){fauna?.frame(dt,player,frame);},
   dispose(){fauna?.dispose();for(const m of group.children)if(!m.isInstancedMesh)m.geometry.dispose();for(const m of Object.values(mats)){for(const k of ['map','normalMap','roughnessMap'])m[k]?.dispose();m.dispose();}group.removeFromParent();}
  };

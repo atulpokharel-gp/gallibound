@@ -18,7 +18,7 @@ export function createFlock(sites,perches,seed,{perSite=8,reach=45}={}){
   b.u=0;b.dur=Math.max(1.5,dist/6.5);b.state='fly';b.next=next;b.air=true;b.delay=-1;
  }
  function step(dt,threats=[]){
-  for(const site of sites)site.scared=threats.some(t=>Math.hypot(t.x-site.x,t.z-site.z)<site.r+2.4+Math.min(6,(t.speed??0)*.9));
+  for(const site of sites)site.scared=threats.some(t=>Math.hypot(t.x-site.x,t.z-site.z)<site.r+1.6+Math.min(1.6,(t.speed??0)*.25)); // traffic keeping to its lane does not lift them
   for(const b of birds){
    const site=sites[b.site];b.t-=dt;
    if(b.state==='feed'){

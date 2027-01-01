@@ -158,7 +158,7 @@ test('pigeons fly up to a parapet when something comes close and come back down 
  assert.equal(flock.birds.length,8);
  for(let i=0;i<100;i++)flock.step(.05,[{x:40,z:0,speed:8}]);
  assert.ok(flock.birds.every(b=>b.state==='feed'&&!b.air&&Math.hypot(b.x,b.z)<1.4&&Math.abs(b.y-.03)<1e-9));
- for(let i=0;i<12;i++)flock.step(.05,[{x:3,z:0,speed:6}]);
+ for(let i=0;i<12;i++)flock.step(.05,[{x:2.5,z:0,speed:6}]);
  assert.ok(flock.birds.every(b=>b.air),'all airborne within 0.6 s');
  for(let i=0;i<120;i++)flock.step(.05,[{x:1,z:0,speed:0}]);
  assert.ok(flock.birds.every(b=>b.state==='perch'&&Math.abs(b.y-9.02)<1e-6&&Math.abs(b.x-6)<=2.5));
@@ -166,7 +166,7 @@ test('pigeons fly up to a parapet when something comes close and come back down 
  assert.ok(flock.birds.every(b=>b.state==='feed'&&Math.hypot(b.x,b.z)<1.4));
  // A walker strolling by at arm's length does not clear a flock six metres off.
  const calm=createFlock([{x:0,y:0,z:0,r:1.3}],[{x:6,y:9,z:2,ux:1,uz:0,L:6}],5);
- for(let i=0;i<60;i++)calm.step(.05,[{x:6.5,z:0,speed:1.2}]);
+ for(let i=0;i<60;i++)calm.step(.05,[{x:6.5,z:0,speed:1.2},{x:4.9,z:0,speed:9}]); // and a motorcycle in its lane
  assert.ok(calm.birds.every(b=>!b.air));
 });
 

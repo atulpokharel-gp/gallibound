@@ -541,7 +541,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  // Street lamps on drivable roads (pole + emissive head), every ~34 m
  let lampHeads=null;root.userData.lamps=[];
  if(lamps){const spots=[];for(const r of place.roads){if(r.w<5)continue;let acc=0;for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L;for(let s=acc?34-acc:6;s<L;s+=34){spots.push([a[0]+dx*s-dz*(r.w/2+.8),a[1]+dz*s+dx*(r.w/2+.8),Math.atan2(dx,dz)]);}acc=(acc+L)%34;}}
-  const list=spots.filter(p=>Math.abs(p[0])<H-3&&Math.abs(p[1])<H-3&&(!junction||Math.hypot(p[0]-junction.spawn.x,p[1]-junction.spawn.z)>56)).slice(0,500);
+  const list=spots.filter(p=>Math.abs(p[0])<H-3&&Math.abs(p[1])<H-3&&(!junction||Math.hypot(p[0]-junction.spawn.x,p[1]-junction.spawn.z)>56)&&!block?.covers(p[0],p[1])).slice(0,500);
   if(list.length){
    addDistrictBanners(list,style,height,root,disposables);
    const poles=new T.InstancedMesh(new T.CylinderGeometry(.06,.09,6,6),new T.MeshStandardMaterial({color:0x3b3f42,roughness:.6,metalness:.5}),list.length);lampHeads=new T.InstancedMesh(new T.SphereGeometry(.28,8,6),new T.MeshStandardMaterial({color:0xfff2d0,emissive:0xffd9a0,emissiveIntensity:0,roughness:.4}),list.length);const m=new T.Matrix4();
