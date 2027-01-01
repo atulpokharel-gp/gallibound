@@ -173,7 +173,7 @@ try:
                 if i == len(points) - 1 and (d < reach or (p["x"] - bx) * dx + (p["z"] - bz) * dz > 0):
                     break
                 # Aim at a point on the line some metres ahead: steady at walking pace, unhurried at speed.
-                along, j, reach_for = (p["x"] - ax) * dx + (p["z"] - az) * dz, i, 6.5 + v * .6
+                along, j, reach_for = (p["x"] - ax) * dx + (p["z"] - az) * dz, i, 5 + v * .5
                 tx, tz = ax + dx * along, az + dz * along
                 while reach_for > 0:
                     ex, ez = points[j]
@@ -183,14 +183,15 @@ try:
                         tx, tz = tx + (ex - tx) * k, tz + (ez - tz) * k  # past the last point: carry straight on
                         break
                     tx, tz, reach_for, j = ex, ez, reach_for - gap, j + 1
-                # The points follow the left-hand lane, a hand's width from people on the kerb. With nothing coming
-                # the other way, take the crown of the road as drivers here do, and pull back in to let traffic by.
+                # The points follow the left-hand lane, a hand's width from people on the kerb. To pass someone
+                # standing there, move out towards the crown of the road, unless traffic is coming the other way.
                 fx, fz = math.sin(h), math.cos(h)
                 c = city() or {"traffic": {"vehicles": []}, "population": {"people": []}}
                 people, traffic = c["population"]["people"], c["traffic"]["vehicles"]
                 rel = lambda a: ((a["x"] - p["x"]) * fx + (a["z"] - p["z"]) * fz, (a["x"] - p["x"]) * fz - (a["z"] - p["z"]) * fx)  # metres ahead, metres to the left
                 oncoming = any(0 < rel(a)[0] < 38 and -5 < rel(a)[1] < 1 and math.cos(a["heading"] - h) < -.5 for a in traffic)
-                room = 0 if oncoming or i == len(points) - 1 else .75
+                kerbside = any(0 < rel(a)[0] < 14 + v and .7 < rel(a)[1] < 2.7 for a in people)
+                room = .75 if kerbside and not oncoming and i < len(points) - 1 else 0
                 tx, tz = tx - dz * room, tz + dx * room
                 err = math.atan2(tx - p["x"], tz - p["z"]) - h
                 err = math.atan2(math.sin(err), math.cos(err))
@@ -377,7 +378,7 @@ try:
         def crowded():
             route = (trip() or {}).get("route") or ROUTE
             mid = route[:-3] if trip() else route[:-1]
-            drive(mid, watch=watch, cruise=6.6)  # about 25 km/h where the street is clear; the limit is 30
+            drive(mid, watch=watch, cruise=6)  # 20 to 28 km/h where the street is clear; the limit is 30
             t = tel()
             moved = math.hypot(t["pos"]["x"] - state["start_pos"]["x"], t["pos"]["z"] - state["start_pos"]["z"])
             assert moved > (40 if trip() else 25), f"only moved {moved:.0f} m"
