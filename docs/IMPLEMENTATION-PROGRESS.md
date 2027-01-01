@@ -51,7 +51,7 @@ All four branches are merged on `aaa-upgrade` (not on `main`, not deployed). Aft
 | `aaa-paint` | Solid, metallic and pearl paint with flakes; dust, mud, chips and rain beads from real state (`gfx-paint.js`); a cube probe at the player's car (`gfx-probe.js`). | No screen-space reflections. Traffic glass is opaque. Multiplayer cars are not coated. Chips are not placed at the impact. |
 | `aaa-milestone` | `?scenario=thamel-after-rain`: ignition, a clock that runs into night, the Loom gate, the lane with shared wallet and memory, and a save that restores the car, clock, money, purchases and errand (`scenario.js`, `trip.js`, `tools/check-milestone.py`). | The Loom gate exists only in the scenario and has no collision. Entering the lane is a scene cut. Vendors have no stalls. Traffic queues behind a parked player car. |
 
-Found and not fixed: building colliders intrude into Amrit Marg near (33, 25) and (77, -90); mapped districts show real business names from the map on doors, which the project rules forbid.
+Found and not fixed: building colliders intrude into Amrit Marg near (33, 25) and (77, -90); mapped districts show real business names from the map on doors (the rule is that real businesses are never for sale or hiring in the game; whether their names should show at all is the owner's call).
 
 ## Not started
 
