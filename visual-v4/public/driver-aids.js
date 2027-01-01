@@ -109,7 +109,10 @@ export function createDriverAids({T,scene,audio,say=()=>{},active=()=>true,state
  hud.style.cssText='position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:6;display:flex;gap:10px;align-items:center;padding:4px 12px;border-radius:14px;background:rgba(10,16,22,.62);color:#e8f1f5;font:600 12px/1.5 "Segoe UI",system-ui,sans-serif;letter-spacing:.03em;pointer-events:none;white-space:nowrap';
  const part=(id)=>{const s=document.createElement('span');s.dataset.aid=id;hud.appendChild(s);return s;};
  const el={left:part('left'),gear:part('gear'),rpm:part('rpm'),fuel:part('fuel'),aids:part('aids'),lights:part('lights'),right:part('right')};
- hud.title=AID_HELP.map(([k,v])=>k+'  '+v).join('\n');document.body.appendChild(hud);let shown='',told=0;const target=document.querySelector('#scene')??document.body;
+ hud.title=AID_HELP.map(([k,v])=>k+'  '+v).join('\n');document.body.appendChild(hud);let shown='',told=0;
+ // A phone has no room for the whole line beside the map and the dial: keep gear, fuel and the aids.
+ const fit=()=>{const narrow=innerWidth<560;el.rpm.hidden=el.lights.hidden=narrow;hud.style.bottom=narrow?'2px':'10px';hud.style.fontSize=narrow?'10px':'12px';hud.style.gap=narrow?'6px':'10px';hud.style.padding=narrow?'1px 8px':'4px 12px';};fit();addEventListener('resize',fit);
+ const target=document.querySelector('#scene')??document.body;
 
  const api={switches:sw,keys:AID_KEYS,help:AID_HELP,
   // What the physics step needs from the switches. The gear request is handed over once.
@@ -171,7 +174,8 @@ export function createDriverAids({T,scene,audio,say=()=>{},active=()=>true,state
    if((told+=dt)>.2){told=0;const q=v=>Math.round(v*100)/100;target.dataset.drive=JSON.stringify({preset:snap.preset,kmh:q(snap.speedMps*3.6),forward:q(snap.forwardSpeedMps),gear:e.gear,rpm:Math.round(e.rpm),torque:Math.round(e.estimatedTorqueNm),manual:e.manual,layout:e.layout,
     fuel:q(e.fuel.amount),fuelLevel:Math.round(e.fuel.level*1000)/1000,unit:e.fuel.unit,brake:q(snap.handling.brakePressure),handbrake:r.handbrake,abs:r.abs,tc:r.tc,hold:!!snap.handling.hold,aids:snap.handling.aids,rearSlip:q(snap.handling.rearSlipRad),
     wheels:snap.wheels.map(w=>({slip:q(w.rollingSlipEstimate),angle:q(w.slipAngleRad),load:Math.round(w.loadN),locked:w.locked,surface:w.surface,contact:w.contact})),x:q(snap.position.x),z:q(snap.position.z),fixedHz:snap.fixedHz,steps:snap.frame.steps,
-    switches:{indicator:sw.indicator,hazard:sw.hazard,lights:sw.lights,wipers:sw.wipers,horn:sw.horn,wiper:q(r.wiper),rain:q(rain)},lamps:{left:r.left,right:r.right,reverse:r.reverse,head:r.lights,brake:r.brake},horns:heard,damage:Math.round(snap.damage.condition)});}
+    switches:{indicator:sw.indicator,hazard:sw.hazard,lights:sw.lights,wipers:sw.wipers,horn:sw.horn,wiper:q(r.wiper),rain:q(rain)},lamps:{left:r.left,right:r.right,reverse:r.reverse,head:r.lights,brake:r.brake},horns:heard,damage:Math.round(snap.damage.condition),
+    traffic:S.vehicles?{count:S.vehicles.length,passing:S.vehicles.filter(v=>v.pass).length,offset:q(Math.max(0,...S.vehicles.map(v=>Math.abs(v.offset??0)))),held:[...new Set(S.vehicles.map(v=>v.held).filter(Boolean))]}:null});}
    return r;
   },
   hide(){hud.hidden=true;lamps.visible=false;if(own){own.stop();own=null;}},

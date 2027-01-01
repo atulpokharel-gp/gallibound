@@ -53,6 +53,47 @@ All four branches are merged on `aaa-upgrade` (not on `main`, not deployed). Aft
 
 Found and not fixed: building colliders intrude into Amrit Marg near (33, 25) and (77, -90); mapped districts show real business names from the map on doors (the rule is that real businesses are never for sale or hiring in the game; whether their names should show at all is the owner's call).
 
+## Cycle 2 on `aaa-drive`: driving feel and traffic
+
+The physics still takes fixed 120 Hz steps in Rapier; its raycast wheels are kept and fed by a tyre model.
+
+- **Tyres** (`tyre-model.js`): each wheel has its own spin, so slip ratio is real. Force follows a curve that peaks at 12% slip and falls to a sliding share; surfaces are asphalt, stone paving and dirt, dry or wet (`road-surface.js` maps them from the road list: narrow lanes and footways are stone, tracks and open ground are dirt); standing water aquaplanes above a speed set by its depth (54 km/h in 30 mm, 84 km/h in 10 mm); grip falls a little with load; grip used along the tyre is taken from what is left across it. Tyre marks now come from that slip: wheelspin and locked wheels mark, a stop under ABS does not.
+- **Drivetrains** (`powertrain.js`): torque curve, gears, final drive, layout (front, rear or all wheels), drag area, rolling resistance and tank for each of the 13 drivable types. Automatic gearbox with throttle-dependent shift points, manual mode, rev limiter, engine braking. Top speed is where pull meets drag, or the limiter for the single-gear electric cars. The old speed governor and body damping are gone (reverse is still governed).
+- **Aids and controls**: ABS and traction control (on by default, switchable), handbrake that locks the rear wheels, hill hold, fuel that drains with engine work (`sim.refuel()` exists; no place in the game sells fuel yet), a bent wheel that drags the car to its side.
+- **Cockpit and switches** (`driver-aids.js`, `driving-view.js`): the panel reads real revs against the type's own redline, gear, fuel and tell-tales; wipers sweep the glass in rain; indicators (self-cancelling), hazards, reversing lamps and a headlight switch on the car; a horn.
+- **Traffic** (`traffic-passing.js`, `place-life.js`): in mapped districts a vehicle stopped behind a standing car waits 1.6 s, then passes on the right if the road is wide enough and the oncoming lane is clear, and returns to its lane; motorcycles filter past anything slower than 9 km/h; an oncoming vehicle tucks in to let a passer by; drivers stop for a person about to step off a crossing path; a boxed-in driver sounds the horn. Traffic and police sit on the road relief (`traffic-ground.js`) and traffic throws spray from puddles. Vehicles are no longer spawned or cleared anywhere inside the camera's view.
+
+Keys added (none was bound while driving): Shift handbrake, `,` `.` indicators, `/` hazards, `O` headlights, `U` wipers, `Y` horn, `'` manual or automatic, `[` `]` gear down and up, `-` ABS, `=` traction control.
+
+Measured in the 120 Hz simulation on flat dry asphalt unless stated (`0-60` in seconds, speeds in km/h, braking in metres from 50 km/h, cornering in g on a full-lock circle). "2 km" is the speed reached on the 2 km test strip, where the faster cars were still gaining; "balance" is the drivetrain's own figure.
+
+| Type | Drive | 0-60 | Top: 2 km / balance | Brake dry / wet | Corner dry / wet |
+| --- | --- | --- | --- | --- | --- |
+| Sedan | front | 3.7 | 206 / 218 | 8.9 / 18.3 | 1.72 / 0.60 |
+| Hatchback | front | 4.6 | 170 / 180 | 8.9 / 18.2 | 1.99 / 0.59 |
+| Taxi | front | 4.5 | 175 / 185 | 8.7 / 18.2 | 1.95 / 0.59 |
+| SUV | all | 4.0 | 177 / 187 | 10.1 / 18.3 | 1.85 / 0.72 |
+| Van | rear | 6.1 | 141 / 152 | 10.5 / 18.1 | 1.69 / 0.72 |
+| Mini-bus | rear | 12.4 | 103 / 108 | 8.2 / 17.8 | 0.93 / 0.78 |
+| Motorcycle | rear | 7.5 | 101 / 112 | 9.4 / 16.3 | 0.32 / 0.22 |
+| Tempo | rear | 21.1 | 73 / 74 | 10.4 / 17.8 | 1.31 / 0.48 |
+| Auto-rickshaw | rear | 17.4 | 69 / 73 | 10.0 / 17.7 | 1.37 / 0.48 |
+| Electric sedan | rear | 3.4 | 175 / 177 (limiter) | 8.1 / 17.3 | 1.52 / 0.77 |
+| Electric SUV | all | 3.6 | 177 / 179 (limiter) | 7.9 / 16.8 | 1.66 / 0.76 |
+| Sports coupe | rear | 2.6 | 259 / 287 | 7.3 / 15.6 | 1.80 / 0.85 |
+| Luxury saloon | rear | 3.2 | 216 / 244 | 8.4 / 17.7 | 1.58 / 0.75 |
+
+Known gaps:
+
+- Sideways grip is still the game's earlier, generous setting (about 1.7 g for the sedan on dry asphalt), kept so the car stays easy on a keyboard. Only the longitudinal side has realistic limits.
+- The motorcycle's collision box brushes the road under power, which costs it about 10 km/h of top speed. Lifting the box changed how the bike recovers from a lean, so it was left.
+- On the hand-built Asan loop traffic hoots at a car left in its lane but cannot go round it: those vehicles run on a fixed line.
+- The district crowd is still drawn only within 42 m, so a person can appear at that distance in view. The spawn and clearing rules no longer cause it; the crowd renderer needs a fade.
+- No fuel station, no scooter, pickup, cargo truck or microbus model. The indicator and reversing lamps are on the player's car only. Traffic and police follow the relief as a rigid body (drop and tilt from the ground under their four tyres); they have no suspension of their own, and leave no ripples in the water. No touch buttons for the new switches.
+- A pedestrian does not react to the player's horn.
+
+Shared-file edits: `drive.js` (one import; the `createDriverAids(...)` call; `...driverAids?.input()` in the physics step; `driverAids?.frame(...)` after it and `driverAids?.hide()` on foot; the headlamp level in two places), `serve.mjs` (seven routes), `police-view.js` (one import, the pothole dip), `place-life.js` (vehicle loop and the spawn and clearing rules), `traffic-sim.js` (the horn), `road-relief.js` (`roadGround.surface`, tyre marks from real slip).
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:

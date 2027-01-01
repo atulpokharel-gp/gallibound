@@ -318,6 +318,8 @@ export function createPlaceLife(place,boxes,terrain){
    if(v.pass){
     // Back to the lane once past, if there is a space there (or after a while regardless: better to merge slowly than to stay out).
     if(v.s>v.pass.until){const home=pose(v.route,v.s+v.length*.5+.8);if(v.s>v.pass.until+10||!(inside(home,player,reach)||nearby.some(o=>inside(home,o,reach))))v.pass=null;}
+   }else if(blocker?.kind==='vehicle'&&(blocker.body.held==='pedestrian'||blocker.body.held==='waiting')){
+    v.held='queue'; // the one in front is letting someone cross, or is about to go round: wait behind it
    }else if(blocker&&gap<3.6&&v.speed<(bike?3.2:.4)&&!v.route.turn){
     const here=pose(v.route,v.s),body=blocker.body,c=Math.cos(here.heading),sn=Math.sin(here.heading);
     const right=o=>-((o.x-here.x)*c-(o.z-here.z)*sn),ahead=o=>(o.x-here.x)*sn+(o.z-here.z)*c;
