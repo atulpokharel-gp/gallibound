@@ -79,6 +79,8 @@ function makeCabin(T){
  const windscreen=group(scene);
  for(const s of [-1,1])link(windscreen,leather,[s*.85,-.29,-1.1],[s*.54,.47,-.85],.052);
  mesh(windscreen,cube,rubber,0,.454,-1,3,.08,.1);
+ // Two wiper arms lying on the glass, pivoted at its foot (driver-aids.js says how far through a stroke they are).
+ const blades=[-.5,.02].map(x=>{const foot=group(windscreen,x,-.3,-1.085);foot.rotation.x=.318;const arm=group(foot);mesh(arm,cube,rubber,0,.2,0,.012,.4,.008);mesh(arm,cube,chrome,0,.02,0,.02,.04,.012);return arm;});
  // The instrument cowl sits on the fork crown between the two grips.
  const cowl=mesh(dash,ball,leather,0,-.35,-1.15,.184,.094,.096);
  mesh(bars,rod,chrome,0,-.36,-.88,.022,.19,.022).rotation.z=Math.PI/2;
@@ -123,23 +125,35 @@ function makeCabin(T){
  map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
  const display=mesh(dash,new T.PlaneGeometry(.358,.0895),new T.MeshBasicMaterial({map,toneMapped:false}),0,-.22,-.916);
  let reading='';
- function instruments(speed,gear,rpm,electric){
-  const km=Math.round(speed*3.6),bars=Math.round(Math.min(1,rpm/(electric?12000:6500))*24);
-  const revs=(rpm/1000).toFixed(1);
-  const key=[km,gear,bars,electric,revs].join('/');
+ // c: what the switches and the physics say (driver-aids.js readout), so every lamp here is a real state.
+ function instruments(speed,gear,rpm,electric,redline,c){
+  const km=Math.round(speed*3.6),bars=Math.round(Math.min(1,rpm/redline)*24);
+  const revs=(rpm/1000).toFixed(1),fuel=Math.round(c.fuel*40);
+  const key=[km,gear,bars,electric,revs,fuel,c.left,c.right,c.lights,c.handbrake,c.abs,c.tc,c.absOff,c.tcOff,c.manual,c.empty,c.wiper>0].join('/');
   if(key===reading)return;
   reading=key;
   ctx.fillStyle='#080e14';ctx.fillRect(0,0,768,192);
   for(let i=0;i<24;i++){
    ctx.fillStyle=i>=bars?'#263843':i>=20?'#ff7447':'#69e1cc';
-   ctx.fillRect(18+i*30.7,10,25,12);
+   ctx.fillRect(70+i*26.4,10,21,12);
   }
+  // Indicator arrows.
+  for(const [on,x,s] of [[c.left,14,1],[c.right,754,-1]]){ctx.fillStyle=on?'#54f08a':'#1d2c33';ctx.beginPath();ctx.moveTo(x,16);ctx.lineTo(x+s*24,2);ctx.lineTo(x+s*24,30);ctx.fill();ctx.fillRect(x+s*(s>0?24:44),10,20,12);}
   ctx.textAlign='center';ctx.fillStyle='white';ctx.font='bold 120px Arial';ctx.fillText(km,384,136);
   ctx.font='bold 32px Arial';ctx.fillStyle='#99bac8';ctx.fillText('km/h',384,177);
-  ctx.fillText(electric?'EV ×1k':'RPM ×1k',116,73);ctx.fillText('GEAR',649,73);
+  ctx.fillText(electric?'EV ×1k':'RPM ×1k',116,73);ctx.fillText(c.manual?'MANUAL':'GEAR',649,73);
   ctx.font='bold 58px Arial';ctx.fillStyle='#6ce9cb';
   ctx.fillText(revs,116,142);
-  ctx.fillText(km===0?'N':gear<0?'R':gear,649,142);map.needsUpdate=true;
+  ctx.fillText(km===0&&gear>0&&!c.manual?'N':gear<0?'R':gear,649,142);
+  // Fuel (or charge): a bar of forty parts, amber when low, red when empty.
+  ctx.textAlign='left';ctx.font='bold 20px Arial';ctx.fillStyle='#99bac8';ctx.fillText(c.unit==='kWh'?'CHARGE':'FUEL',20,183);
+  ctx.fillStyle='#1d2c33';ctx.fillRect(108,168,124,14);ctx.fillStyle=c.empty?'#ff4d3d':c.fuel<.12?'#ffb43a':'#69e1cc';ctx.fillRect(110,170,120*Math.max(c.empty?1:0,c.fuel),10);
+  // Tell-tales: lit in colour when they mean something, dim otherwise.
+  let x=520;
+  for(const [label,state] of [['ABS',c.absOff?'warn':c.abs?'act':''],['TC',c.tcOff?'warn':c.tc?'act':''],['(P)',c.handbrake?'stop':''],['LAMP',c.lights?'on':''],['WIPE',c.wiper>0?'on':'']]){
+   ctx.fillStyle=state==='warn'?'#ffb43a':state==='act'?'#69e1cc':state==='stop'?'#ff4d3d':state==='on'?'#7db6ff':'#1d2c33';ctx.fillText(label,x,183);x+=ctx.measureText(label).width+12;
+  }
+  map.needsUpdate=true;
  }
  const up=new T.Vector3(0,1,0),dir=new T.Vector3(),target=new T.Vector3();
  return (renderer,aspect,snap,turn,night)=>{
@@ -152,7 +166,9 @@ function makeCabin(T){
   light.intensity=2.35-2*night;fill.intensity=2.1-night*.72;
   accent.color.set(snap.preset.startsWith('ev-')?0x41caca:snap.preset==='sports'?0xe14125:0xe49455);
   display.position.set(0,bike?-.315:-.22,bike?-1.045:-.916);display.scale.setScalar(bike?.79:.83);
-  instruments(snap.speedMps,snap.engine.gear,snap.engine.rpm,snap.engine.singleSpeed);
+  const cock=snap.cockpit??{fuel:snap.engine.fuel?.level??1,unit:snap.engine.fuel?.unit??'L',wiper:0};
+  instruments(snap.speedMps,snap.engine.gear,snap.engine.rpm,snap.engine.singleSpeed,snap.engine.redline??(snap.engine.singleSpeed?12000:6500),cock);
+  for(const arm of blades)arm.rotation.z=-1.45+1.3*(cock.wiper??0);
   const angle=T.MathUtils.clamp(turn*3.15,-1.04,1.04);
   wheel.rotation.z=angle;bars.rotation.y=-turn*.55;
   bars.position.set(-Math.sin(turn*.55)*.85,0,-.85*(1-Math.cos(turn*.55)));
