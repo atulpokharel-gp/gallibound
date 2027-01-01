@@ -1,7 +1,8 @@
 // Bounded presentation-time profiler. Includes real stalls; never estimates GPU speed from CPU submission.
 export class FrameProfiler{
  constructor(renderer){this.gl=renderer.getContext();const e=this.gl.getExtension('WEBGL_debug_renderer_info');this.gpu=e?this.gl.getParameter(e.UNMASKED_RENDERER_WEBGL):this.gl.getParameter(this.gl.RENDERER);this.timer=this.gl.getExtension('EXT_disjoint_timer_query_webgl2');this.pending=[];this.samples=[];this.gpuSamples=[];this.seq=0;this.enabled=true;}
- begin(){const gl=this.gl,ext=this.timer;if(!ext||this.pending.length>=4||(++this.seq%12)!==0)return null;try{const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);return q;}catch{return null;}}
+ // held: the overlay (gfx-profiler.js) is timing the whole frame, and WebGL allows one elapsed-time query at a time.
+ begin(){const gl=this.gl,ext=this.timer;if(this.held||!ext||this.pending.length>=4||(++this.seq%12)!==0)return null;try{const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);return q;}catch{return null;}}
  end(q){if(!q)return;try{this.gl.endQuery(this.timer.TIME_ELAPSED_EXT);this.pending.push(q);}catch{}}
  poll(){const gl=this.gl,ext=this.timer;if(!ext)return;while(this.pending.length){let q=this.pending[0];if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;this.pending.shift();if(!gl.getParameter(ext.GPU_DISJOINT_EXT)){const ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;this.gpuSamples.push(ms);if(this.gpuSamples.length>120)this.gpuSamples.shift();}gl.deleteQuery(q);}}
  frame(dt,physics,render,present,active,visible,focus,w,h,triangles,draws){if(!this.enabled||!visible)return;this.samples.push({dt,physics,render,present,active,focus,w,h,triangles,draws});if(this.samples.length>1800)this.samples.shift();}
