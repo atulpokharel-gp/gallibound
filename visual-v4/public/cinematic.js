@@ -3,6 +3,7 @@
 // beyond the Three.js core already served by the game. Screen-space ambient occlusion (gfx-ao.js) joins the
 // chain when its feature is on: it darkens the scene colour before bloom reads it.
 import {createSsao,AO_APPLY,AO} from './gfx-ao.js';
+import {createShafts} from './gfx-shafts.js';
 const VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 // Light sources keep their full value: occlusion belongs to reflected light, not to a lamp or a lit sign.
 const OCCLUDED=`
@@ -45,7 +46,8 @@ void main(){
  gl_FragColor=vec4(c,1.);}`;
 
 // ao: {wanted():bool, failed(err), report(info)} from the caller; omitted means no occlusion pass.
-export function createCinematic(T,renderer,{ao=null}={}){
+// shafts: {wanted():bool, report(info), …light sources} (gfx-shafts.js); omitted means no volumetric light.
+export function createCinematic(T,renderer,{ao=null,shafts=null}={}){
  const size=new T.Vector2(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quadScene=new T.Scene();
  const mesh=new T.Mesh(new T.PlaneGeometry(2,2));mesh.frustumCulled=false;quadScene.add(mesh);
  const material=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,toneMapped:false});
@@ -56,12 +58,13 @@ export function createCinematic(T,renderer,{ao=null}={}){
  const aoUniforms={aoMap:{value:null},aoDepth:{value:null},aoSize:{value:new T.Vector2()},aoNearFar:{value:new T.Vector2()}};
  const brightAo=material(BRIGHT,{...bright.uniforms,aoMap:aoUniforms.aoMap},{GFX_AO:1}),finalAo=material(FINAL,{...final.uniforms,...aoUniforms},ao?.show?{GFX_AO:1,GFX_AO_SHOW:1}:{GFX_AO:1}); // show: the bare occlusion, for checks
  let sceneTarget=null,glowA=null,glowB=null,width=0,height=0,failed=false,ssao=null,aoFailed=false,depthOn=false,aoSaid='';
+ let haze=null,hazeFailed=false,hazeSaid='';const hazeWanted=()=>!!shafts&&!hazeFailed&&shafts.wanted();
  const pass=(shader,target)=>{mesh.material=shader;renderer.setRenderTarget(target);renderer.render(quadScene,camera);};
  function say(info){const key=JSON.stringify(info);if(key!==aoSaid){aoSaid=key;ao?.report?.(info);}}
  const supported=renderer.capabilities.isWebGL2!==false&&(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'));
  function resize(){
   renderer.getDrawingBufferSize(size);
-  const depth=!!ao&&!aoFailed&&ao.wanted();
+  const depth=(!!ao&&!aoFailed&&ao.wanted())||hazeWanted();
   if(size.x===width&&size.y===height&&sceneTarget&&depth===depthOn)return;
   width=size.x;height=size.y;depthOn=depth;
   for(const t of [sceneTarget,glowA,glowB])t?.dispose();
@@ -69,13 +72,13 @@ export function createCinematic(T,renderer,{ao=null}={}){
   sceneTarget=new T.WebGLRenderTarget(width,height,{...options,depthBuffer:true,samples:Math.min(4,renderer.capabilities.maxSamples??0)});
   // The target is multisampled; Three resolves its depth into this texture along with the colour.
   if(depth){sceneTarget.depthTexture=new T.DepthTexture(width,height);sceneTarget.depthTexture.minFilter=sceneTarget.depthTexture.magFilter=T.NearestFilter;}
-  else{ssao?.dispose();}
+  else{ssao?.dispose();haze?.dispose();}
   const w=Math.max(2,width>>2),h=Math.max(2,height>>2);
   glowA=new T.WebGLRenderTarget(w,h,options);glowB=new T.WebGLRenderTarget(w,h,options);
  }
  // Returns the occlusion texture, or null when the pass is off or has failed (the chain then runs plain).
  function occlusion(scene,view){
-  if(!depthOn)return null;
+  if(!depthOn||!ao||aoFailed||!ao.wanted())return null;
   try{
    ssao??=createSsao(T,renderer,pass);
    const map=ssao.render(sceneTarget.depthTexture,view,scene.fog,width,height);
@@ -86,19 +89,33 @@ export function createCinematic(T,renderer,{ao=null}={}){
    aoFailed=true;console.warn('Screen-space occlusion unavailable',err);ssao?.destroy();ssao=null;ao.failed?.(err);return null;
   }
  }
+ // Volumetric light (gfx-shafts.js). Returns the texture bloom and the final pass read: the scene with the
+ // scattered light added, or the scene untouched when the pass is off, idle or has failed.
+ function scattered(scene,view){
+  if(!depthOn||!hazeWanted()){if(hazeSaid!=='off'){hazeSaid='off';haze?.dispose();shafts?.report?.({ready:false,mode:'off',steps:0,lamps:0,beams:0,size:undefined,why:undefined});}return sceneTarget.texture;}
+  try{
+   haze??=createShafts(T,renderer,pass,shafts);
+   const lit=haze.render(sceneTarget.texture,sceneTarget.depthTexture,view,scene,width,height),info={ready:true,...haze.info,size:haze.size,why:undefined};
+   const key=JSON.stringify(info);if(key!==hazeSaid){hazeSaid=key;shafts.report?.(info);}
+   return lit;
+  }catch(err){
+   hazeFailed=true;hazeSaid='';console.warn('Volumetric light unavailable',err);haze?.destroy();haze=null;shafts.report?.({ready:false,mode:'failed',why:String(err?.message??err)});return sceneTarget.texture;
+  }
+ }
  function render(scene,view){
   if(failed||!supported){renderer.render(scene,view);return false;}
   try{
    resize();
    renderer.setRenderTarget(sceneTarget);renderer.render(scene,view);
    const shade=occlusion(scene,view),brightPass=shade?brightAo:bright,finalPass=shade?finalAo:final;
-   bright.uniforms.map.value=sceneTarget.texture;pass(brightPass,glowA);
+   const lit=scattered(scene,view);   // after occlusion is worked out, before bloom reads the scene
+   bright.uniforms.map.value=lit;pass(brightPass,glowA);
    for(let i=0;i<2;i++){
     const spread=1+i*1.6;
     blur.uniforms.map.value=glowA.texture;blur.uniforms.step.value.set(spread/glowA.width,0);pass(blur,glowB);
     blur.uniforms.map.value=glowB.texture;blur.uniforms.step.value.set(0,spread/glowA.height);pass(blur,glowA);
    }
-   final.uniforms.map.value=sceneTarget.texture;final.uniforms.glow.value=glowA.texture;
+   final.uniforms.map.value=lit;final.uniforms.glow.value=glowA.texture;
    final.uniforms.exposure.value=renderer.toneMappingExposure;final.uniforms.time.value=(performance.now()%1000)/1000;
    pass(finalPass,null);
    return true;
@@ -108,6 +125,6 @@ export function createCinematic(T,renderer,{ao=null}={}){
    renderer.setRenderTarget(null);renderer.render(scene,view);return false;
   }
  }
- function dispose(){for(const t of [sceneTarget,glowA,glowB])t?.dispose();sceneTarget?.depthTexture?.dispose();ssao?.dispose();sceneTarget=glowA=glowB=null;width=height=0;aoSaid='';}
+ function dispose(){for(const t of [sceneTarget,glowA,glowB])t?.dispose();sceneTarget?.depthTexture?.dispose();ssao?.dispose();haze?.dispose();sceneTarget=glowA=glowB=null;width=height=0;aoSaid='';hazeSaid='';}
  return {render,dispose,get available(){return supported&&!failed;}};
 }
