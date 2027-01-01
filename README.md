@@ -2,6 +2,10 @@
 
 *Every lane has a story.*
 
+**[Play GalliBound in your browser](https://gallibound.pokharelatul5.workers.dev/)** · [Start on Kanti Path](https://gallibound.pokharelatul5.workers.dev/?place=kathmandu-thamel&view=kanti&hour=12) · [Walk Thamel](https://gallibound.pokharelatul5.workers.dev/thamel/)
+
+The Cloudflare build supports single-player exploration, typed conversations and optional on-device speech. Multiplayer and live AI voice need a separately configured Node server.
+
 **A browser driving and street-life game set in Nepal and India.** Take a taxi through Thamel, follow the lakefront in Pokhara or try a hill start in Darjeeling. In the hand-built Asan district, park the car and step out. Ask the taxi driver how he ended up here. Come back a few days later and he remembers you.
 
 **[Suggest something to build](https://github.com/atulpokharel-gp/gallibound/issues/new/choose)** · **[The road to a GTA-scale game](docs/ROADMAP.md)** · [Talk about ideas](https://github.com/atulpokharel-gp/gallibound/discussions)
@@ -18,15 +22,17 @@ Choose **Walk Thamel** at startup or **H → World → Walk Thamel** during solo
 
 Walk into Loom, Summit, Padma Spa and Pulse Club. Talk to Milan about a delivery, bargain for a hat, or ask the DJ how he made his first beat. Use **WASD** to walk, drag to look and press **E** to interact. Keys **1–4** guide you through the doors. See the [Thamel controls and build guide](visual-v4/THAMEL.md).
 
-## The people of Asan
-
-## [Thamel after dark](http://127.0.0.1:8793/?place=kathmandu-thamel&hour=22&graphics=cinematic&weather=clear)
+## [Thamel after dark](https://gallibound.pokharelatul5.workers.dev/?place=kathmandu-thamel&hour=22&graphics=cinematic&weather=clear)
 
 Explore 1 km² of Kathmandu with 194 road segments and 2,984 mapped buildings. Stop and press **F** to walk among shoppers. Watch for companions pausing to talk or moving aside for motorcycles. [See the street](docs/thamel-market.jpg) · [Explore on foot](docs/thamel-walk.jpg) · [How it works](visual-v4/PLACES.md#thamel-after-dark)
 
 ## Street details
 
 The 32 mapped districts and Pipal Danda each have local shop signs, a colour palette and street fittings. Look for timber eaves in Dipayal, woodwork in Patan and lakefront balconies in Pokhara. Low graphics reduces the number of distant details. [How the streets are drawn](visual-v4/PLACES.md#street-details)
+
+| [Dipayal, Far-Western Nepal](https://gallibound.pokharelatul5.workers.dev/?place=doti-dipayal&hour=12) | [Lakeside, Pokhara](https://gallibound.pokharelatul5.workers.dev/?place=pokhara-lakeside&hour=12) |
+| --- | --- |
+| ![Timber rails and market signs in Dipayal](docs/doti-dipayal.jpg) | ![Lakefront balconies and street banners in Pokhara](docs/pokhara-lakeside.jpg) |
 
 ## People across all 34 areas
 
@@ -117,7 +123,7 @@ Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. T
 - **Life in Asan.** Turn at either of the two main crossroads to explore the [Asan neighborhood](docs/asan-navigation.jpg) and its ring road. The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the other districts can tell you their stories and offer personal favors.
 - **Street life.** Life stories, memory across days, trash talk, fist fights, a guessing game, errands and crowd missions on Asan street. Money, respect and health are saved in the browser. Open **H → Missions**.
 - **Cinematic graphics.** Pick **Settings → Graphics → Cinematic** for contact shading, bloom and wet-road reflections. [Start in the rain](http://127.0.0.1:8791/?graphics=cinematic&weather=rain). The road reflects objects in the camera view, with sky lighting where the reflection leaves the screen. Use **Balanced** or **Low** for lighter rendering.
-- **Police pursuits.** Stay under the posted 30 km/h limit. Police respond to sustained speeding, wrong-way driving on one-way roads, running Asan’s red light and hitting pedestrians. Open **M** to find the hospital or police station. See [the pursuit](docs/police-chase.jpg) and [how to escape or recover](visual-v4/POLICE.md).
+- **Police pursuits.** Stay under the posted 30 km/h limit. Police respond to sustained speeding, wrong-way driving on one-way roads, running Asan’s red light and hitting pedestrians. Open **M** to find the hospital or police station. See [the pursuit](docs/police-chase.jpg).
 - **One connected world.** Drive through the 68 signed gates linking all 34 maps. You keep your vehicle and its damage. Mapped areas also have geographic shortcuts at the edges. See [the world](visual-v4/WORLD.md).
 - **Weather.** Pick Auto, Clear, Overcast, Rain or Monsoon downpour in the menu. Auto follows the clock and differs each game day. Rain adds streaks, splashes, fog, sound, lightning and thunder, and wet roads reduce grip. In multiplayer the room shares the weather choice. See [weather](visual-v4/WEATHER.md).
 - **Local multiplayer.** Each place has its own room for up to 16 drivers. Chat reaches players within 120 m. Vehicle mass affects knockback, and the server checks contact before awarding ram points. Player poses are client-reported. Each client simulates its own ambient traffic.
