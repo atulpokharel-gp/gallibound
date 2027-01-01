@@ -196,11 +196,12 @@ totalEmissiveRadiance*=1.+cK*.45*cos(cQ.x)*cos(cQ.z+cQ.y);}`:''}
 ${dirt?`
 {vec2 cU=(cP.xz+cP.y*vec2(.37,.61))*coatS.x;vec4 cT=texture2D(coatMap,cU),cT2=texture2D(coatMap,cU.yx*3.7+.31);
 ${paint?`
-// Damage: chips down to the primer where the paint gives first, and scuffs that dull the lacquer.
-float cDmg=vCoatA.w,cScr=(1.-smoothstep(cDmg*.6,cDmg*.6+.08,cT.a))*smoothstep(0.,.05,cDmg);
-cChip=(1.-smoothstep(cDmg*.4-.04,cDmg*.4+.01,cT2.b))*smoothstep(0.,.05,cDmg);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.33,.32),cChip);${R('metalnessFactor=mix(metalnessFactor,.5,cChip);roughnessFactor=mix(roughnessFactor,.62,max(cChip,cScr*.5));')}
-cHaze=cDmg*.22+cScr*.25;`:''}
+// Damage: chips down to dark primer (rusting where it has been open longest) in the patches that give first,
+// and long scuffs that dull the lacquer without breaking it.
+float cDmg=vCoatA.w,cScr=(1.-smoothstep(cDmg*.5,cDmg*.5+.08,cT.a))*smoothstep(0.,.05,cDmg);
+cChip=(1.-smoothstep(cDmg*.22-.03,cDmg*.22+.01,cT.b*.7+cT2.b*.3))*smoothstep(0.,.05,cDmg);
+diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.11,.105,.1),vec3(.2,.1,.05),cT2.g),cChip);${R('metalnessFactor=mix(metalnessFactor,.15,cChip);roughnessFactor=mix(roughnessFactor,.7,max(cChip,cScr*.45));')}
+cHaze=cDmg*.2+cScr*.3;`:''}
 // Dust lies thickest on what faces up and low down; mud is thrown up from the wheels and thins with height.
 cDf=saturate(vCoatA.y*(.35+.5*smoothstep(-.3,.8,cN.y)+.55*(1.-smoothstep(.2,.9,cH)))*(.7+.6*cT.g)*(.75+.5*cT2.g))${glass?'*.35':''};
 float cCov=vCoatA.z*(1.-smoothstep(.1+.5*vCoatA.z,.3+.8*vCoatA.z,cH));
