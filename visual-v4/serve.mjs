@@ -60,6 +60,7 @@ const assets=new Map([
 ['/gfx-surface.js',['./public/gfx-surface.js','text/javascript']],
 ['/gfx-noise-worker.js',['./public/gfx-noise-worker.js','text/javascript']],
 ['/gfx-ao.js',['./public/gfx-ao.js','text/javascript']],
+['/gfx-post.js',['./public/gfx-post.js','text/javascript']],
 ['/estate.css',['./public/estate.css','text/css']],
 ['/rigged.js',['../visual-v3/public/rigged.js','text/javascript']],
 ['/assets/andre_casual.glb',['../visual-v3/public/assets/andre_casual.glb','model/gltf-binary']],
