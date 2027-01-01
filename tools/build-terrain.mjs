@@ -42,9 +42,11 @@ for(const {id,lat,lon,region} of catalog.places){
   if(!total)throw Error('Missing data '+id);
   return Math.round(sum/total*100)/100;
  }
+ const district=JSON.parse(await readFile(new URL('../data/geo/places/'+id+'.json',import.meta.url)));
+ const extent=Math.ceil((district.half+40)/spacing)*spacing;
  const heights=[];
- for(let z=-half;z<=half;z+=spacing)for(let x=-half;x<=half;x+=spacing)heights.push(sample(x,z));
- places[id]={lat,lon,code,heights};
+ for(let z=-extent;z<=extent;z+=spacing)for(let x=-extent;x<=extent;x+=spacing)heights.push(sample(x,z));
+ places[id]={lat,lon,code,heights,...(extent===half?{}:{half:extent})};
  console.log(id,Math.min(...heights),Math.max(...heights));
 }
 const output={attribution:'Mapzen Terrain Tiles. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.',spacing,half,sources,places};

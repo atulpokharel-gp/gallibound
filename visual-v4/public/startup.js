@@ -6,8 +6,9 @@ const speech = $('setup-speech'), live = $('setup-live'), sound = $('setup-sound
 const Context = window.AudioContext || window.webkitAudioContext;
 let launch, test = null;
 
-screen.close();
+screen.removeAttribute('open');
 screen.showModal();
+$('boot-title').focus({preventScroll:true});
 screen.oncancel = event => event.preventDefault();
 $('boot-retry').hidden = true;
 
@@ -21,14 +22,14 @@ const slow = setTimeout(() => {
 }, 25000);
 
 function voicesChanged() {
-  const available = window.SpeechSynthesisUtterance && window.speechSynthesis?.getVoices()
+  const available = window.SpeechSynthesisUtterance && window.speechSynthesis?.getVoices?.()
     .some(v => v.localService === true && /^(en|hi|ne|es)(-|$)/i.test(v.lang));
   speech.disabled = !available;
   if (!available) speech.checked = false;
   $('voice-note').textContent = available ? 'Read replies aloud on this device' : 'No local voice found. Subtitles are on.';
 }
 voicesChanged();
-window.speechSynthesis?.addEventListener('voiceschanged', voicesChanged);
+window.speechSynthesis?.addEventListener?.('voiceschanged', voicesChanged);
 if (!Context) {
   sound.disabled = true;
   sound.checked = false;
@@ -111,7 +112,8 @@ function stopTest() {
   if (test) finishTest('Check stopped. You can still type.');
 }
 window.addEventListener('pagehide', stopTest);
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopTest(); });
+function onVisibility() { if (document.hidden) stopTest(); }
+document.addEventListener('visibilitychange', onVisibility);
 
 async function checkService() {
   let available = false;
@@ -122,7 +124,7 @@ async function checkService() {
   $('setup-online').hidden = !available || mic.disabled;
   $('service-note').textContent = available && !mic.disabled
     ? 'Complete the mic check to opt into live voice. Typing works too.'
-    : 'Live voice chat is off. Type to characters with E on foot.';
+    : 'Live voice is off. On foot, press E to chat by text.';
 }
 checkService();
 
@@ -131,7 +133,9 @@ form.onsubmit = event => {
   if (!launch || start.disabled) return;
   start.disabled = true;
   stopTest();
-  window.speechSynthesis?.removeEventListener('voiceschanged', voicesChanged);
+  window.removeEventListener('pagehide', stopTest);
+  document.removeEventListener('visibilitychange', onVisibility);
+  window.speechSynthesis?.removeEventListener?.('voiceschanged', voicesChanged);
   screen.close();
   screen.hidden = true;
   launch({

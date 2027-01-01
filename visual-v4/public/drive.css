@@ -27,6 +27,7 @@ svg{display:block}
 .boot-layout{min-height:100%;display:flex;align-items:center;justify-content:space-between;padding:clamp(24px,6vh,78px) clamp(28px,6vw,112px);gap:32px}
 #trip-setup{width:min(425px,100%);text-align:left}
 #boot-title{margin:0;display:flex;align-items:center;font:900 clamp(41px,4.6vw,68px)/1 "Segoe UI",system-ui,sans-serif;letter-spacing:-.065em}
+#boot-title:focus{outline:none}
 #boot-title svg{width:1.09em;margin-right:.19em}
 #boot-title span{color:var(--gold)}
 .boot-tagline{font:italic 21px/1.4 Georgia,serif;color:#ffe7c4;margin:10px 0 clamp(20px,4.2vh,48px)}
@@ -67,7 +68,7 @@ label.boot-option{cursor:pointer}
 }
 @media(max-width:700px){
  .boot-status{background:linear-gradient(0deg,#091721 calc(100% - 205px),#091721da calc(100% - 150px),#09172122 100%),#091721 url('/assets/asan-drive.jpg') 50% 0 / 100% auto no-repeat}
- .boot-layout{padding:clamp(90px,30vw,155px) 22px 24px;justify-content:center;align-items:flex-start}
+ .boot-layout{padding:clamp(90px,41vw,210px) 22px 24px;justify-content:center;align-items:flex-start}
  .boot-tagline{font-size:18px;margin:6px 0 20px}
  .boot-option{gap:10px;padding:11px 0;min-height:66px}
  #boot-title{font-size:clamp(32px,10.5vw,48px);text-shadow:0 2px 12px #0007}
@@ -80,6 +81,14 @@ label.boot-option{cursor:pointer}
  .boot-option{min-height:60px;padding:8px 0}
  #boot-progress{margin-top:14px}
  #boot-title{font-size:42px}
+}
+@media(max-height:560px){
+ .boot-layout{padding-block:12px}
+ .boot-tagline{display:none}
+ #boot-title{font-size:34px;margin-bottom:12px}
+ #trip-setup #setup-name{padding-block:8px;margin-top:5px}
+ .boot-option{padding:6px 0;min-height:54px}
+ #trip-setup #start-drive{min-height:44px;margin-top:10px;padding-block:9px}
 }
 @media(prefers-reduced-motion:reduce){.boot-option input[role=switch]::before,#boot-bar::-webkit-progress-value{transition:none}}
 #instruments{position:fixed;inset:0;z-index:2;pointer-events:none;user-select:none;background:linear-gradient(180deg,#070e1699,transparent 16%,transparent 73%,#0710167a)}
@@ -135,6 +144,9 @@ label.boot-option{cursor:pointer}
 #stop-guide:disabled kbd{display:none}
 #stop-guide.to-gate i{border-radius:1px;border-width:4px 2px 0;border-color:var(--gold)}
 #stop-guide.to-gate span{word-spacing:.12em}
+@media (min-width: 850px) {
+ body.driving-cockpit #stop-guide {bottom:auto;top:var(--floor)}
+}
 #touch-drive{display:none}
 /* Driver console */
 .game-menu{position:absolute;z-index:9;inset:16px 16px 16px auto;width:min(410px,calc(100vw - 32px));display:flex;flex-direction:column;color:white;background:#111b23f7;border:1px solid #ffffff38;border-radius:18px;box-shadow:0 16px 50px #0007;overflow:hidden}
@@ -276,6 +288,11 @@ label.boot-option{cursor:pointer}
  #mp-bar{bottom:132px}
 }
 
+@media (orientation:portrait) {
+ body.driving-cockpit #map-toggle {transform:scale(.74);transform-origin:bottom left}
+ body.driving-cockpit #cluster {transform:scale(.68);transform-origin:bottom right}
+}
+
 /* Navigation */
 #gps-line{position:fixed;bottom:calc(var(--floor) + 50px);left:50%;transform:translateX(-50%);z-index:3;max-width:45vw;border-radius:8px;background:#1e162af2;color:#f4e9ff;font-size:13px;font-weight:650;border-left:4px solid #bc86ff;pointer-events:none;padding:8px 13px;text-align:center}
 body:has(#gps-line:not([hidden])) #action-toast{bottom:calc(var(--floor) + 100px)}
@@ -329,7 +346,7 @@ body:has(#gps-line:not([hidden])) #stop-guide:disabled{display:none}
  .atlas-index label{display:none}
 }
 
-#walk-panel.exploring > :not(b,#park-status,#walk-status,#focus-game){display:none}
+
 #foot-return{position:absolute;z-index:3;bottom:var(--floor);right:var(--edge);background:var(--gold);color:#122028;font-weight:700;box-shadow:0 3px 16px #0004}
 #foot-return:disabled{opacity:1;color:#fff;background:#101b24eb}
 @media (max-width:760px),(pointer:coarse){#foot-return{bottom:calc(var(--floor) + 72px);font-size:12px;padding:8px}}

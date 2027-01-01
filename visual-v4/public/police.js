@@ -11,7 +11,7 @@ export const SPEED_LIMIT=Math.round(TRAFFIC_ROAD.speedLimit*3.6);
 export function serviceSites(place,spawns=[]){
  const points=place.id==='street'?
   [{x:60,z:24,heading:0},{x:-56,z:62,heading:Math.PI}]:
-  [...spawns.slice(1),...gatesFor(place.id).map(g=>gateArrival(place.id,g.to)),...spawns];
+  [...spawns.slice(1),...gatesFor(place.id).map(g=>gateArrival(place.id,g.to)),...spawns].filter(p=>!p.scenic);
  const origin=spawns[0]??points[0],route=districtGraph(place).destination(origin);
  const connected=points.filter(p=>route?.(p));
  const pool=connected.length>=2?connected:points;
@@ -43,7 +43,7 @@ function hitPerson(a,b,from,to,dt){
  }
  return false;
 }
-export function createPolice(){
+export function createPolice(onHit=()=>{}){
  let map,graph,previous,people=new Map(),units=[],level=0,reason='',outcome=null,health=100;
  let clock=0,speeding=0,wrongWay=0,clearTime=0,held=0,dispatch=0,repath=0,route=null,nearest=Infinity;
  const cooldown=new Map();
@@ -56,9 +56,9 @@ export function createPolice(){
   previous=null;people.clear();speeding=wrongWay=held=0;nearest=Infinity;
  }
  function report(label,stars,interval){
-  if(clock<(cooldown.get(label)??0))return;
+  if(clock<(cooldown.get(label)??0))return false;
   cooldown.set(label,clock+interval);reason=label;
-  level=Math.min(5,level+stars);clearTime=0;
+  level=Math.min(5,level+stars);clearTime=0;return true;
  }
  function enforce(dt,car,crowd,signal){
   const moved=previous?distance(previous,car):0;
@@ -77,7 +77,7 @@ export function createPolice(){
    if(moved>.03)for(const p of crowd){
     if(distance(p,car)>moved+car.length+1)continue;
     const old=people.get(p.id??p)??p;
-    if(hitPerson(previous,car,old,p,dt)){report('Pedestrian hit',3,1);break;}
+    if(hitPerson(previous,car,old,p,dt)){if(report('Pedestrian hit',3,1))onHit(p);break;}
    }
   }else speeding=wrongWay=0;
   previous={...car};

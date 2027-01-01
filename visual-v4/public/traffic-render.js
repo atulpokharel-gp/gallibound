@@ -71,25 +71,25 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  const mk=(geometry,material,n)=>{const mesh=new T.InstancedMesh(geometry,material,n);mesh.count=0;mesh.frustumCulled=false;vehicleParent.add(mesh);return {mesh,n:0};};
  const plain=(color,roughness=.7,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  // Material-batched detail: all vehicle types use the same small set of draw calls.
- const automotive=()=>new T.MeshPhysicalMaterial({color:0xffffff,roughness:.30,metalness:.32,clearcoat:.83,clearcoatRoughness:.17});
- const glassMat=new T.MeshPhysicalMaterial({color:0x263e4a,roughness:.13,metalness:.15,clearcoat:.9,clearcoatRoughness:.10});
+ const automotive=()=>new T.MeshPhysicalMaterial({color:0xffffff,roughness:.255,metalness:.39,clearcoat:.92,clearcoatRoughness:.13,envMapIntensity:1.28});
+ const glassMat=new T.MeshPhysicalMaterial({color:0x263e4a,roughness:.095,metalness:.32,envMapIntensity:1.4,clearcoat:.9,clearcoatRoughness:.10});
  const lamp=(color,emissive,intensity)=>new T.MeshStandardMaterial({color,roughness:.18,metalness:.2,emissive,emissiveIntensity:intensity});
  const paint=mk(bodyGeo,automotive(),maxCars*4),utility=mk(utilityGeo,automotive(),maxCars*2),
  panel=mk(panelGeo,automotive(),maxCars*28),glass=mk(cabinGeo,glassMat,maxCars*2),
- trim=mk(box,plain(0xffffff,.53,.13),maxCars*55),
+ trim=mk(box,plain(0xffffff,.53,.13),maxCars*72),
  tire=mk(tireGeo,plain(0x171d20,.94,0),maxCars*6),
  hub=mk(rimGeo,plain(0xb9b7ad,.27,.7),maxCars*6),
- spoke=mk(box,plain(0x313b40,.38,.42),maxCars*24),
+ spoke=mk(box,plain(0x38424c,.27,.64),maxCars*24),
  arch=mk(archGeo,new T.MeshStandardMaterial({color:0x283135,roughness:.82,side:T.DoubleSide}),maxCars*4),
  head=mk(box,lamp(0xece8dc,0xffeac1,.34),maxCars*2),
- tail=mk(box,lamp(0x9e2825,0x981917,.22),maxCars*2),
- brake=mk(box,lamp(0xe83e29,0xff3c1a,1.2),maxCars*2),
+ tail=mk(box,lamp(0x9e2825,0x981917,.22),maxCars*3),
+ brake=mk(box,lamp(0xe83e29,0xff2710,2.45),maxCars*3),
  marker=mk(box,lamp(0xc48c32,0x9e4b05,.13),maxCars*6),
  round=mk(sphere,plain(0xffffff,.57,.14),maxCars*12);
  // Small procedural contact shadow: 32x32 alpha gradient; no image download or shadow-map pass.
  const shadowData=new Uint8Array(32*32*4);
  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=4*(y*32+x),r=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5);
-   shadowData[i]=shadowData[i+1]=shadowData[i+2]=4;shadowData[i+3]=Math.round(Math.max(0,1-r*r)**2*155);}
+   shadowData[i]=shadowData[i+1]=shadowData[i+2]=4;shadowData[i+3]=Math.round(Math.max(0,1-r*r)**1.5*200);}
  const shadowTex=new T.DataTexture(shadowData,32,32);shadowTex.needsUpdate=true;
  shadowTex.magFilter=T.LinearFilter;shadowTex.minFilter=T.LinearFilter;
  const shadowGeo=new T.PlaneGeometry(1,1);shadowGeo.rotateX(-Math.PI/2);
@@ -151,23 +151,34 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    }
    return cached;
  }
+ // Use the same interpolated axle poses as the driven chassis. AI cars
+ // without a suspension simulation use their accumulated travel.
+ function rollingWheel(v,x,front,r){
+   const n=v.wheelPoses?.length;
+   const index=n===2?Number(!front):n===3?(front?0:1+Number(x>0)):(front?0:2)+Number(x>0);
+   const pose=v.wheelPoses?.[index];
+   const height=v.restY+v.wheelMountY-pose?.suspensionLength;
+   return {y:Number.isFinite(height)?height:r,spin:pose?.rotation??(v.travel??v.distance??0)/r,
+     steer:pose?.steering??(front?(Number.isFinite(v.wheelSteer)?v.wheelSteer:v.reason==='turn'?-.34:0):0)};
+ }
  function wheel(v,x,z,r,width,front=false){
-   const steer=front?(Number.isFinite(v.wheelSteer)?v.wheelSteer:v.reason==='turn'?-.34:0):0, spin=(v.travel??v.distance??0)/r;
-   put(tire,v,x,r,z,width,r,r,undefined,spin,steer);
+   const {y,spin,steer}=rollingWheel(v,x,front,r);
+   put(tire,v,x,y,z,width,r,r,undefined,spin,steer);
    const isModern=!!modern[v.type],sport=v.type==='sports',lux=v.type==='luxury',ev=v.type.startsWith('ev-');
    const rimScale=isModern?(sport?.79:lux?.72:.68):.62;
-   put(hub,v,x,r,z,width*1.06,r*rimScale,r*rimScale,undefined,spin,steer);
+   put(hub,v,x,y,z,width*1.06,r*rimScale,r*rimScale,undefined,spin,steer);
    // Model-specific rim slots (old 3, EV 4 aero, luxury/sports 5 spokes), all rotate with travel.
-   const n=sport||lux?5:ev?4:3;for(let j=0;j<n;j++)put(spoke,v,x,r,z,width*1.075,r*(sport?1.24:lux?1.12:1.03),r*(ev?.16:sport?.073:.095),undefined,spin+j*Math.PI/n,steer);
+   const n=sport||lux?5:ev?4:3;for(let j=0;j<n;j++)put(spoke,v,x,y,z,width*1.075,r*(sport?1.24:lux?1.12:1.03),r*(ev?.16:sport?.073:.095),undefined,spin+j*Math.PI/n,steer);
  }
  function lights(v,frontY,frontX,backY,backX){
    const lamp=v.braking?brake:tail;
    for(const side of [-1,1]){
      // Dark lamp bezels frame lenses; the inserts have differing roughness/emissive response.
-     put(trim,v,side*frontX,frontY,v.length*.482,v.width*.235,.16,.07,0x202a2c);
-     put(head,v,side*frontX,frontY,v.length*.494,v.width*(v.type.startsWith('ev-')?.24:v.type==='sports'?.21:.19),v.type.startsWith('ev-')?.055:v.type==='sports'?.073:.106,.045);
-     put(trim,v,side*backX,backY,-v.length*.482,v.width*.22,.16,.07,0x29282a);
-     put(lamp,v,side*backX,backY,-v.length*.494,v.width*(v.type.startsWith('ev-')?.29:v.type==='luxury'?.23:.18),v.type.startsWith('ev-')?.045:.11,.042);
+     put(trim,v,side*frontX,frontY,v.length*.47,v.width*.212,.125,.095,0x202a2c);
+     put(head,v,side*frontX,frontY,v.length*.481,v.width*(v.type.startsWith('ev-')?.24:v.type==='sports'?.21:.19),v.type.startsWith('ev-')?.055:v.type==='sports'?.073:.106,.045);
+     put(trim,v,side*backX,backY,-v.length*.47,v.width*.216,.128,.09,0x29282a);
+     put(lamp,v,side*backX,backY,-v.length*.481,v.width*(v.type.startsWith('ev-')?.29:v.type==='luxury'?.23:.18),v.type.startsWith('ev-')?.045:.074,.042);
+     put(marker,v,side*backX*1.19,backY,-v.length*.485,.036,.066,.029);
      put(marker,v,side*v.width*.41,frontY-.11,v.length*.467,v.width*.075,.045,.028);
    }
  }
@@ -180,9 +191,9 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
      put(trim,v,0,bodyY-.05,-l*.491,w*.75,.042,.034,0x9b202b);
    }else if(lux){
      put(trim,v,0,bodyY+.02,l*.495,w*.62,.23,.045,0x27343a);
-     for(let j=-3;j<=3;j++)put(trim,v,j*w*.065,bodyY+.025,l*.523,w*.016,.19,.018,0xc0bdb0);
-     put(trim,v,0,bodyY+.145,l*.521,w*.59,.024,.023,0xd3d2ca);
-     put(trim,v,0,bodyY-.105,l*.521,w*.59,.023,.023,0xa8aaa1);
+     for(let j=-3;j<=3;j++)put(trim,v,j*w*.065,bodyY+.025,l*.501,w*.016,.19,.018,0xc0bdb0);
+     put(trim,v,0,bodyY+.145,l*.501,w*.59,.024,.023,0xd3d2ca);
+     put(trim,v,0,bodyY-.105,l*.501,w*.59,.023,.023,0xa8aaa1);
    }else if(sport){
      put(trim,v,0,bodyY-.11,l*.495,w*.76,.11,.042,0x141e22);
      for(const x of [-1,1])put(trim,v,x*w*.32,bodyY-.015,l*.463,w*.16,.14,.059,0x1a2327);
@@ -206,15 +217,21 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
      put(trim,v,0,bodyY-.20,0,w*.73,.055,l*.51,0x293236);
      hinged(trim,v,door,door.side*w*.43,bodyY,-l*.005,.035,bodyH*.56,l*.25,0x2b3135);
    }else{put(base,v,0,bodyY,0,w,bodyH,l*.98,color);put(canopy,v,0,roofY-cabinH*.43,cabinZ,w*.88,cabinH,cabinL);}
-   put(panel,v,0,roofY-.015,cabinZ,w*(m?.roof??.71),.105,cabinL*(m?.cabin===.61?.40:.63),v.type.startsWith('ev-')?0x293c46:color);
+   // Follow the curved top of the greenhouse, including its tapered ends.
+   put(paint,v,0,roofY-.026,cabinZ-cabinL*.023,w*(m?.roof??.71),.139,cabinL*(van?.67:.566),v.type.startsWith('ev-')?0x293c46:color);
+   put(v.braking?brake:tail,v,0,roofY-.07,cabinZ-cabinL*.296,w*.24,.025,.031);
    if(suv||van)for(const x of [-1,1])put(trim,v,x*w*.25,h+.018,cabinZ,.048,.045,cabinL*.70,0x3c4245);
    for(const x of [-1,1]){
      // B-pillars, sills, mirrors and door handles in their actual side positions.
      const sideDoor=door&&x===door.side?door:null;
-     put(trim,v,x*w*.369,roofY-cabinH*.44,-l*.12,w*.038,cabinH*.84,.066,0x202a30);
+     put(trim,v,x*w*.369,roofY-cabinH*.44,-l*.12,w*.031,cabinH*.84,.061,0x202a30);
+     // Sloping painted rear pillars and the dark window surround.
+     const rise=cabinH*.77,run=cabinL*.21;
+     put(trim,v,x*w*.333,roofY-cabinH*.46,cabinZ-cabinL*.344,.075,Math.hypot(rise,run),.097,color,Math.atan2(run,rise));
+     put(trim,v,x*w*.34,roofY-cabinH*.458,cabinZ+cabinL*.30,.052,Math.hypot(rise,run),.045,0x202830,-Math.atan2(run,rise));
      if(v.type==='ev-suv'||v.type==='sports')put(trim,v,x*w*.492,bodyY-.15,.02*l,.048,.13,l*.65,0x242d31);
      if(v.type==='luxury')strip(trim,v,sideDoor,x*w*.504,bodyY+.18,0,.021,.033,l*.76,0xb4b4aa);
-     strip(trim,v,sideDoor,x*w*.405,roofY-cabinH*.87,cabinZ,.032,.045,cabinL*.91,0x8d9999);
+     strip(trim,v,sideDoor,x*w*.376,roofY-cabinH*.836,cabinZ,.034,.028,cabinL*.815,0x879599);
      strip(trim,v,sideDoor,x*w*.494,bodyY-.06,0,.026,.043,l*.60,0x43474a);
      for(const seam of [-.12,.17])put(trim,v,x*w*.495,bodyY+.045,seam*l,.012,bodyH*.63,.022,0x363e40);
      put(trim,v,x*w*.495,bodyY-.14,0,.055,.12,l*.54,0x333b3b);
@@ -229,7 +246,13 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
      for(const y of [-.052,.005,.06])put(trim,v,0,bodyY+y,l*.524-.035,w*.50,.016,.023,0x8a9699);
    }
    put(trim,v,0,bodyY-.22,l*.47,w*.70,.075,.045,0x252d2e);
-   put(trim,v,0,bodyY-.08,-l*.505,.29,.10,.024,0xc6c9c9);
+   put(trim,v,0,bodyY-.075,-l*.482,.45,.14,.033,0x202832);
+   put(trim,v,0,bodyY-.075,-l*.489,.35,.096,.024,0xd7d8c9);
+   put(trim,v,0,bodyY-.075,-l*.493,.215,.035,.012,0x43505a);
+   for(const side of [-1,1]){
+     put(trim,v,side*w*.32,bodyY-.162,-l*.466,w*.142,.036,.046,0xaf2924);
+     if(!v.type.startsWith('ev-'))put(trim,v,side*w*.265,bodyY-.234,-l*.472,.14,.056,.068,0x727c83);
+   }
    put(trim,v,0,bodyY-.17,-l*.485,w*.71,.09,.04,0x29343a);
    lights(v,bodyY+.08,w*.31,bodyY+.07,w*.31);
    if(v.type==='taxi')put(panel,v,0,h+.045,cabinZ,.43,.10,.25,0xf5ca48);
@@ -270,6 +293,8 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    }
    put(trim,v,0,.51,l*.495,w*.84,.18,.035,0x202829);
    put(trim,v,0,.60,-l*.495,.30,.10,.026,0xdcded7);
+   put(v.braking?brake:tail,v,0,h*.87,-l*.49,w*.21,.046,.044);
+   for(let i=0;i<4;i++)put(trim,v,0,.94+i*.069,-l*.486,w*.59,.033,.025,0x2c3439);
    lights(v,.70,w*.33,.72,w*.36);
  }
  const bikeParts={};let visibleBikes=[];
@@ -298,13 +323,13 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    put(batch,v,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,width,length,width,color,spin,0,tilt);
  }
  function bikeWheel(parts,v,z,r,width,front){
-   const steer=front?(Number.isFinite(v.wheelSteer)?v.wheelSteer:v.reason==='turn'?-.34:0):0,spin=(v.travel??v.distance??0)/r;
-   put(tire,v,0,r,z,width,r,r,undefined,spin,steer);
-   put(parts.ring,v,0,r,z,1,r,r,undefined,spin,steer);
-   put(hub,v,0,r,z,width*1.03,r*.26,r*.26,undefined,spin,steer);
-   for(let j=0;j<5;j++)put(spoke,v,0,r,z,width*.91,r*1.43,r*.065,undefined,spin+j*Math.PI/5,steer);
-   put(parts.fender,v,0,r,z,width*1.21,r*1.11,r*1.11,0x303a3e,0,steer);
-   put(trim,v,width*.58,r+.07,z,.045,.105,.11,front?0x60696a:0x263136,0,steer);
+   const {y,spin,steer}=rollingWheel(v,0,front,r);
+   put(tire,v,0,y,z,width,r,r,undefined,spin,steer);
+   put(parts.ring,v,0,y,z,1,r,r,undefined,spin,steer);
+   put(hub,v,0,y,z,width*1.03,r*.26,r*.26,undefined,spin,steer);
+   for(let j=0;j<5;j++)put(spoke,v,0,y,z,width*.91,r*1.43,r*.065,undefined,spin+j*Math.PI/5,steer);
+   put(parts.fender,v,0,y,z,width*1.21,r*1.11,r*1.11,0x303a3e,0,steer);
+   put(trim,v,width*.58,y+.07,z,.045,.105,.11,front?0x60696a:0x263136,0,steer);
  }
  function bikeVisual(v){
    const steer=Number.isFinite(v.wheelSteer)?v.wheelSteer:v.reason==='turn'?-.34:0;
@@ -324,6 +349,7 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  function motorcycle(v,color){
    const {vehicle:bike,lean,steer}=bikeVisual(v),{width:w,length:l,height:h}=bike,r=.30;
    const parts=bikeGeometry(),rear=-l*.32,front=l*.33,painted=color;
+   parts.lamp.mesh.material.emissiveIntensity=head.mesh.material.emissiveIntensity;
    const turnPoint=(x,y,z,pivot)=>{const az=z-pivot,C=Math.cos(steer),S=Math.sin(steer);return [x*C+az*S,y,pivot-x*S+az*C];};
    bikeWheel(parts,bike,rear,r,.175,false);bikeWheel(parts,bike,front,r,.13,true);
    // Tube frame, front suspension fork, rear swingarm, and visible engine cooling fins.
@@ -348,6 +374,11 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    tube(parts.tube,bike,turnPoint(-w*.42,.98,l*.28,l*.225),turnPoint(w*.42,.98,l*.28,l*.225),.055,0x313d42);
    put(round,bike,...turnPoint(0,.94,l*.34,l*.225),.10,.08,.075,0x89938c,0,steer);
    put(parts.lamp,bike,...turnPoint(0,.82,l*.445,l*.225),.22,.20,.07,undefined,0,steer);
+   for(const side of [-1,1]){
+     put(marker,bike,side*w*.206,.695,-l*.459,.047,.038,.048);
+     put(trim,bike,side*w*.28,.32,-l*.376,.064,.058,.015,0x191f24);
+   }
+   put(trim,bike,0,.598,-l*.457,.157,.082,.03,0xe6dec6);
    put(trim,bike,0,.70,-l*.465,.24,.16,.045,0x222c31);
    put(bike.braking?brake:tail,bike,0,.71,-l*.49,.17,.085,.028);
    for(const x of [-1,1])put(marker,bike,x*w*.29,.78,l*.40,.065,.045,.036);
@@ -392,17 +423,27 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
       else put(trim,v,x*w*.36,h*.42,-l*.17,.12,.17,l*.42,0x594737);
    }
    put(panel,v,0,h*.63,-l*.48,w*.94,h*.6,.07,tempo?color:top);
+   put(trim,v,0,h*.69,-l*.496,w*.74,h*.18,.047,0x203239);
+   put(trim,v,0,h*.58,-l*.497,w*.73,.023,.044,0xacb6b0);
+   put(trim,v,0,.45,-l*.494,w*.92,.078,.078,0x252932);
+   put(trim,v,0,.59,-l*.497,.244,.089,.02,0xe4b551);
    put(head,v,0,.66,l*.49,.24,.15,.04);
    for(const s of [-1,1])put(v.braking?brake:tail,v,s*w*.32,.57,-l*.495,.13,.12,.04);
  }
  const poleMat=new T.MeshLambertMaterial({color:0x314044}),signalHousing=new T.MeshLambertMaterial({color:0x101820});
  const lightMeshes=[];for(const [x,z,yaw] of [[5.98,59.5,Math.PI],[-5.98,66.5,0]]){let group=new T.Group();group.position.set(x,0,z);group.rotation.y=yaw;scene.add(group);const pole=new T.Mesh(new T.CylinderGeometry(.055,.075,3.4,8),poleMat);pole.position.y=1.7;group.add(pole);const housing=new T.Mesh(new T.BoxGeometry(.32,.88,.22),signalHousing);housing.position.y=3.2;group.add(housing);const lamps={};for(const [i,key,on] of [[0,'red',0xff352a],[1,'amber',0xffc52c],[2,'green',0x41e77a]]){const m=new T.Mesh(new T.CircleGeometry(.105,14),new T.MeshBasicMaterial({color:0x263029}));m.position.set(0,3.47-i*.27,.118);group.add(m);lamps[key]={mesh:m,on};}lightMeshes.push(lamps);}
- return {update(snapshot,viewer){
+ let lampLevel=0;
+ return {setLighting(level){
+   lampLevel=T.MathUtils.clamp(level,0,1);
+   head.mesh.material.emissiveIntensity=.32+lampLevel*2.35;
+   tail.mesh.material.emissiveIntensity=.26+lampLevel*1.15;
+   marker.mesh.material.emissiveIntensity=.13+lampLevel*.54;
+ },update(snapshot,viewer){
    for(const b of batches)b.n=0;let shown=0;droppedParts=0;visibleDoors=[];visibleBikes=[];
    const cars=snapshot?.vehicles??[],entries=cars.map((v,i)=>({v,i,d:Math.hypot(v.x-viewer.x,v.z-viewer.z),priority:(v.controlled===true?4:0)+(Number(v.doorOpen)>0?2:0)}));
    const visible=entries.filter(e=>e.d<=74||e.priority>0).sort((a,b)=>b.priority-a.priority||a.d-b.d||a.i-b.i).slice(0,maxCars);
    for(const {v,i} of visible){
-     const index=Number.isInteger(v.colorIndex)?v.colorIndex:i;const color=colors[((index%colors.length)+colors.length)%colors.length];shown++;
+     const index=v.id==='player-initial'?({sports:11,luxury:12,taxi:2,suv:3,van:4,'ev-suv':6,'ev-sedan':9,bus:10,tempo:7,rickshaw:8,motorcycle:5,hatchback:1}[v.type]??0):Number.isInteger(v.colorIndex)?v.colorIndex:i;const color=colors[((index%colors.length)+colors.length)%colors.length];shown++;
      put(contact,v,0,.016,0,v.width*1.35,1,v.length*1.18);
      if(v.type==='motorcycle')motorcycle(v,color);
      else if(v.type==='bus')bus(v,color);

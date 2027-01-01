@@ -9,7 +9,7 @@ import {buildingIndex,pointInPoly,distToPoly} from '../visual-v4/public/places.j
 
 export const HALF=280; // metres from centre to each edge (560 m square)
 export const PLACES=[
- {id:'kathmandu-thamel',name:'Thamel, Kathmandu',country:'Nepal',lat:27.7154,lon:85.3123,blurb:'Tourist quarter: dense lanes, shops and guest houses.'},
+ {id:'kathmandu-thamel',half:500,name:'Thamel, Kathmandu',country:'Nepal',lat:27.7154,lon:85.3123,blurb:'Tourist quarter: dense lanes, shops and guest houses.'},
  {id:'kathmandu-durbar',name:'Basantapur Durbar Square, Kathmandu',country:'Nepal',lat:27.7048,lon:85.3070,blurb:'Old royal square and temple plazas.'},
  {id:'kathmandu-boudha',name:'Boudhanath, Kathmandu',country:'Nepal',lat:27.7215,lon:85.3620,blurb:'Ring road around the great stupa.'},
  {id:'kathmandu-newroad',name:'New Road & Ratna Park, Kathmandu',country:'Nepal',lat:27.7040,lon:85.3140,blurb:'Wide commercial avenues in the city centre.'},
@@ -58,12 +58,12 @@ const centroid=p=>[p.reduce((s,q)=>s+q[0],0)/p.length,p.reduce((s,q)=>s+q[1],0)/
 const hash=v=>{const str=String(v);let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h/4294967296;};
 const num=v=>{if(typeof v!=='string')return null;const m=/^(\d+(?:\.\d+)?)\s*(?:m)?$/.exec(v.trim());return m?+m[1]:null;};
 
-export function bboxFor(p,half=HALF){const dlat=half/111320,dlon=half/(111320*Math.cos(p.lat*rad));return {south:p.lat-dlat,north:p.lat+dlat,west:p.lon-dlon,east:p.lon+dlon};}
+export function bboxFor(p,half=p.half??HALF){const dlat=half/111320,dlon=half/(111320*Math.cos(p.lat*rad));return {south:p.lat-dlat,north:p.lat+dlat,west:p.lon-dlon,east:p.lon+dlon};}
 export function queryFor(b){const bb=`${b.south.toFixed(6)},${b.west.toFixed(6)},${b.north.toFixed(6)},${b.east.toFixed(6)}`;
  return `[out:json][timeout:90][maxsize:67108864];(way["highway"](${bb});way["building"](${bb});way["natural"="water"](${bb});way["waterway"~"^(river|stream|canal)$"](${bb});way["leisure"~"^(park|garden|pitch|playground)$"](${bb});way["landuse"~"^(grass|forest|recreation_ground|meadow|village_green)$"](${bb});way["natural"~"^(wood|scrub|grassland)$"](${bb});node["natural"="tree"](${bb}););out geom;`;}
 
 export function relationQueryFor(b){const bb=`${b.south.toFixed(6)},${b.west.toFixed(6)},${b.north.toFixed(6)},${b.east.toFixed(6)}`;return `[out:json][timeout:60];relation["building"](${bb});out geom;`;}
-export function normalize(raw,place,{half=HALF}={}){
+export function normalize(raw,place,{half=place.half??HALF}={}){
  if(!Array.isArray(raw.elements)||raw.remark)throw Error('Incomplete Overpass response'+(raw.remark?': '+raw.remark:''));
  let skippedLarge=0;const proj=projector(place.lat,place.lon),roads=[],paths=[],buildings=[],water=[],waterways=[],green=[],trees=[];
  const pts=e=>(e.geometry||[]).filter(g=>g&&Number.isFinite(g.lat)&&Number.isFinite(g.lon)).map(g=>proj(g.lat,g.lon));
@@ -122,13 +122,13 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  for(const place of PLACES){const file=join(outDir,place.id+'.json');let doc=null;
   const wanted=!ids.length||ids.includes(place.id);let exists=false;try{await access(file);exists=true;}catch{}
   if(exists&&(!wanted||!force)){doc=JSON.parse(await readFile(file,'utf8'));}
-  else if(wanted){let cached=false;try{let text,raw;const rawFile=join(rawDir,place.id+'.json');try{text=await readFile(rawFile,'utf8');raw=JSON.parse(text);cached=!args.includes('--refetch');}catch{}
-    if(!cached){const main=await overpass(queryFor(bboxFor(place)));await new Promise(r=>setTimeout(r,3000));const rel=await overpass(relationQueryFor(bboxFor(place)));raw={...main.raw,elements:[...main.raw.elements,...rel.raw.elements]};text=JSON.stringify(raw);await mkdir(rawDir,{recursive:true});await writeFile(rawFile,text);}
-    const n=normalize(raw,place);const infill=addInfill(n,{seed:hash(place.id)*4294967296});
+  else if(wanted){let cached=false;try{let text,raw;const half=place.half??HALF,rawFile=join(rawDir,place.id+(place.half?'-'+half:'')+'.json');try{text=await readFile(rawFile,'utf8');raw=JSON.parse(text);cached=!args.includes('--refetch');}catch{}
+    if(!cached){const main=await overpass(queryFor(bboxFor(place,half+2)));await new Promise(r=>setTimeout(r,3000));const rel=await overpass(relationQueryFor(bboxFor(place,half+2)));raw={...main.raw,elements:[...main.raw.elements,...rel.raw.elements]};text=JSON.stringify(raw);await mkdir(rawDir,{recursive:true});await writeFile(rawFile,text);}
+    const n=normalize(raw,place);const infill=addInfill(n,{half,seed:hash(place.id)*4294967296});
     if(n.roads.length<3||n.buildings.length<5)throw Error(`too sparse: ${n.roads.length} roads, ${n.buildings.length} buildings`);
-    doc={schemaVersion:2,id:place.id,name:place.name,country:place.country,blurb:place.blurb,origin:{lat:place.lat,lon:place.lon},half:HALF,
+    doc={schemaVersion:2,id:place.id,name:place.name,country:place.country,blurb:place.blurb,origin:{lat:place.lat,lon:place.lon},half,
      source:{attribution:'© OpenStreetMap contributors',copyrightUrl:'https://www.openstreetmap.org/copyright',license:'ODbL 1.0',licenseUrl:'https://opendatacommons.org/licenses/odbl/1.0/',endpoint:'Overpass API, one-off import',osmBaseTimestamp:raw.osm3s?.timestamp_osm_base??null,rawSha256:createHash('sha256').update(text).digest('hex')},
-     infill:infill,skippedLarge:n.skippedLarge,heightNote:'Heights: OSM height/levels where tagged (hs=1), otherwise a labelled estimate (hs=0). Buildings with inf=1 are GENERATED frontage lots added where OSM has few mapped footprints; they are not real footprints. Ground is flat: no terrain/DEM. Multipolygon buildings omitted. Water is visual only.',
+     infill:infill,skippedLarge:n.skippedLarge,heightNote:'Heights: OSM height/levels where tagged (hs=1), otherwise a labelled estimate (hs=0). Buildings with inf=1 are GENERATED frontage lots added where OSM has few mapped footprints; they are not real footprints. Terrain is supplied separately. Only closed outer building rings are supported. Water is visual only.',
      ...n};await writeFile(file,JSON.stringify(doc));console.log('wrote',place.id,`${infill} infill; ${n.roads.length}r ${n.paths.length}p ${n.buildings.length}b ${n.water.length}w ${n.green.length}g ${n.trees.length}t`);}
    catch(e){console.error('FAILED',place.id,e.message);}
    if(!cached)await new Promise(r=>setTimeout(r,8000));}

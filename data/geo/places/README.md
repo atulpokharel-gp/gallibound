@@ -4,7 +4,7 @@ Map data © OpenStreetMap contributors, licensed under the Open Database Licence
 https://www.openstreetmap.org/copyright · https://opendatacommons.org/licenses/odbl/1.0/
 
 ## What these files are
-Each `<id>.json` is a 560 m x 560 m square (half-extent 280 m) of roads, footpaths, building footprints, water, green areas and mapped trees,
+Each `<id>.json` covers a square of roads, footpaths, building footprints, water, green areas and mapped trees. Thamel covers 1,000 × 1,000 m (half-extent 500 m). The other districts cover 560 × 560 m (half-extent 280 m). The data is
 projected into local metres (x east, z south, origin = the centre named in the file). They are an adapted database under ODbL 1.0:
 if you publish them, keep this attribution and share them under the same licence. `index.json` lists every place.
 

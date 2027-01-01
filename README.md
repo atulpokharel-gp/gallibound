@@ -12,7 +12,15 @@
 
 *Darjeeling in V4. The road layout comes from OpenStreetMap, the slopes come from elevation data, and the buildings use a mix of mapped footprints and generated scenery.*
 
-## The people of Asan
+## [Thamel after dark](http://127.0.0.1:8793/?place=kathmandu-thamel&hour=22&graphics=cinematic&weather=clear)
+
+Explore 1 km² of Kathmandu with 194 road segments and 2,984 mapped buildings. Stop and press **F** to walk among shoppers. Watch for companions pausing to talk or moving aside for motorcycles. [See the street](docs/thamel-market.jpg) · [Explore on foot](docs/thamel-walk.jpg) · [How it works](visual-v4/PLACES.md#thamel-after-dark)
+
+## People across all 33 areas
+
+Park, press **F** and approach a pedestrian. Press **E** to talk or use **Catch up**. Asan has 21 authored residents. The 31 mapped districts and Pipal Danda share a roster system with 910 additional identities. Residents keep their name, clothes, story progress, trust and personal contacts as the visible crowd changes. The new biographies draw from shared story components.
+
+See the [original character and environment plan](docs/ORIGINAL-CHARACTERS.md) for the avatar creator, original rigs, faces, clothing, multiplayer appearance and replacement of legacy third-party art.
 
 The part of this project we care most about is the characters and the stories behind them. Walk through Asan and meet a taxi driver. Ask how he ended up there. He tells you about leaving his village, the family he sends money to and the small business he wants to own one day. The shopkeeper, the police inspector, the thief and the snack vendor each have their own reasons for being on that street. When you return a few days later, they remember you.
 
@@ -21,12 +29,14 @@ The part of this project we care most about is the characters and the stories be
 *Work the crowd in Old Town: Raju came for the money, Anita for her sons, Kamala because nobody calls her scared.*
 
 - **Lives.** All 21 named characters have a life story that comes out over several meetings. The last part waits until you come back another day.
-- **Memory.** They greet you differently after a few hours, a few days, a favour or a fight. This is saved in your browser.
+- **Memory.** Use the same fictional name in the same browser and at the same game address. Residents remember favors, vehicle impacts, the vehicle type they saw and whether you sped past. Asan residents also remember fights. Friends share news about your actions.
+- **Personal favors.** Press **F** to get out in any area, approach a named resident, press **E** and ask how they ended up here. Open **H → Missions** to accept their favor. Meet them, visit their contact and return. Try Anita, Kiran or Kamala to build a friendship and unlock a business deal. Partners offer a paid order every 24 hours. If trust breaks down, look for **Make amends**.
+- **Catch up.** Choose English, नेपाली or हिन्दी in the walking panel. Maya, Anita, Kiran and Kamala each have three story updates that advance with real time or your help. View **Missions → People you know** to revisit an encounter or clear this name’s street history. **Share street history with AI** is off by default and independent of conversation storage.
 - **Your manner, your language.** Type politely and you get a warm answer. Shout and they shout back. Type in Nepali and replies, insults and chants come back in Nepali. Women and men speak with matching voices.
 - **Beef and fights.** Talk trash with **T**. Some people answer back, some swing, some run. Punch with **X**, block with **Space**. Throw the first punch and the police come, and that person does not forget it. [See a fight](docs/street-fight.jpg).
 - **Missions.** Play guess who with any character, run errands against the clock, take a road trip, or talk three people into an illegal bandh, walkout, sit-down or toll gate. What persuades each person is in their life story. [See a pitch](docs/street-pitch.jpg).
 
-All characters and their biographies are fictional. Read more in [talking to people in Asan](visual-v4/NPC_WALK_VOICE.md).
+All characters and their biographies are fictional. Read more in [talking to residents](visual-v4/NPC_WALK_VOICE.md).
 
 ## What we want to build
 
@@ -63,9 +73,11 @@ Open [127.0.0.1:8791](http://127.0.0.1:8791/). The first command after cloning i
 
 ### Try a first drive
 
+Choose a fictional name, game sound and optional on-device character voices, then select **Start driving**. **Test mic** requests audio access only when you click it. Its four-second level check stays on your device. You can skip or stop the check, or play without a microphone. The public server supports typed dialogue and subtitles. Live AI voice requires a separately configured server and an explicit opt-in.
+
 Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. The dial shows speed, gear and vehicle condition. For a clearer view, turn off **Show driving instruments** in Settings. Touchscreens have steering buttons on the left and reverse, brake and forward on the right. See the [desktop dashboard](docs/driving-hud.jpg) and [mobile controls](docs/mobile-drive.jpg).
 
-1. Start on **Asan street**. Press **W** to accelerate, **Space** to brake and **C** to switch camera views.
+1. Start on **Asan street**. Press **W** to accelerate, **Space** to brake and **C** to switch camera views. The vehicle simulation runs at 120 Hz. In a car, a hard turn at speed can send the rear tires sliding, especially on wet roads. Ease off and steer into the slide to recover. The cockpit has a live speed and gear display. Peripheral motion blur increases with speed and follows your device’s reduced-motion preference.
 2. Stop, press **F** to leave the vehicle and approach a character. Press **E** and try `guide me to market`.
 3. Return to the car, open the menu with **H** and pick **Chowk Bazaar, Darjeeling** under **World → Place**. Try **Respawn elsewhere** for a different stretch of road. You can also [start directly in Darjeeling](http://127.0.0.1:8791/?place=darjeeling-chowk).
 4. To test multiplayer, open [two local tabs](http://127.0.0.1:8791/?mp=1) in the same place. Drive apart to clear spawn protection. Translucent cars become solid after two seconds and enough separation.
@@ -74,13 +86,13 @@ Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. T
 | --- | --- |
 | WASD or arrow keys | Drive or walk |
 | Space | Brake |
-| C | Change camera |
+| C | Cycle chase → hood → cockpit → wide movie view |
 | Mouse drag or J, L, I, K | Look around |
 | M or tap the minimap | Open navigation, search for a street or town and set a waypoint |
 | H or Esc | Open or close the menu |
 | R | Reset the starting vehicle |
 | F | Get out or back in at a clear door in any district |
-| E, P | Talk or toggle self-drive in Asan |
+| E, P | Talk in any district with E, toggle self-drive in Asan with P |
 | X, Z, Space | On foot in Asan: punch, heavy punch, hold to block |
 | T | Talk beef at the nearest person. Online in the car, taunt the nearest driver |
 | G, Q, B | Play guess who, pitch someone during Work the crowd, buy tea |
@@ -88,11 +100,11 @@ Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. T
 ## What works today
 
 - **Driving.** Thirteen vehicle presets include motorcycles, taxis, electric cars, vans, three-wheelers and a minibus. Rapier simulates suspension and collisions. Damage can affect steering, brakes and engine power. You can repair your vehicle.
-- **Places.** Explore 21 mapped areas in Nepal and 10 in India. Each covers a 560 m square. Twenty have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
+- **Places.** Explore 21 mapped areas in Nepal and 10 in India. Thamel covers 1 km² and the other districts each cover a 560 m square. Twenty have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
 - **Explore on foot.** Park in any of the 33 locations. Press **F** or choose **Exit car** in the Drive menu. Walk with the arrows, WASD or touch controls. The gold **P** tracks your vehicle. Walk back to a clear door and press **F** or tap **Enter vehicle**. [See walking in Darjeeling](docs/walk-darjeeling.jpg).
-- **Life in Asan.** Turn at either of the two main crossroads to explore the [Asan neighborhood](docs/asan-navigation.jpg) and its ring road. The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the mapped districts are ambient characters.
+- **Life in Asan.** Turn at either of the two main crossroads to explore the [Asan neighborhood](docs/asan-navigation.jpg) and its ring road. The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the other districts can tell you their stories and offer personal favors.
 - **Street life.** Life stories, memory across days, trash talk, fist fights, a guessing game, errands and crowd missions on Asan street. Money, respect and health are saved in the browser. Open **H → Missions**.
-- **Cinematic graphics.** Pick **Settings → Graphics → Cinematic** for bloom, a film colour grade and shadows.
+- **Cinematic graphics.** Pick **Settings → Graphics → Cinematic** for contact shading, bloom and wet-road reflections. [Start in the rain](http://127.0.0.1:8791/?graphics=cinematic&weather=rain). The road reflects objects in the camera view, with sky lighting where the reflection leaves the screen. Use **Balanced** or **Low** for lighter rendering.
 - **Police pursuits.** Stay under the posted 30 km/h limit. Police respond to sustained speeding, wrong-way driving on one-way roads, running Asan’s red light and hitting pedestrians. Open **M** to find the hospital or police station. See [the pursuit](docs/police-chase.jpg) and [how to escape or recover](visual-v4/POLICE.md).
 - **One connected world.** Drive through the 66 signed gates linking all 33 maps. You keep your vehicle and its damage. Mapped areas also have geographic shortcuts at the edges. See [the world](visual-v4/WORLD.md).
 - **Weather.** Pick Auto, Clear, Overcast, Rain or Monsoon downpour in the menu. Auto follows the clock and differs each game day. Rain adds streaks, splashes, fog, sound, lightning and thunder, and wet roads reduce grip. In multiplayer the room shares the weather choice. See [weather](visual-v4/WEATHER.md).
@@ -111,6 +123,8 @@ Building heights and façades are approximate. Sparse areas use generated fronta
 
 ## Roadmap
 
+**[A town that lives while you’re away](docs/LIVING-WARDS.md)** is our proposed next step for street life. Residents could earn money, support families, start businesses and vote alongside human players. A vote to close a market street could change taxi routes, shop income and the jobs available when you return. The simulation would produce the story through those decisions.
+
 The full to-do list, including everything between this prototype and a GTA-scale game, is in **[docs/ROADMAP.md](docs/ROADMAP.md)**. The near-term priorities:
 
 | Priority | What we plan to build | How we’ll know it works |
@@ -119,7 +133,7 @@ The full to-do list, including everything between this prototype and a GTA-scale
 | 2. Connect districts | Add garages and saved journeys to the existing travel stops. Start with Kathmandu and Pokhara. | Travel between two districts and keep vehicle condition, earnings and active jobs after reloading. |
 | 3. Make driving jobs distinct | Build taxi, courier and passenger routes with weather, hills, fuel and charging stops. | The same journey calls for different decisions in a motorcycle, van or electric car. |
 | 4. Share a world | Synchronize traffic and weather, improve collision handling under latency and add hosted rooms. | Two drivers see the same traffic and can finish a cooperative trip without duplicate rewards. |
-| 5. Take street life everywhere | Give every mapped town its own named characters, stories in Nepali and Hindi, and missions shaped by the place. | Meet someone in Pokhara who knows what you did in Asan. |
+| 5. Take street life everywhere | Expand voiced local stories in Nepali and Hindi and connect friendship networks across district boundaries. | Meet someone in Pokhara who knows what you did in Asan. |
 | 6. Expand and refine | Extend the Delhi and Uttar Pradesh routes, explore Lucknow and Hyderabad, and improve scenery, accessibility and performance. | New districts pass driving, walking and frame-time checks before wider rollout. |
 
 ## Suggest what we build next

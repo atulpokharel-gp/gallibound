@@ -9,7 +9,23 @@ Nepal: Thamel, Basantapur Durbar Sq., Boudhanath, New Road (Kathmandu); Patan Du
 Far-Western Nepal includes Dhangadhi, Mahendranagar, Amargadhi, Dipayal Silgadhi, Mangalsen, Martadi, Chainpur, Gothalapani and Khalanga. See [the driving circuit](WORLD.md) for the route.
 
 India: Chandni Chowk and Connaught Place (Delhi); Colaba (Mumbai); Dashashwamedh Ghat (Varanasi); Hawa Mahal (Jaipur); Park Street (Kolkata); MG Road (Bengaluru); Chowk Bazaar (Darjeeling); Taj Ganj (Agra); City Palace (Udaipur).
-Each is a 560 m square of real OpenStreetMap roads, footpaths, buildings, water, parks and trees.
+Thamel spans 1,000 × 1,000 m. Each other district spans 560 × 560 m. All use OpenStreetMap roads, footpaths, buildings, water, parks and trees.
+
+## Kanti Path junction
+
+[Drive south from the Tridevi Sadak junction](http://127.0.0.1:8793/?place=kathmandu-thamel&view=kanti&weather=clear&hour=12) or open the atlas with **M** in Thamel and search for **Kanti Path**. The first **Respawn elsewhere** from the normal travel stop also takes you to the junction.
+
+![In-game view south along Kanti Path](../docs/thamel-kanti-path.jpg)
+
+The local road centreline anchors the scene. The gate, plaza, fences, lamps, street furniture and vegetation are original approximations based on the October 2023 panorama supplied for reference. The plaza and boundary walls have collision shapes. A green bus shares the road with ordinary traffic. The bus schedule, traffic, building dimensions and interiors are fictional. Google imagery is not part of the game.
+
+## Thamel after dark
+
+[Start in Thamel at 22:00](http://127.0.0.1:8793/?place=kathmandu-thamel&hour=22&graphics=cinematic&weather=clear). Press **F** at a standstill to walk. Look for pairs who stop to face one another, shoppers turning to browse and people giving a motorcycle space. Approach a pedestrian and press **E** to meet them. Their story, contacts and relationship follow their resident ID whenever you return.
+
+The [Friday Nightlife in Thamel reference](https://www.youtube.com/watch?v=_-ohZvJvWnA) informed the lighting, storefronts and mix of people and motorcycles. The pilot uses original, procedurally placed scenery. Overhead lights connect opposing buildings and projecting signs face the street. Shop names and clothing displays are fictional.
+
+To rebuild from the project root, run `node tools/build-places.mjs kathmandu-thamel --force`, then `node tools/build-terrain.mjs` and `python tools/build-satellite.py kathmandu-thamel`. Thamel has a separate 500 m half-extent cache entry. The elevation mesh extends 40 m past each edge.
 
 ## How it works
 - `tools/build-places.mjs` (one-off import, no runtime network) -> `data/geo/places/*.json` (ODbL, attribution shown in-game).
@@ -20,13 +36,13 @@ Each is a 560 m square of real OpenStreetMap roads, footpaths, buildings, water,
 
 ## Traffic and pedestrians
 
-All 31 mapped areas generate routes from the local map. Cars follow left-side lanes and marked one-way directions, slow for bends, wet roads, walkers and other vehicles, and use the same vehicle collision system as the Asan fleet. They can turn back onto an available opposite lane or stop at route ends. Off-camera vehicles are recycled. People use paths and clear road shoulders, turn back at obstacles and pause for vehicles. They are ambient characters with no conversation or player impact simulation. The minimap shows vehicles in amber and walkers in green.
+All 31 mapped areas generate routes from the local map. Cars follow left-side lanes and marked one-way directions, slow for bends, wet roads, walkers and other vehicles, and use the same vehicle collision system as the Asan fleet. They can turn back onto an available opposite lane or stop at route ends. Off-camera vehicles are recycled. People use paths and clear road shoulders, turn back at obstacles and pause for vehicles. Residents stop to talk and remember the vehicle you drove, speeding and reported impacts. The minimap shows vehicles in amber and walkers in green.
 
-The daytime budget is 16 vehicles and 28 pedestrians. Fewer spawn at night or when routes are sparse. Only the nearest four to six walking rigs within 42 m are animated. Changing place, resetting or respawning clears the local population around the spawn. The Asan population stays separate.
+Most districts allow 16 vehicles and 28 pedestrians by day, with fewer at night. Thamel simulates up to 36 walkers by day and 42 at night. The renderer animates up to ten nearby Thamel characters within 42 m and reduces the budget under load. Changing place, resetting or respawning clears the local population around the spawn. The Asan population stays separate. The journal persists across travel. A personal mission contact can join a smaller crowd off camera.
 
 ## Hills
 
-Twenty maps use offline Mapzen elevation grids. These cover all nine Far-Western locations plus Darjeeling, Udaipur, both Pokhara maps, Butwal, Thamel, Basantapur, Boudhanath, New Road, Patan and Bhaktapur. Other places retain flat ground. The HUD displays approximate elevation before any vertical compression. The relief figure describes the playable surface across the full 640 m grid.
+Twenty maps use offline Mapzen elevation grids. These cover all nine Far-Western locations plus Darjeeling, Udaipur, both Pokhara maps, Butwal, Thamel, Basantapur, Boudhanath, New Road, Patan and Bhaktapur. Other places retain flat ground. The HUD displays approximate elevation before any vertical compression. The relief figure describes the playable surface across the full grid (1,080 m in Thamel, 640 m elsewhere).
 
 Run `node tools/build-terrain.mjs` from the project root to regenerate `visual-v4/public/assets/elevation.json`. The importer reads or downloads the eight Skadi HGT tiles in `backups/terrain/`. It smooths the source samples and resamples them at 20 m spacing. The runtime caps grades at 18% by applying one vertical scale per map. Rendering and Rapier use the same triangles. Roads and paths are split along their edges, buildings have level roofs, and traffic aligns with the ground.
 
@@ -38,7 +54,7 @@ Run `node tools/build-terrain.mjs` from the project root to regenerate `visual-v
 - **Heights partly estimated**, facades are generic art, not the real buildings.
 - **Generated infill**: where OSM has fewer than 400 mapped buildings (several Indian old-city areas) lots are generated along roads. They are labelled `inf` in the data and the HUD says "generated infill (not real footprints)".
 - Footprints over 6,000 m^2 (district-sized relation outlines) are skipped; courtyards and holes are not modelled.
-- Press **F** at a full stop to explore any district on foot. Return to the parked vehicle before changing districts or respawning. Conversations, changing vehicles and self-drive remain in Asan. Traffic is local to each player. Local road users do not represent measured counts or schedules.
+- Press **F** at a full stop to explore any district on foot. Return to the parked vehicle before changing districts or respawning. Conversations work in every district. Changing vehicles and self-drive remain in Asan. Traffic is local to each player. Local road users do not represent measured counts or schedules.
 - Frame rate was not measured on a real GPU (headless software rendering only). The performance HUD reports the current scene’s draw calls.
 - Multiplayer has its own controls and limitations in MULTIPLAYER.md. These maps run without Google imagery or keys.
 

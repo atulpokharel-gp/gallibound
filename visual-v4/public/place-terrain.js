@@ -2,7 +2,7 @@
 export function createTerrain(place,data){
  const record=data.places[place.id];
  if(!record)return null;
- const {heights,lat,lon}=record,{spacing,half}=data,n=2*half/spacing+1;
+ const {heights,lat,lon}=record,{spacing}=data,half=record.half??data.half,n=2*half/spacing+1;
  if(lat!==place.origin.lat||lon!==place.origin.lon||half<place.half||!Number.isInteger(n)||n<3||n>257||
     !Array.isArray(heights)||heights.length!==n*n||!heights.every(Number.isFinite))throw Error('Invalid terrain for '+place.id);
  const base=heights[Math.floor(heights.length/2)],vertices=new Float32Array(n*n*3),indices=[];

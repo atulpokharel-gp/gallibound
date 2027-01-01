@@ -60,17 +60,18 @@ test('drive.js wiring: places hooks present, shared navigation for street and ma
 test('place mode uses local traffic for collisions and rendering and restores the Asan fleet',()=>{
  const src=readFileSync(new URL('public/drive.js',root),'utf8');
  const functions=src.slice(src.indexOf('function parkedVehicles()'),src.indexOf('function stashCurrent('));
- const run=new Function('placeMode','currentArt',`
+ const run=new Function('placeMode','currentArt','hidePlayer',`
   const snap={},trafficFrame={vehicles:[{id:'moving'}]},parkedFleet=new Map([['p',{art:'traffic',vehicle:{id:'parked'}}]]);
   const currentVehicle=pose=>({id:'player',pose}),colorIndex=()=>0,doorFields=()=>({});
   let trafficInfo;
   const trafficView={update:frame=>frame.vehicles.map(v=>v.id)};
   ${functions}
-  updateTrafficArt({x:0,z:0},{});
+  updateTrafficArt({x:0,z:0},{},hidePlayer);
   return [allObstacles().map(v=>v.id),trafficInfo];
  `);
  const local={active:true,vehicles:[{id:'local'}]};
  assert.deepEqual(run(local,'traffic'),[['local'],['local','player']]);
+ assert.deepEqual(run(local,'traffic',true),[['local'],['local']]);
  assert.deepEqual(run(local,'glb'),[['local'],['local']]);
  assert.deepEqual(run({active:false},'traffic'),[['moving','parked'],['moving','parked','player']]);
 });

@@ -2,39 +2,71 @@
 // Loaded on demand so a failure here can never block the original street from booting.
 import * as T from '/vendor/three.module.js';
 import {validatePlace,buildColliders,pickSpawns,nearestRoadName,placeSummary,PLACE_GROUND} from '/places.js';
-import {loadMaterialSet,buildPlaceWorld,loadEnvironment} from '/place-world.js';
+import {loadMaterialSet,buildPlaceWorld} from '/place-world.js';
 
+import {kantiJunction} from './kanti-path.js';
 import {createPlaceLife} from './place-life.js';
 import {gatesFor,gatePosts,circuitStop} from './road-network.js';
 import {VILLAGE,createVillage,villageElevation} from './pipal-danda.js';
 import {createTerrain} from './place-terrain.js';
 import {applyLandmarks,landmarkBoxes,mergeLandmarks} from './place-landmarks.js';
 import {buildLandmarks} from './landmark-models.js';
+import {stylePerson,makePack,headwearFor,wearHeadwear} from './street-wardrobe.js';
 import {attachRigged} from '/rigged.js';
 
 // Reuse a small set of rigged models across places. Their geometry is shared with Asan.
 function pedestrianView(){
  const group=new T.Group(),slots=[];
- const shirts=[0x417a82,0xb85643,0xe1a94b,0x51725b,0x765589,0x34567b];
- function update(people,player,terrain,dt,budget){
-  const distance=a=>Math.hypot(a.x-player.x,a.z-player.z);
-  const visible=people.filter(a=>distance(a)<42).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
-  while(slots.length<visible.length){
+ function bind(a){
+  // Keep cloned materials and headwear on a compatible rig as the view pool turns over.
+  const kind=a.profile?.kind??(a.colorIndex%2?'female':'male');
+  let slot=slots.find(x=>!x.actor&&x.kind===kind);
+  if(!slot){
    const mesh=new T.Group();group.add(mesh);
-   slots.push({mesh,rig:attachRigged(mesh,slots.length%2?'female':'male')});
+   const rig=attachRigged(mesh,kind),pack=makePack(T);
+   mesh.add(pack);
+   slot={mesh,rig,kind,pack,hats:new Map(),look:0};
+   slots.push(slot);
   }
+  slot.actor=a;
+  Object.defineProperty(a,'view',{value:slot,configurable:true,enumerable:false});
+ }
+ function update(people,player,terrain,dt,budget,inView){
+  const distance=a=>Math.hypot(a.x-player.x,a.z-player.z);
+  const visible=people.filter(a=>distance(a)<42&&(!a.activity||distance(a)<5||inView(a))).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
+  const wanted=new Set(visible);
+  for(const slot of slots){
+   if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor=null;}
+  }
+  for(const a of visible)if(!a.view)bind(a);
   let ready=0;
-  slots.forEach((slot,i)=>{
-   const {mesh,rig}=slot,a=visible[i];
+  slots.forEach(slot=>{
+   const {mesh,rig}=slot,a=slot.actor;
    mesh.visible=!!a;if(!a)return;
    mesh.position.set(a.x,(terrain?.height(a.x,a.z)??0)+.04,a.z);
    mesh.rotation.y=a.heading;
    if(rig.info.state==='ready'){
-    if(slot.id!==a.id){
-     rig.model.traverse(o=>{if(o.isSkinnedMesh&&o.name.startsWith('Top_'))o.material.color.setHex(shirts[a.colorIndex%shirts.length]);});
-     mesh.scale.setScalar(.96+.02*(a.colorIndex%5));slot.id=a.id;
+    const id=a.profile?.id??a.id;
+    if(slot.id!==id){
+     const look=stylePerson(mesh,rig.model,id);
+     slot.look=0;slot.pack.visible=look.pack;
+     slot.pack.userData.trim.color.setHex(look.trim);
+     if(slot.hat)slot.hat.visible=false;
+     const type=headwearFor(a.profile);
+     if(type&&!slot.hats.has(type))slot.hats.set(type,wearHeadwear(T,mesh,rig.model,type));
+     slot.hat=slot.hats.get(type);
+     if(slot.hat)slot.hat.visible=true;
+     if(!slot.head)rig.model.traverse(o=>{if(o.isBone&&/Head$/i.test(o.name))slot.head=o;});
+     slot.id=id;
     }
-    rig.update(dt,a.speed);ready++;
+    if(slot.head&&slot.pose)slot.head.quaternion.copy(slot.pose);
+    rig.update(dt,a.speed,a.engaged||a.activity==='talk');
+    if(slot.head){
+     slot.pose??=new T.Quaternion();slot.pose.copy(slot.head.quaternion);
+     slot.look+=((a.look??0)-slot.look)*(1-Math.exp(-dt*6));
+     slot.head.rotateY(slot.look);
+    }
+    ready++;
    }
   });
   return ready;
@@ -43,13 +75,13 @@ function pedestrianView(){
 }
 
 const MATERIALS=['Asphalt033','Bricks105','PaintedPlaster017','Concrete048','Ground111'];
-const SKY='/assets/sky/kloofendal_48d_partly_cloudy_puresky_1k.hdr';
 export const STREET_SPAWN=Object.freeze({x:0,z:-18,heading:0}),STREET_GROUND=500;
 
 export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,getClock}){
  const pedestrians=pedestrianView(),frustum=new T.Frustum(),matrix=new T.Matrix4(),sphere=new T.Sphere(new T.Vector3(),4);
- let landmarkTable=null,elevation=null,index=null,materials=null,env=null,state=null,busy=false;
+ let landmarkTable=null,elevation=null,index=null,materials=null,state=null,busy=false;
  const api={
+  get lamps(){return state?.root.userData.lamps??[];},
   get terrain(){return state?.terrain??null;},get vehicles(){return state?.frame?.vehicles??[];},get people(){return state?.frame?.people??[];},
   get active(){return !!state;},get place(){return state?.place??null;},get spawns(){return state?.spawns??[];},get summary(){return state?.summary??'';},get busy(){return busy;},
   async list(){if(!index){const r=await fetch('/places/index.json',{cache:'no-store'});if(!r.ok)throw Error('Places index unavailable');index=[...(await r.json()).places,VILLAGE];}return index;},
@@ -74,19 +106,21 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     const terrain=createTerrain(place,village?villageElevation():elevation);
     materials??=await loadMaterialSet(MATERIALS);
     const satellite=village?null:await new Promise(ok=>new T.TextureLoader().load('/assets/satellite/'+id+'.jpg',ok,undefined,()=>ok(null)));
-    root=buildPlaceWorld(place,materials,{terrain,satellite});
+    const junction=kantiJunction(place);
+    if(junction)place.sights=[{...junction.spawn,kind:'sight',label:'Kanti Path · Tridevi Sadak'}];
+    root=buildPlaceWorld(place,materials,{terrain,satellite,junction});
     if(landmarks.length){const lm=buildLandmarks(landmarks,{height:terrain?.height,brick:materials.Bricks105&&{map:materials.Bricks105.color,normalMap:materials.Bricks105.normal}});root.add(lm);const prior=root.userData.dispose;root.userData.dispose=()=>{lm.userData.dispose();prior();};}
     const colliders=buildColliders(place);
-    colliders.boxes.push(...gatesFor(id).flatMap(gatePosts),...landmarks.flatMap(landmarkBoxes));
+    colliders.boxes.push(...(junction?.boxes??[]),...gatesFor(id).flatMap(gatePosts),...landmarks.flatMap(landmarkBoxes));
     const spawns=pickSpawns(place,{count:10,colliders:colliders.boxes});if(!spawns.length)throw Error('No clear road spawn in this place');
     const stop=circuitStop(id);
     if(stop)spawns.splice(0,spawns.length,stop,...spawns.filter(p=>Math.hypot(p.x-stop.x,p.z-stop.z)>=35).slice(0,9));
-    try{env??=await loadEnvironment(renderer,SKY);}catch(err){console.warn('HDRI sky unavailable, continuing without reflections',err);}
+    if(junction)spawns.splice(1,0,junction.spawn);
     const life=createPlaceLife(place,colliders.boxes,terrain);
-    const saved=state?.saved??{fog:scene.fog,environment:scene.environment,far:camera.far,obstacles:[...obstacles],hidden:[]};
+    const saved=state?.saved??{fog:scene.fog,far:camera.far,obstacles:[...obstacles],hidden:[]};
     if(state){scene.remove(state.root);state.root.userData.dispose();}
     else{for(const o of [...scene.children]){if(!o.isLight&&!keep.has(o)&&o.visible){o.visible=false;saved.hidden.push(o);}}}
-    scene.add(root,pedestrians.group);pedestrians.group.visible=false;if(env)scene.environment=env;scene.fog=new T.FogExp2(scene.fog?.color?.getHex?.()??0xbdb9ad,.0042);camera.far=800;camera.updateProjectionMatrix();
+    scene.add(root,pedestrians.group);pedestrians.group.visible=false;scene.fog=new T.FogExp2(scene.fog?.color?.getHex?.()??0xbdb9ad,.0042);camera.far=800;camera.updateProjectionMatrix();
     obstacles.length=0;obstacles.push(...colliders.boxes);
     const sp=at?.(place,colliders.boxes)||spawns[Math.min(Math.max(0,spawnIndex),spawns.length-1)];
     state={place,root,spawns,saved,colliders,terrain,life,summary:(village?'Pipal Danda · fictional hill village':placeSummary(place,colliders))+(terrain?' · terrain relief '+Math.round(terrain.max-terrain.min)+' m':''),spawn:sp};entered=true;
@@ -99,14 +133,14 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
   async respawnAt(i){if(!state||busy)return false;busy=true;try{const sp=state.spawns[((i%state.spawns.length)+state.spawns.length)%state.spawns.length];state.spawn=sp;await respawn({x:sp.x,z:sp.z,heading:sp.heading},PLACE_GROUND);return true;}finally{busy=false;}},
   async exit(spawn=STREET_SPAWN){
    if(!state)return false;const {saved,root}=state;state=null;scene.remove(root,pedestrians.group);root.userData.dispose();
-   for(const o of saved.hidden)o.visible=true;scene.fog=saved.fog;scene.environment=saved.environment;camera.far=saved.far;camera.updateProjectionMatrix();
+   for(const o of saved.hidden)o.visible=true;scene.fog=saved.fog;camera.far=saved.far;camera.updateProjectionMatrix();
    obstacles.length=0;obstacles.push(...saved.obstacles);await respawn(spawn,STREET_GROUND);return true;
   },
   resetLife(spawn){if(state){state.life.reset(spawn,getClock());state.frame=null;}},
   frame(dt,player,wet,budget){
    if(!state)return;
    const {root,terrain,life}=state,minutes=getClock();
-   root.userData.setNight(minutes);
+   root.userData.setNight(minutes);root.userData.setWet(wet);root.userData.updateTrim?.(player);
    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
    const inView=p=>{
     sphere.center.set(p.x,(terrain?.height(p.x,p.z)??0)+1,p.z);
@@ -114,7 +148,8 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    };
    const frame=state.frame=life.step(dt,player,minutes,wet,inView);
    pedestrians.group.visible=true;
-   frame.ready=pedestrians.update(frame.people,player,terrain,dt,budget);
+   const crowd=state.place.id==='kathmandu-thamel'&&budget>4?budget+4:budget;
+   frame.ready=pedestrians.update(frame.people,player,terrain,dt,crowd,inView);
    return frame;
   },
   roadName(x,z){return state?nearestRoadName(state.place,x,z):'';},

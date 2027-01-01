@@ -1,6 +1,7 @@
 // Local ambient traffic. Place routes are independent of the Asan loop and its parked fleet.
 import {buildingIndex,boxPolygon} from './places.js';
 import {gatesFor,circuitStop} from './road-network.js';
+import {assignResidents,residentProfile} from './residents.js';
 import {TRAFFIC_TYPES} from './traffic-sim.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -43,7 +44,8 @@ export function buildRoutes(place,boxes){
  const cars=[],walks=[];
  const corridor=circuitStop(place.id)&&gatesFor(place.id)[1];
  function trace(road,side,walking){
-  const half=road.w/2,offset=walking?side*(half+.32):road.o||road.w<4.6?0:side*half*.5;
+  const footOffset=place.id==='kathmandu-thamel'&&road.w===14?1.64:.32;
+  const half=road.w/2,offset=walking?side*(half+footOffset):road.o||road.w<4.6?0:side*half*.5;
   const path=side<0&&!walking?road.p.slice().reverse():road.p;
   const points=[];
   for(let i=1;i<path.length;i++){
@@ -66,7 +68,7 @@ export function buildRoutes(place,boxes){
   function flush(){
    if(run.length&&run.at(-1).s>=(walking?8:24)){
     const length=run.at(-1).s;
-    (walking?walks:cars).push({points:run,length,width:road.w,path:walking&&!side,oneWay:!!road.o});
+    (walking?walks:cars).push({points:run,length,width:road.w,path:walking&&!side,side,oneWay:!!road.o});
    }
    run=[];
   }
@@ -106,8 +108,72 @@ function inside(p,body,margin){
  return Math.abs(x*c-z*s)<(body.width??1.9)/2+margin&&Math.abs(x*s+z*c)<(body.length??4.5)/2+margin;
 }
 
+// Thamel's shops stay busy after dark. A short conversation is interrupted
+// by approaching traffic, and the two people then resume their own walk.
+export function bazaarWalkers(people,vehicles,player,index,dt,time){
+ const moving=vehicles.filter(v=>v.speed>.25);
+ const inWay=p=>inside(p,player,.42)||(player.parked&&inside(p,player.parked,.45))||
+  vehicles.some(v=>inside(p,v,.43));
+ for(const a of people){
+  if(talking(a,player))continue;
+  a.wait=Math.max(0,a.wait-dt);
+  const front=pose(a.route,a.s+a.dir*.74,a.dir);
+  const rider=moving.find(v=>{
+   const x=a.x-v.x,z=a.z-v.z,c=Math.cos(v.heading),s=Math.sin(v.heading);
+   const ahead=x*s+z*c;
+   return ahead>0&&ahead<v.length*.5+1.5+v.speed*1.3&&Math.abs(x*c-z*s)<v.width*.5+1.05;
+  });
+  const blocked=inWay(front);
+  const other=people.find(b=>b!==a&&distance(front,b)<.64);
+  const mate=a.mate&&people.find(b=>b.id===a.mate);
+  const edge=a.s+a.dir*.15;
+  if((edge<0||edge>a.route.length)&&!a.wait){a.dir*=-1;a.wait=.65;}
+  a.stuck=blocked||other?a.stuck+dt:0;
+  if(a.stuck>1.7&&!a.wait&&(!other||a.id>other.id)){
+   a.dir*=-1;a.wait=.45;a.stuck=0;
+  }
+  if(rider||blocked){a.chatUntil=0;a.browseUntil=0;}
+  if(!blocked&&!rider&&time>a.nextStop&&!a.wait){
+   a.nextStop=time+12+(a.colorIndex%7)*2;
+   if(mate&&distance(a,mate)<2.7&&mate.activity!=='yield'){
+    a.chatUntil=mate.chatUntil=time+3.5;
+    mate.nextStop=a.nextStop;
+   }else if(a.route.side)a.browseUntil=time+2.4;
+  }
+  const chat=mate&&time<a.chatUntil&&time<mate.chatUntil&&distance(a,mate)<3;
+  const browse=time<a.browseUntil&&!chat;
+  const target=rider??(chat?mate:null);
+  const heading=pose(a.route,a.s,a.dir).heading;
+  const facing=chat?Math.atan2(mate.x-a.x,mate.z-a.z):heading+(browse?a.route.side*a.dir*1.25:0);
+  a.heading+=clamp(delta(facing,a.heading),-dt*3.8,dt*3.8);
+  a.activity=rider||blocked?'yield':chat?'talk':browse?'browse':a.wait||other?'wait':'walk';
+  a.look=target?clamp(delta(Math.atan2(target.x-a.x,target.z-a.z),a.heading),-.78,.78):0;
+  if(!target&&distance(a,player)<3.5)a.look=clamp(delta(Math.atan2(player.x-a.x,player.z-a.z),a.heading),-.62,.62);
+  let speed=a.activity==='walk'&&Math.abs(delta(heading,a.heading))<.7?a.cruise:0;
+  if(mate&&a.dir===mate.dir&&a.route===mate.route&&(a.s-mate.s)*a.dir>1.8)speed*=.55;
+  a.speed=blocked||other?0:a.speed+clamp(speed-a.speed,-dt*5,dt*2);
+  const next=clamp(a.s+dt*a.speed*a.dir,0,a.route.length);
+  const p=pose(a.route,next,a.dir);
+  // A small step towards the shopfront keeps the centre lane free for bikes.
+  const side=a.route.side*(rider ? .42 : 0);
+  const offset=a.offset+clamp(side-a.offset,-dt*.9,dt*.9);
+  const q={x:p.x+Math.cos(p.heading)*offset*a.dir,z:p.z-Math.sin(p.heading)*offset*a.dir};
+  if(!inWay(q)&&index.clearance(q.x,q.z,1)>.32&&!people.some(b=>b!==a&&distance(q,b)<.53)){
+   a.x=q.x;a.z=q.z;a.offset=offset;a.s=next;
+  }else a.speed=0;
+ }
+}
+
+function talking(a,player){
+ if(!a.engaged||!player.parked||distance(a,player)>5)return false;
+ a.heading=Math.atan2(player.x-a.x,player.z-a.z);
+ a.speed=0;
+ if(a.activity){a.activity='talk';a.look=0;}
+ return true;
+}
 export function createPlaceLife(place,boxes,terrain){
  const {cars,walks,index}=buildRoutes(place,boxes);
+ const bazaar=place.id==='kathmandu-thamel';
  let vehicles=[],people=[],serial=0,seed=731,time=0,refresh=0;
  for(const c of place.id)seed=(seed*31+c.charCodeAt(0))>>>0;
  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
@@ -116,7 +182,7 @@ export function createPlaceLife(place,boxes,terrain){
    if(list.length>=count)return;
    const candidates=[];
    for(const route of routes){
-    for(let s=4+random()*4;s<route.length-4;s+=walking?12:19){
+    for(let s=4+random()*4;s<route.length-4;s+=walking?(bazaar?6:12):19){
      const p=pose(route,s),d=distance(p,player);
      if(player.parked&&inside(p,player.parked,walking?1:4))continue;
      if(d<(initial?(walking?4:10):(walking?16:23))||d>160)continue;
@@ -129,17 +195,38 @@ export function createPlaceLife(place,boxes,terrain){
    candidates.sort((a,b)=>a.rank-b.rank);
    for(const {route,s,p} of candidates){
     if(list.length>=count)break;
-    if(list.some(a=>distance(a,p)<(walking?4:12)))continue;
+    if(list.some(a=>distance(a,p)<(walking?(bazaar?2.1:4):12)))continue;
     if(walking?vehicles.some(v=>inside(p,v,1)):people.some(a=>distance(a,p)<4))continue;
     const choices=fleet.filter(v=>v.width+.35<=(route.oneWay||route.width<4.6?route.width:route.width/2)&&(v.type!=='bus'||route.width>=7));
-    const spec=walking?{cruise:.9+random()*.65}:choices[Math.floor(random()*choices.length)];
+    // Send a green city bus down Kanti Path on the same left-hand route as other traffic.
+    const transit=bazaar&&!walking&&route.width===14&&Math.cos(p.heading)>.9&&p.z>player.z+8&&
+      !list.some(v=>v.type==='bus'&&v.route.width===14);
+    const spec=walking?{cruise:.9+random()*.65}:transit?fleet.find(v=>v.type==='bus'):bazaar&&random()<.55?fleet[1]:choices[Math.floor(random()*choices.length)];
     if(!spec)continue;
     const dir=walking&&random()<.5?-1:1;
-    list.push({...spec,...pose(route,s,dir),id:'place-'+(++serial),route,s,dir,travel:0,speed:0,wait:0,colorIndex:serial%13,occupied:true});
+    list.push({...spec,...pose(route,s,dir),id:'place-'+(++serial),route,s,dir,travel:0,speed:0,wait:0,colorIndex:transit?7:serial%13,occupied:true});
+    if(walking&&bazaar){
+     const a=list.at(-1);
+     Object.assign(a,{activity:'walk',look:0,offset:0,stuck:0,nextStop:time+2+serial%11});
+     if(list.length<count&&list.length%3===1){
+      const s2=s-dir*1.53,q=pose(route,s2,dir);
+      if(distance(q,player)>=(initial?4:16)&&(!player.parked||!inside(q,player.parked,1))&&
+       !vehicles.some(v=>inside(q,v,1))&&!list.some(b=>distance(q,b)<.9)){
+       const partner={...a,...q,s:s2,id:'place-'+(++serial),mate:a.id,colorIndex:serial%13};
+       a.mate=partner.id;list.push(partner);
+      }
+     }
+    }
    }
   }
   fill(cars,vehicles,night?8:16,false);
-  fill(walks,people,night?10:28,true);
+  // A contact can work late. Add them off camera without replacing an existing walker.
+  const contact=residentProfile(player.contact);
+  const missing=contact?.placeId===place.id&&!people.some(a=>a.profile===contact);
+  const count=bazaar?(night?42:36):night?10:28;
+  const capacity=bazaar?42:28;
+  fill(walks,people,missing?Math.min(capacity,Math.max(count,people.length+1)):count,true);
+  assignResidents(place.id,people,contact);
  }
  function reset(player,minutes){
   vehicles=[];people=[];refresh=1;
@@ -154,11 +241,13 @@ export function createPlaceLife(place,boxes,terrain){
    people=people.filter(a=>distance(a,player)<150);
    if(night){
     vehicles=vehicles.filter((v,i)=>i<8||distance(v,player)<75);
-    people=people.filter((a,i)=>i<10||distance(a,player)<42);
+    if(!bazaar)people=people.filter((a,i)=>i<10||a.profile?.id===player.contact||distance(a,player)<42);
    }
    populate(player,false,night,inView);
   }
-  for(const a of people){
+  if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time);
+  else for(const a of people){
+   if(talking(a,player))continue;
    a.wait=Math.max(0,a.wait-dt);
    const next=a.s+dt*a.cruise*a.dir;
    if(next<0||next>a.route.length){a.dir*=-1;a.wait=.6+random()*1.4;}

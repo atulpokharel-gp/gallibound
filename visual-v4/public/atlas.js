@@ -80,7 +80,7 @@ export function createAtlas({canvas,quarter,park,resume}){
   place=next??quarter;stop=site;network=world;
   tile=tiles(place);graph=districtGraph(place);
   pins=gatesFor(place.id).map(g=>({...g,kind:'gate',label:title(g.to)+' gate'}));
-  pins.push({...stop,kind:'stop',label:'Travel stop'},...(place.services??[]));
+  pins.push({...stop,kind:'stop',label:'Travel stop'},...(place.services??[]),...(place.sights??[]));
   $('#atlas-name').textContent=title(place.id);
   $('#atlas-credit').hidden=!place.source;
   if(trip===place.id)trip=null;
@@ -182,7 +182,7 @@ export function createAtlas({canvas,quarter,park,resume}){
   const markers=[...patrols,...(parked?[{...parked,label:'Parked vehicle'}]:[]),...pins];
   for(const pin of markers){
    const [x,y]=project(pin);
-   if(!full&&(pin.kind==='station'||pin.kind==='hospital')&&(x<10||x>w-10||y<10||y>h-10))continue;
+   if(!full&&(pin.kind==='station'||pin.kind==='hospital'||pin.kind==='sight')&&(x<10||x>w-10||y<10||y>h-10))continue;
    if(full&&(x<0||y<0||x>w||y>h))continue;
    let px=clamp(x,15,w-15),py=clamp(y,15,h-15);
    const overlaps=(a,b)=>placed.some(([u,v])=>Math.hypot(a-u,b-v)<32);

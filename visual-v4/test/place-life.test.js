@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createPlaceLife,buildRoutes} from '../public/place-life.js';
+import {createPlaceLife,buildRoutes,bazaarWalkers} from '../public/place-life.js';
+import {circuitStop} from '../public/road-network.js';
 import {createTerrain,drape} from '../public/place-terrain.js';
 import {pickSpawns,buildColliders} from '../public/places.js';
 import {createVehicleSimulation} from '../public/vehicle-physics.js';
@@ -10,6 +11,51 @@ const json=path=>JSON.parse(readFileSync(new URL(path,import.meta.url)));
 const catalog=json('../public/assets/elevation.json');
 const places=json('../../data/geo/places/index.json').places.map(({id})=>json('../../data/geo/places/'+id+'.json'));
 const hill=places.find(p=>p.id==='darjeeling-chowk');
+
+test('Thamel covers one square kilometre with mapped streets and terrain beyond the old boundary',()=>{
+ const p=places.find(p=>p.id==='kathmandu-thamel'),t=createTerrain(p,catalog);
+ assert.equal(p.half,500);assert.ok(t.half>=p.half+40);
+ assert.ok(p.buildings.length>2500&&p.buildings.every(b=>!b.inf));
+ for(const axis of [0,1])for(const sign of [-1,1]){
+  assert.ok(p.roads.some(r=>r.p.some(q=>sign*q[axis]>475)));
+ }
+ assert.equal(buildColliders(p).dropped,0);
+});
+
+test('Thamel at night has passing scooters, pairs who chat then walk on, and browsing shoppers',()=>{
+ const p=places.find(p=>p.id==='kathmandu-thamel'),start=circuitStop(p.id);
+ const life=createPlaceLife(p,buildColliders(p).boxes,createTerrain(p,catalog));
+ life.reset(start,1320);
+ const talked=new Set(),resumed=new Set(),activities=new Set();
+ for(let i=0;i<160;i++){
+  const frame=life.step(.1,start,1320);
+  if(i===0){
+   assert.equal(frame.people.length,42);
+   assert.ok(frame.vehicles.some(v=>v.type==='motorcycle'));
+  }
+  for(const a of frame.people){
+   activities.add(a.activity);
+   assert.ok(Number.isFinite(a.x+a.z+a.heading+a.look));
+   if(a.activity==='talk'){assert.ok(a.mate);talked.add(a.id);}
+   if(talked.has(a.id)&&a.activity==='walk'&&a.speed>.5)resumed.add(a.id);
+  }
+ }
+ assert.ok(activities.has('browse')&&resumed.size>=2);
+});
+
+test('a rider interrupts browsing and the walker only steps aside with clearance',()=>{
+ const route={length:20,side:1,points:[{x:0,z:0,h:0,s:0},{x:0,z:20,h:0,s:20}]};
+ const bike={x:-.8,z:6,width:.7,length:2,speed:4,heading:0};
+ for(const clear of [true,false]){
+  const a={id:'shopper',route,s:10,dir:1,x:0,z:10,heading:0,speed:0,cruise:1,wait:0,stuck:0,offset:0,browseUntil:5,nextStop:12};
+  const step=vehicles=>bazaarWalkers([a],vehicles,{x:20,z:20},{clearance:()=>clear?2:0},.1,1);
+  step([bike]);
+  assert.equal(a.activity,'yield');assert.equal(a.browseUntil,0);
+  assert.equal(a.x>0,clear);
+  step([]);assert.equal(a.activity,'walk');
+  if(clear)assert.ok(a.z>10);
+ }
+});
 
 test('every place has moving local traffic and walkers, clear of the player on entry and respawn',()=>{
  for(const p of places){
@@ -20,7 +66,8 @@ test('every place has moving local traffic and walkers, clear of the player on e
    life.reset(player,minutes);
    let f=life.step(0,player,minutes);
    assert.ok(f.vehicles.length>0&&f.vehicles.length<=(i?8:16),p.id);
-   assert.ok(f.people.length>0&&f.people.length<=(i?10:28),p.id);
+   const limit=p.id==='kathmandu-thamel'?(i?42:36):(i?10:28);
+   assert.ok(f.people.length>0&&f.people.length<=limit,p.id);
    const all=[...f.vehicles,...f.people];
    assert.equal(new Set(all.map(a=>a.id)).size,all.length);
    for(const a of all)assert.ok(Math.hypot(a.x-player.x,a.z-player.z)>=(a.type?10:4),p.id);

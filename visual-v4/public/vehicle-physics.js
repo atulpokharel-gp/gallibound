@@ -2,10 +2,11 @@
 const RAPIER = (await (typeof window === 'undefined' ?
   import('@dimforge/rapier3d-compat') : import('/vendor/rapier.mjs'))).default;
 let initialization;
-const fixed=1/60, radius=.35, rest=.42, mounts=[
-  {x:-.91,y:-.18,z:1.35},{x:.91,y:-.18,z:1.35},
-  {x:-.91,y:-.18,z:-1.35},{x:.91,y:-.18,z:-1.35}
-];
+const fixedHz=120, fixed=1/fixedHz;
+const ramp=(x,low,high)=>{
+  const t=clamp((x-low)/(high-low),0,1);
+  return t*t*(3-2*t);
+};
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const num=(v,fallback=0)=>Number.isFinite(v)?v:fallback;
 const vec=v=>({x:v.x,y:v.y,z:v.z});
@@ -107,7 +108,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       const speedLoss=Math.min(closing,Math.max(delta,impulse/mass));
       if(speedLoss<.65||impulse/mass<.35)return;
       const edge=!activeContacts.has(other.handle),previous=lastHit.get(other.handle)??-9999;
-      if(!edge&&ticks-previous<30)return;
+      if(!edge&&ticks-previous<fixedHz*.5)return;
       if(!edge&&speedLoss<2.2)return;
       const zone=zoneFor(point,normal,chassis.rotation(),collider),severity=100*Math.pow(clamp((speedLoss-.4)/17.5,0,1),1.35);
       recordImpact(zone,speedLoss,impulse,severity,ZONES[zone]);lastHit.set(other.handle,ticks);
@@ -121,7 +122,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       const shock=Math.max(0,load-mass*9.81/mounts.length);
       if(speed<2||shock<2500)continue;
       const key='wheel:'+i+':'+handle;
-      if(ticks-(lastHit.get(key)??-9999)<45)continue;
+      if(ticks-(lastHit.get(key)??-9999)<fixedHz*.75)continue;
       const c=mounts[i].corner,severity=clamp(shock/1100+speed*.7,0,38);
       const weights={['wheel'+c]:.6,['tyre'+c]:.8,['suspension'+c]:1.25,chassis:.14};
       if(mounts[i].front)weights.steering=.25;
@@ -130,10 +131,11 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       recordImpact('wheel'+c,shock*fixed/mass,shock*fixed,severity,weights);lastHit.set(key,ticks);
     }
   }
+  let brakePressure=0;
   let road=initialSurface, throttleActual=0, gear=1, rpm=spec.electric?0:850, torque=0, regenActive=false, shiftTicks=0, lastSteps=0, droppedTimeSeconds=0;
   let wheelTelem=mounts.map(()=>({loadN:0,slipAngleRad:0,rollingSlipEstimate:0,wheelForwardImpulseNs:0,wheelSideImpulseNs:0}));
   function captureRenderPose(tick=ticks){const q=chassis.rotation(),p=chassis.translation();return {tick,position:vec(p),rotation:{x:q.x,y:q.y,z:q.z,w:q.w},leanAngleRad:spec.bike?bikeLean:0,wheels:mounts.map((m,i)=>({rotation:num(car.wheelRotation(i)),steering:num(car.wheelSteering(i)),suspensionLength:clamp(num(car.wheelSuspensionLength(i),rest),0,rest+.19),contact:car.wheelIsInContact(i)}))};}
-  function getRenderPoses(){assertLive();return {previous:renderPrevious,current:renderCurrent,alpha:clamp(acc/fixed,0,1),fixedHz:60};}
+  function getRenderPoses(){assertLive();return {previous:renderPrevious,current:renderCurrent,alpha:clamp(acc/fixed,0,1),fixedHz};}
   // Collision group 1 is world/traffic, 2 is the local chassis and 4 is remote drivers.
   // Remote cars must never react to this client's unsynchronised street population.
   const drivers=new Map(),driverColliders=new Set();
@@ -163,7 +165,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       const incoming=entry.command&&
         entry.command.x*(pos.x-v.x)+entry.command.z*(pos.z-v.z)>1.5*Math.hypot(pos.x-v.x,pos.z-v.z);
       if(incoming&&Math.hypot(velocity.x-entry.command.x,velocity.z-entry.command.z)>1.25){
-        entry.freeUntil=ticks+9;
+        entry.freeUntil=ticks+fixedHz*.15;
         entry.command=null;
       }
       if(ticks<entry.freeUntil)continue;
@@ -246,7 +248,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       car.setWheelSideFrictionStiffness(i,.95);
     }
     parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];activeContacts=new Set();lastHit=new Map();wheelGrounds=mounts.map(()=>null);
-    acc=0;steering=0;ticks=0;road=initialSurface;throttleActual=0;gear=1;rpm=spec.electric?0:850;torque=0;regenActive=false;bikeLean=0;bikeTargetLean=0;shiftTicks=0;lastSteps=0;droppedTimeSeconds=0;
+    acc=0;steering=0;ticks=0;brakePressure=0;road=initialSurface;throttleActual=0;gear=1;rpm=spec.electric?0:850;torque=0;regenActive=false;bikeLean=0;bikeTargetLean=0;shiftTicks=0;lastSteps=0;droppedTimeSeconds=0;
     wheelTelem=mounts.map(()=>({loadN:0,slipAngleRad:0,rollingSlipEstimate:0,wheelForwardImpulseNs:0,wheelSideImpulseNs:0}));
     world.step(); // populate broad phase
     renderCurrent=captureRenderPose();renderPrevious=renderCurrent;
@@ -279,7 +281,8 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
         const rel=rotate(q,{x:m.x,y:m.y-clamp(length,0,rest+.19),z:m.z});
         return {corner:m.corner,front:m.front,radius,position:{x:p.x+rel.x,y:p.y+rel.y,z:p.z+rel.z},steering:num(car.wheelSteering(i)),
           rotation:num(car.wheelRotation(i)),suspensionLength:length,contact:car.wheelIsInContact(i),...wheelTelem[i]};
-      }),fixedHz:60,ticks,surface:road,frame:{steps:lastSteps,accumulatorSeconds:acc,droppedTimeSeconds},
+      }),fixedHz,ticks,handling:{brakePressure,steering,rearSlipRad:mounts.length===2?wheelTelem[1].slipAngleRad:
+        (wheelTelem.at(-1).slipAngleRad+wheelTelem.at(-2).slipAngleRad)/2},surface:road,frame:{steps:lastSteps,accumulatorSeconds:acc,droppedTimeSeconds},
       engine:{gear,rpm,estimatedTorqueNm:torque,powertrain:spec.electric?'electric':'combustion',singleSpeed:!!spec.electric,regenActive},chassis:{massKg:mass,centerOfMassLocal:{...cog},inertiaKgM2:{...spec.inertia},collider:{...collider},stabilized:!!spec.stabilized},preset,dimensions:{...dimensions},motorcycle:spec.bike?{leanAngleRad:bikeLean,targetLeanRad:bikeTargetLean,balanceAssist:true,rearDrive:true}:null,
       damage:{parts:{...parts},condition:Object.values(parts).reduce((a,b)=>a+b,0)/PARTS.length,breakdown:isBroken(),smoke:parts.engine<45||parts.radiator<40,impactCount,lastImpact:lastImpact?{...lastImpact,parts:{...lastImpact.parts}}:null,events:impactEvents.map(e=>({...e,parts:{...e.parts}}))}};
   }
@@ -297,11 +300,23 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       let steerLimit=(spec.steerLimit??(preset==='bus'?.38:.52))/(1+speed*.045);
       if(spec.bike)steerLimit=Math.min(steerLimit,Math.atan(dimensions.wheelbase*9.81*(road==='wet'?.50:.84)/Math.max(.1,speed*speed)));
       const target=turn*steerLimit*(.20+.80*parts.steering/100);
-      steering+=clamp(target-steering,-2.8*fixed,2.8*fixed);
+      // A short tap nudges the rack. Unwinding and countersteering are quicker.
+      const winding=target*steering>=0&&Math.abs(target)>Math.abs(steering);
+      const rate=spec.bike?2.8:winding?1.9/(1+speed*.036)*clamp(Math.sqrt(1400/mass),.72,1.12):2.35;
+      steering+=clamp(target-steering,-rate*fixed,rate*fixed);
       updateBikeBalance(speed,steering,road);
       const forward=rotate(chassis.rotation(),{x:0,y:0,z:1});
       const signed=velocity.x*forward.x+velocity.y*forward.y+velocity.z*forward.z;
       const opposing=throttle*signed<0&&Math.abs(signed)>.7;
+      brakePressure+=clamp(Number(brake||opposing)-brakePressure,-16*fixed,12*fixed);
+      // Estimate lateral demand from steering curvature. Bleed off rear grip
+      // under heavy cornering, recovering progressively as the driver unwinds.
+      const lateral=dot(velocity,rotate(chassis.rotation(),{x:1,y:0,z:0}));
+      const slip=Math.atan2(lateral,Math.max(1,Math.abs(signed)));
+      const demand=signed*signed*Math.abs(Math.tan(steering))/dimensions.wheelbase;
+      const loosen=dimensions.wheelCount===4 && preset!=='bus' ?
+        ramp(signed,road==='wet'?6:9,road==='wet'?11:15)*ramp(demand,8,17)*
+        ramp(Math.abs(steering)/steerLimit,.46,.93)*(1-ramp(Math.abs(slip),.12,.32)):0;
       const isReverse=throttle<0&&!opposing;
       if(isReverse)gear=-1;
       else if(gear<1&&!opposing&&throttle>0)gear=1;
@@ -310,11 +325,11 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       if(spec.electric)shiftTicks=0;
       else if(shiftTicks>0)shiftTicks--;
       else if(gear>0&&!opposing&&throttle>0.05){
-        if(coupledRpm()>5800&&gear<ratios.length){gear++;shiftTicks=10;}
-        else if(coupledRpm()<2250&&gear>1){gear--;shiftTicks=10;}
+        if(coupledRpm()>5800&&gear<ratios.length){gear++;shiftTicks=fixedHz/6;}
+        else if(coupledRpm()<2250&&gear>1){gear--;shiftTicks=fixedHz/6;}
       }
       rpm=isBroken()?0:spec.electric?clamp(coupledRpm(),0,12000):clamp(Math.max(850, coupledRpm(), 850+Math.abs(throttleActual)*1000),850,6500);
-      throttleActual+=clamp((brake||opposing?0:throttle)-throttleActual,-10*fixed,(spec.electric?20:8)*fixed);
+      throttleActual+=clamp((brake||opposing?0:throttle)-throttleActual,-7*fixed,(spec.electric?14:5)*fixed);
       if(brake||opposing)throttleActual=0;
       const powerCondition=Math.min(parts.engine,parts.transmission,parts.radiator*.95+5)/100;
       const torqueAvailable=spec.electric?spec.motorTorque*clamp(1-(rpm-6200)/10000,.42,1):torqueCurve(rpm)*spec.power;
@@ -349,11 +364,12 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
         const slipPenalty=1/(1+Math.abs(wheelTelem[i].slipAngleRad)*.65);
         const drive=clamp(driveTorque,-cap*slipPenalty,cap*slipPenalty);
         const brakeHealth=parts[front?'frontBrakes':'rearBrakes']/100;
-        const stopImpulse=Math.min((spec.bike?(front?145:53):(front?105:85))*spec.brake*(spec.native?1:Math.max(.4,mass/1320)),cap*fixed*(front?1.22:1.08))*(.15+.85*brakeHealth);
-        car.setWheelFrictionSlip(i,traction.frictionSlip*gripHealth*tyreCompound);
-        car.setWheelSideFrictionStiffness(i,traction.side*gripHealth*tyreCompound);
+        const stopImpulse=Math.min((spec.bike?(front?145:53):(front?105:85))*60*fixed*spec.brake*(spec.native?1:Math.max(.4,mass/1320)),cap*fixed*(front?1.22:1.08))*(.15+.85*brakeHealth);
+        const rearLoss=front?0:loosen;
+        car.setWheelFrictionSlip(i,traction.frictionSlip*gripHealth*tyreCompound*(1-.68*rearLoss));
+        car.setWheelSideFrictionStiffness(i,traction.side*gripHealth*tyreCompound*(1-.88*rearLoss));
         car.setWheelEngineForce(i,drive);
-        car.setWheelBrake(i,brake||opposing?stopImpulse:(!throttle?Math.min(regenActive?(front?5:7)*spec.regen:2.8,stopImpulse):0));
+        car.setWheelBrake(i,brakePressure?brakePressure*stopImpulse:(!throttle?Math.min((regenActive?(front?5:7)*spec.regen:2.8)*60*fixed,stopImpulse):0));
         car.setWheelSteering(i,steer);
       }
       car.updateVehicle(fixed,(RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC|RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC));world.step();

@@ -1,5 +1,8 @@
 // DOM for the on-foot game: condition bars, mission tracker and board, journal, guessing game.
 import {QUESTIONS} from '/missions.js';
+import {driverProfile} from './walk-state.js';
+import {residentProfile} from './residents.js';
+import {bond,journalEntry} from './relationships.js';
 const $=s=>document.querySelector(s);
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
 const set=(node,text)=>{if(node&&node.textContent!==text)node.textContent=text;};
@@ -40,14 +43,18 @@ export function createStreetHud(){
   }
  }
  function journal(people,names,now){
-  const key=JSON.stringify(people.map(p=>[p.id,p.meets,p.respect,p.beats,p.secret,p.lastEvent]));
+  const key=JSON.stringify(people.map(p=>[p.id,p.meets,p.respect,p.beats,p.secret,p.lastEvent,journalEntry(p.id,p,now)]));
   if(key===journalKey)return;journalKey=key;
   const root=$('#journal');root.replaceChildren();
   if(!people.length){root.textContent='Step out of the car (F) and say hello to someone.';return;}
   for(const p of people.sort((a,b)=>b.last-a.last)){
    const row=el('div','','person'),known=p.beats+(p.secret?1:0);
-   const mood=p.lastEvent==='hit-first'?'remembers your fist':p.respect>=30?'a friend':p.respect>=10?'likes you':p.respect<=-20?'cannot stand you':p.respect<0?'wary of you':'knows your face';
-   row.append(el('b',names[p.id]??'A driver'),el('i',mood),el('small','Met '+p.meets+(p.meets===1?' time':' times')+' · last seen '+ago(p.last,now)+(known?' · you know '+BEATS[known]+(known>1?' and more':''):' · you have not asked about their life')+(p.fights?' · '+p.fights+(p.fights===1?' fight':' fights'):'')));
+   const mood=bond(p)+' · '+p.respect;
+   const resident=residentProfile(p.id);
+   const driver=p.id.startsWith('alighted-')?driverProfile({id:p.id.slice(9)}).name:null;
+   row.append(el('b',resident?resident.name+' · '+resident.home:names[p.id]??driver??'A driver'),el('i',mood),el('small','Met '+p.meets+(p.meets===1?' time':' times')+' · last seen '+ago(p.last,now)+(known?' · you know '+BEATS[known]+(known>1?' and more':''):' · you have not asked about their life')+(p.fights?' · '+p.fights+(p.fights===1?' fight':' fights'):'')));
+   const entry=journalEntry(p.id,p,now);
+   if(entry)row.append(el('small',entry));
    root.append(row);
   }
  }

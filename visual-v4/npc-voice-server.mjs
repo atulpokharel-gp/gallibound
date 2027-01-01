@@ -1,3 +1,5 @@
+import {residentProfile} from './public/residents.js';
+import {relationshipPrompt} from './public/relationships.js';
 import {createHash} from 'node:crypto';
 import {NPC_PROFILES, GAME_PLACES, profileFor, localDialogue} from './npc-profiles.mjs';
 import {classifyNpcIntent,validateTaskReport,taskDialogue} from './npc-task-intents.mjs';
@@ -9,7 +11,7 @@ const TTL=10*60*1000, MAX_SESSIONS=24, MAX_NPCS=64;
 const SAFE_NAME=/^[\p{L}\p{M}\p{N} .'-]{1,40}$/u;
 const ID=/^[a-zA-Z0-9_-]{1,64}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_KEYS=new Set(['sessionId','npcId','role','playerName','message','audioBase64','consent','place','gameHour','task','turnId','memory']);
+const ALLOWED_KEYS=new Set(['sessionId','npcId','role','playerName','message','audioBase64','consent','place','gameHour','task','turnId','memory','relationship']);
 export function pcmWav(pcm){
   if (!Buffer.isBuffer(pcm) || !pcm.length || pcm.length%2 || pcm.length>MAX_OUTPUT) throw Error('invalid-audio');
   const h=Buffer.alloc(44);
@@ -53,17 +55,18 @@ export function validateTurn(body){
   if(hasText===hasAudio||(!hasText&&message!==undefined)||(!hasAudio&&audioBase64!==undefined))throw Error('one-input-required');
   if(hasText&&(!message.trim()||message.length>300||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(message)))throw Error('invalid-message');
   if(hasAudio)decodeAudio(audioBase64,MAX_INPUT,Math.floor(RATE*2/10));
+  if(npcId.startsWith('resident-')&&residentProfile(npcId)?.role!==role)throw Error('invalid-turn');
   if(place!==undefined&&(typeof place!=='string'||!GAME_PLACES.includes(place)))throw Error('invalid-game-place');
   if(gameHour!==undefined&&(!Number.isInteger(gameHour)||gameHour<0||gameHour>23))throw Error('invalid-game-hour');
   const validatedTask=validateTaskReport(task,hasText?message:null,role,{place,gameHour});
-  return {sessionId,npcId,role,turnId:turnId??null,playerName:playerName.trim(),message:hasText?message.trim():null,audioBase64:hasAudio?audioBase64:null,place:place??null,gameHour:gameHour??null,task:validatedTask,memory:validateMemory(memory)};
+  return {sessionId,npcId,role,turnId:turnId??null,playerName:playerName.trim(),message:hasText?message.trim():null,audioBase64:hasAudio?audioBase64:null,place:place??null,gameHour:gameHour??null,task:validatedTask,memory:validateMemory(memory),relationshipText:relationshipPrompt(npcId,body.relationship)};
 }
 function makeInstructions(profile,name,context={}){
   const place=GAME_PLACES.includes(context.place)?context.place:null;
   const hour=Number.isInteger(context.gameHour)&&context.gameHour>=0&&context.gameHour<24?context.gameHour:null;
   const scene=(place?' Meeting place: '+place+'.':'')+(hour!==null?' Game hour: '+String(hour).padStart(2,'0')+':00.':'');
   const preferred=({en:'English',hi:'Hindi',ne:'Nepali',es:'Spanish'})[profile.preferredLanguage]||'English';
-  return 'You are '+profile.name+', a fictional '+profile.role+' in the Asan district of GalliBound. '+profile.personality+scene+
+  return 'You are '+profile.name+', a fictional '+profile.role+' in '+(profile.district??'the Asan district')+' of GalliBound. '+profile.personality+scene+(context.relationshipText??'')+
     ' Personal biography: from '+profile.homeRegion+'; preferred language '+preferred+'; usual voice '+profile.delivery+'. These are individual fictional traits, not stereotypes or accents to copy.'+
     ' LANGUAGE: Reply in the latest substantive player language: Hindi, Nepali, English or Spanish. Explicit language requests take priority. Understand romanized Hindi and Nepali; their shared Devanagari script and accents alone do not identify language. Use words and context, not names, jobs, ethnicity or accent. Match natural code-switching when present. A borrowed greeting, name or isolated English word does not change the established language. If ambiguous, use the latest supplied dialogue language, otherwise your preferred language; ask a brief clarification only if needed. Use natural pronunciation, no exaggerated accent. If audio is unclear, ask them to repeat rather than invent words.'+
     ' TONE: Listen to actual voice prosody and words. If softly spoken or polite, respond warmly, quietly and gently; friendly energy can be lively. If angry, rude or harsh, respond in-character with a firm or wary, measured boundary; never escalate, shout abuse, insult, slur, threaten, or copy harmful language. Typed messages only reveal their words, not acoustic tone.'+
@@ -246,7 +249,9 @@ export function createNpcVoiceHandler({port,headers={},apiKey='',voiceRequest=re
       session.lastSeen=stamp;
       renewSessionExpiry(sessions,turn.sessionId,session);
       let budget=budgets.get(turn.sessionId);
-      const p=profileFor(turn.role);
+      const base=profileFor(turn.role),resident=residentProfile(turn.npcId);
+      const p=resident?{...base,name:resident.name,district:resident.home,homeRegion:resident.home,
+        greeting:resident.greet,personality:resident.life.beats.slice(0,2).join(' ')}:base;
       let npc=session.npcs.get(turn.npcId);
       if(npc&&npc.role!==turn.role)return answer(400,{error:'NPC role cannot change inside a session'});
       if(!npc){

@@ -1,5 +1,6 @@
 // The people of the street: who they are, what they remember about you, and how they talk back.
 // All characters and biographies are fictional. Pure data and rules; storage is injected.
+import {residentProfile} from './residents.js';
 import {STORIES_NE,STORY_LINES_NE} from './street-stories-ne.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const pick=(list,random=Math.random)=>list[Math.min(list.length-1,Math.floor(random()*list.length))];
@@ -161,6 +162,8 @@ const DRIVER_LIVES=Object.freeze([
 ]);
 export function storyFor(profile){
  if(!profile)return null;
+ const local=residentProfile(profile.id);
+ if(local)return local.life;
  if(Object.hasOwn(STORIES,profile.id))return STORIES[profile.id];
  const n=[...String(profile.id)].reduce((sum,c)=>sum+c.charCodeAt(0),0);
  return profile.id==='alighted-curb-taxi'?DRIVER_LIVES[0]:DRIVER_LIVES[n%DRIVER_LIVES.length];
@@ -189,13 +192,16 @@ export const FRIENDS=Object.freeze({
  nabin:['asha'],asha:['nabin','alex'],alex:['asha'],rekha:['bikash'],bikash:['rekha'],prakash:['nabin']
 });
 const HEARSAY=Object.freeze({
- en:{hit:w=>`I heard what you did to ${w}. Keep your hands where I can see them.`,
+ en:{collision:w=>'I heard you hit '+w+' with your vehicle. Please be careful here.',
+  hit:w=>`I heard what you did to ${w}. Keep your hands where I can see them.`,
   rival:w=>`I heard you laid hands on ${w}. I should not smile about it. I am smiling.`,
   helped:w=>`${w} told me what you did for them. That was decent of you.`},
- ne:{hit:w=>`${w}लाई के गर्‍यौ, मैले सुनेँ। हात आफ्नै ठाउँमा राख।`,
+ ne:{collision:w=>w+'लाई गाडीले ठक्कर दियौ रे। यहाँ ध्यान दिएर चलाऊ।',
+  hit:w=>`${w}लाई के गर्‍यौ, मैले सुनेँ। हात आफ्नै ठाउँमा राख।`,
   rival:w=>`तिमीले ${w}लाई हात हाल्यौ रे। हाँस्नु हुँदैन। तर हाँसो उठ्यो।`,
   helped:w=>`${w}ले तिमीले गरेको सहयोग सुनाए। राम्रो गर्‍यौ।`},
- hi:{hit:w=>`${w} के साथ जो किया, मैंने सुना। हाथ अपनी जगह रखो।`,
+ hi:{collision:w=>'सुना तुमने '+w+' को गाड़ी से टक्कर मारी। यहाँ ध्यान से चलाना।',
+  hit:w=>`${w} के साथ जो किया, मैंने सुना। हाथ अपनी जगह रखो।`,
   rival:w=>`सुना तुमने ${w} पर हाथ उठाया। हँसना नहीं चाहिए। पर हँसी आ रही है।`,
   helped:w=>`${w} ने बताया तुमने उनके लिए क्या किया। अच्छा किया।`}
 });
@@ -252,17 +258,25 @@ export class StreetMemory{
  }
  respect(name,id,delta){const r=this.rel(name,id);r.respect=clamp(r.respect+delta,-100,100);this.save();return r.respect;}
  note(name,id,event){const r=this.rel(name,id);r.lastEvent=event;this.save();}
+ collision(name,id){
+  const r=this.rel(name,id);
+  r.milestone={kind:'collision',at:this.now()};r.lastEvent='collision';r.partner=false;
+  r.respect=clamp(r.respect-25,-100,100);
+  this.ripple(name,id,'collision');
+ }
  fight(name,id,{won=false,lost=false,hitFirst=false}={}){
   const r=this.rel(name,id);r.fights++;if(won)r.won++;if(lost)r.lost++;if(hitFirst)r.hitFirst++;
-  r.lastEvent=hitFirst?'hit-first':won?'beat-them':lost?'beat-you':'fought';
+  if(hitFirst){r.milestone={kind:'assault',at:this.now()};r.partner=false;}
+  r.lastEvent=r.milestone?.kind==='assault'?'hit-first':won?'beat-them':lost?'beat-you':'fought';
   r.respect=clamp(r.respect+(hitFirst?-25:won?6:lost?-2:0),-100,100);this.save();return r;
  }
  // What you do to one person reaches the people around them: friends take it personally,
  // rivals enjoy it. Each of them brings it up the next time you meet.
  ripple(name,about,kind){
   const touched=[];
-  const tell=(id,what,delta)=>{if(id===about)return;const r=this.rel(name,id);r.respect=clamp(r.respect+delta,-100,100);r.heard={about,what};touched.push({id,what,delta});};
-  for(const id of FRIENDS[about]??[])tell(id,kind==='helped'?'helped':'hit',kind==='helped'?3:-10);
+  const tell=(id,what,delta)=>{if(id===about)return;const r=this.rel(name,id);r.respect=clamp(r.respect+delta,-100,100);r.heard={about,what};r.news={about,what};touched.push({id,what,delta});};
+  const friend=residentProfile(about)?.friendId;
+  for(const id of FRIENDS[about]??(friend?[friend]:[]))tell(id,kind==='helped'?'helped':kind==='collision'?'collision':'hit',kind==='helped'?3:-10);
   if(kind==='hit')for(const [id,story] of Object.entries(STORIES))if(story.rival===about&&!(FRIENDS[about]??[]).includes(id))tell(id,'rival',4);
   this.save();return touched;
  }
@@ -443,6 +457,8 @@ const PLAYER_GOSSIP=Object.freeze([
 export function gossip(profile,{rivals=[],names={},random=Math.random}={}){
  const online=rivals.filter(Boolean);
  if(online.length&&random()<.5)return pick(PLAYER_GOSSIP,random)(pick(online,random));
+ const friend=residentProfile(profile?.friendId);
+ if(friend)return 'You should meet '+friend.name+'. '+friend.name.split(' ')[0]+' and I grew up trading stories in '+friend.home+'.';
  const story=storyFor(profile),target=story?.rival;
  if(target&&Object.hasOwn(GOSSIP,target))return GOSSIP[target](names[target]??target);
  return 'Everybody on this street has something to say. I keep mine for people I trust.';

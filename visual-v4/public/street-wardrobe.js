@@ -1,5 +1,44 @@
 // What people wear on their heads says who they are before they speak: an inspector's cap,
 // a driver's Dhaka topi, a nurse's cap, a rider's helmet. Built from simple shapes; no model files.
+import {appearanceFor} from './residents.js';
+
+export function stylePerson(root,model,id){
+ const look=appearanceFor(id);
+ root.scale.set(look.width,look.height,look.width);
+ // Only these clothing materials are private to a rig.
+ model.traverse(o=>{
+  if(!o.isSkinnedMesh||!o.material?.color)return;
+  if(o.name==='Top_tee'||o.name==='Top_shirt')o.material.color.setHex(look.shirt);
+  if(o.name==='Trousers')o.material.color.setHex(look.trousers);
+ });
+ return look;
+}
+
+// Sewn canvas daypack. Bevelled flap, contrast webbing and two curved shoulder straps.
+export function makePack(T){
+ const pack=new T.Group();
+ const canvas=new T.MeshStandardMaterial({color:0x39373b,roughness:.94});
+ const trim=pack.userData.trim=new T.MeshStandardMaterial({roughness:.86});
+ function add(geo,mat,x,y,z){
+  const part=new T.Mesh(geo,mat);part.position.set(x,y,z);part.castShadow=true;pack.add(part);
+ }
+ function panel(w,h,d,r,y,z,mat){
+  const path=new T.Shape();
+  path.moveTo(-w+r,-h);path.lineTo(w-r,-h);path.quadraticCurveTo(w,-h,w,-h+r);
+  path.lineTo(w,h-r);path.quadraticCurveTo(w,h,w-r,h);path.lineTo(-w+r,h);
+  path.quadraticCurveTo(-w,h,-w,h-r);path.lineTo(-w,-h+r);path.quadraticCurveTo(-w,-h,-w+r,-h);
+  add(new T.ExtrudeGeometry(path,{depth:d,bevelSegments:2,bevelSize:.009,bevelThickness:.012,curveSegments:4}),mat,0,y,z);
+ }
+ panel(.16,.20,.13,.056,1.16,-.27,canvas);
+ panel(.13,.065,.025,.03,1.095,-.31,canvas);
+ panel(.147,.052,.014,.028,1.277,-.293,trim);
+ for(const x of [-.105,.105]){
+  const curve=new T.CatmullRomCurve3([[x,1.31,-.2],[x,1.43,0],[x,1.32,.13],[1.4*x,1.09,.105],[1.56*x,1.02,-.145]].map(v=>new T.Vector3(...v)));
+  add(new T.TubeGeometry(curve,14,.017,6,false),canvas,0,0,0);
+  add(new T.BoxGeometry(.025,.04,.016),trim,x,1.184,-.295);
+ }
+ pack.visible=false;return pack;
+}
 export const HEADWEAR=Object.freeze({
  police:'cap-navy',guard:'cap-khaki',nurse:'nurse-cap',bike_driver:'helmet',tourist:'sun-hat',
  driver:'topi',bus_driver:'topi',tempo_driver:'topi',businessman:'topi',mechanic:'bandana',vendor:'headscarf',rickshaw_driver:'headscarf'

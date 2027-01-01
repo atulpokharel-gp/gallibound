@@ -43,12 +43,12 @@ export function buildFlora(trees,{height=()=>0,rand,region='plains',cap=700}={})
  const group=new T.Group();group.name='flora';
  const kinds={broadleaf:{make:broadleaf,list:[]},conifer:{make:conifer,list:[]},palm:{make:palm,list:[]}};
  const pConifer=region==='hills'?.5:region==='terai'?.02:.04,pPalm=region==='plains'?.22:region==='terai'?.1:.01;
- for(const t of trees.slice(0,cap)){const r=rand();kinds[r<pConifer?'conifer':r<pConifer+pPalm?'palm':'broadleaf'].list.push(t);}
+ for(const t of trees.slice(0,cap)){const r=rand();kinds[t[2]==='garden'?'broadleaf':r<pConifer?'conifer':r<pConifer+pPalm?'palm':'broadleaf'].list.push(t);}
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0}),disposables=[mat],m=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),s=new T.Vector3(),p=new T.Vector3(),c=new T.Color(),counts={};
  for(const [name,{make,list}] of Object.entries(kinds)){
   counts[name]=list.length;if(!list.length)continue;
   const geo=make(),mesh=new T.InstancedMesh(geo,mat,list.length);mesh.name='trees-'+name;mesh.castShadow=true;mesh.receiveShadow=false;
-  list.forEach((t,i)=>{const sc=(name==='palm'?.8:.75)+rand()*.7;e.set((rand()-.5)*.06,rand()*Math.PI*2,(rand()-.5)*.06);q.setFromEuler(e);
+  list.forEach((t,i)=>{const sc=(t[2]==='garden'?1.39:name==='palm'?.8:.75)+rand()*.7;e.set((rand()-.5)*.06,rand()*Math.PI*2,(rand()-.5)*.06);q.setFromEuler(e);
    m.compose(p.set(t[0],height(t[0],t[1]),t[1]),q,s.set(sc*(.9+rand()*.2),sc,sc*(.9+rand()*.2)));mesh.setMatrixAt(i,m);
    mesh.setColorAt(i,c.setRGB(1+.18*(rand()-.5),1+.14*(rand()-.5),1+.18*(rand()-.5)));});
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;

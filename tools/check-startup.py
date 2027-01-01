@@ -17,45 +17,105 @@ try:
             args=['--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
         page = browser.new_page(viewport={'width':1440,'height':900})
         page.set_default_timeout(40000)
-        errors = []
-        page.on('pageerror', lambda e: (errors.append(str(e)),print('ERROR',e)))
-        page.on('console',lambda m:print(m.type,m.text[:220],m.location["url"]) if m.type=='error' else None)
+        errors, uploads = [], []
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        page.on('request',lambda r: uploads.append(r.url) if r.method=='POST' else None)
         page.add_init_script("""
-        window.mics=[];
+        window.mics = [];
         const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         navigator.mediaDevices.getUserMedia = async (opts) => {
-          if(opts.video !== false) throw Error('Unexpected video request');
-          const stream=await gum(opts);window.mics.push(stream);
+          if (opts.video !== false) throw Error('Unexpected video request');
+          const stream = await gum(opts);
+          window.mics.push(stream);
           return stream;
         };
         """)
-        page.goto(origin,wait_until='domcontentloaded')
-        page.wait_for_function("()=>!document.querySelector('#start-drive').disabled || !document.querySelector('#boot-retry').hidden")
-        print(page.locator('#boot-status').inner_text())
+
+        def ready():
+            page.goto(origin,wait_until='domcontentloaded')
+            page.wait_for_selector('#start-drive:enabled')
+            assert page.evaluate('mics.length') == 0
+            assert page.locator('#setup-live').is_disabled()
+
+        def drive():
+            page.click('#start-drive')
+            page.wait_for_function("()=>document.querySelector('#scene').dataset.telemetry")
+            assert page.locator('#boot-status').is_hidden()
+            assert page.evaluate("document.activeElement.tagName") == 'CANVAS'
+
+        ready()
         for w,h in [(1440,900),(1280,720),(960,540),(390,844),(360,640)]:
             page.set_viewport_size({'width':w,'height':h})
-            page.wait_for_timeout(100)
-            page.screenshot(path=f'backups/film/setup{w}.jpg',quality=94,full_page=True)
-            print(w,page.locator('#boot-status').evaluate('e=>[e.scrollWidth,e.clientWidth,e.clientHeight,e.scrollHeight]'))
+            assert page.locator('#boot-status').evaluate('e=>e.scrollWidth===e.clientWidth')
+            assert page.locator('#start-drive').bounding_box()['y'] < h
+            if os.environ.get('BOOT_SHOTS'):
+                page.screenshot(path=Path(os.environ['BOOT_SHOTS'])/f'setup{w}.jpg')
         page.set_viewport_size({'width':1280,'height':720})
         page.locator('#setup-name').fill('Maya')
         page.keyboard.press('h')
         page.keyboard.press('Escape')
         assert page.locator('#boot-status').is_visible() and page.locator('#game-menu').is_hidden()
-        assert page.evaluate('mics.length') == 0
         page.click('#setup-mic')
         page.wait_for_selector('#mic-level')
         page.wait_for_selector('#mic-level',state='hidden')
-        print(page.locator('#mic-note').text_content())
-        assert page.evaluate('mics[0].active') is False
-        page.click('#start-drive')
-        page.wait_for_function("()=>document.querySelector('#scene').dataset.telemetry")
-        print('started',page.locator('#sound').text_content(),page.locator('#walk-name').input_value())
+        assert not page.evaluate('mics[0].active')
+        assert page.locator('#setup-online').is_hidden()
+        if page.locator('#setup-speech').is_enabled():
+            page.check('#setup-speech')
+        drive()
+        assert page.locator('#sound').text_content() == 'Mute sound'
         assert page.locator('#walk-name').input_value() == 'Mayah'
         page.keyboard.press('f')
         page.wait_for_function("()=>document.querySelector('#scene').dataset.walkTelemetry")
-        print('walking')
-        assert not errors
+        assert page.locator('#walk-voice').get_attribute('aria-pressed') == str(page.is_checked('#setup-speech')).lower()
+        print('Mic check, game sound, player profile and first walk passed.')
+
+        ready()
+        page.evaluate("""()=>{navigator.mediaDevices.getUserMedia=async()=>{
+            throw new DOMException('Denied','NotAllowedError');
+        }}""")
+        page.click('#setup-mic')
+        page.get_by_text('Access denied.',exact=False).wait_for()
+        page.uncheck('#setup-sound')
+        drive()
+        assert page.locator('#sound').text_content() == 'Enable sound'
+        assert page.locator('#walk-name').input_value() == 'Traveler'
+        print('Permission denied and muted play passed.')
+
+        ready()
+        page.evaluate("""()=>{navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{
+            window.lateGrant=()=>resolve({getTracks:()=>[{stop(){window.stopped=true}}]});
+        })}""")
+        page.click('#setup-mic')
+        drive()
+        page.evaluate("lateGrant()")
+        page.wait_for_function("()=>window.stopped")
+        print('Late permission after skipping passed.')
+
+        page.route('**/npc-voice',lambda r:r.fulfill(json={'available':True}))
+        ready()
+        page.wait_for_selector('#setup-online')
+        page.click('#setup-mic')
+        page.wait_for_selector('#setup-live:enabled',state='attached')
+        assert not page.is_checked('#setup-live')
+        page.check('#setup-live')
+        drive()
+        page.keyboard.press('f')
+        page.wait_for_function("()=>document.querySelector('#npc-live').checked")
+        assert page.is_checked('#npc-ai')
+        assert not uploads and not errors, (uploads,errors)
+        print('Explicit live voice opt-in passed with a simulated service. No uploads.')
+
+        page.route('**/drive.js',lambda r:r.abort())
+        page.goto(origin)
+        page.wait_for_selector('#boot-retry')
+        assert page.locator('#start-drive').is_hidden()
+        page.unroute('**/drive.js')
+        page.click('#boot-retry')
+        page.wait_for_selector('#start-drive:enabled')
+        drive()
+        assert page.evaluate('mics.length') == 0
+        print('Load failure, retry and play without mic passed.')
         browser.close()
 finally:
     server.terminate()

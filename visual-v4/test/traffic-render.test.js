@@ -6,6 +6,28 @@ import {createTrafficSimulation,TRAFFIC_TYPES} from '../public/traffic-sim.js';
 const source=await readFile(new URL('../public/traffic-render.js',import.meta.url),'utf8');
 const three=new URL('../../visual-v2/node_modules/three/build/three.module.js',import.meta.url).href;
 const {createTrafficRenderer}=await import('data:text/javascript;base64,'+Buffer.from(source.replace("'/vendor/three.module.js'",JSON.stringify(three))).toString('base64'));
+test('player tires follow independent suspension heights and steering while light levels change',()=>{
+ const scene=new T.Scene(),renderer=createTrafficRenderer(scene);
+ const tires=scene.children.find(m=>m.material?.color.getHex()===0x171d20);
+ const beam=scene.children.find(m=>m.material?.color.getHex()===0xece8dc);
+ renderer.setLighting(0);
+ const day=beam.material.emissiveIntensity;
+ renderer.setLighting(1);
+ assert.ok(beam.material.emissiveIntensity>day);
+ const car={type:'sedan',length:4.2,width:1.8,height:1.45,restY:.9,wheelMountY:-.18,
+  x:0,z:0,heading:0,wheelPoses:[.31,.32,.33,.34].map((s,i)=>({
+   suspensionLength:s,rotation:0,steering:i<2?.1*(i+1):0
+  }))};
+ renderer.update({vehicles:[car],signal:{phase:'off'}},{x:0,z:0});
+ const m=new T.Matrix4(),p=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3();
+ for(let i=0;i<4;i++){
+  tires.getMatrixAt(i,m);m.decompose(p,q,scale);
+  const pose=car.wheelPoses[(p.x>0?1:0)+(p.z<0?2:0)];
+  assert.ok(Math.abs(p.y-(.72-pose.suspensionLength))<1e-6);
+  assert.ok(Math.abs(new T.Euler().setFromQuaternion(q).y-pose.steering)<1e-6);
+ }
+});
+
 test('each fleet type creates the expected wheel count and finite bounded instance matrices',()=>{
  const scene=new T.Scene(),view={x:0,z:0},renderer=createTrafficRenderer(scene);
  const instanced=scene.children.filter(m=>m.isInstancedMesh);

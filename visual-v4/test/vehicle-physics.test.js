@@ -25,7 +25,7 @@ test('CCD chassis blocked by static wall under sustained engine force',async()=>
 },{obstacles:[{x:0,y:1,z:16,width:15,height:2,depth:.4}]}));
 test('clamps elapsed time and protects simulation against invalid inputs; reset restores starting world',async()=>use(s=>{
  const initial=s.getSnapshot();run(s,1,{steer:Infinity,throttle:NaN},NaN);assert.equal(s.getSnapshot().ticks,0);
- const a=s.step(100,{throttle:Infinity,steer:NaN,brake:'true'});assert.equal(a.ticks,6);assert.ok(Number.isFinite(a.position.y));
+ const a=s.step(100,{throttle:Infinity,steer:NaN,brake:'true'});assert.equal(a.fixedHz,120);assert.equal(a.ticks,12);assert.ok(Number.isFinite(a.position.y));
  run(s,120,{throttle:1});const b=s.reset();assert.equal(b.ticks,0);close(initial.position.y,b.position.y);close(initial.position.z,b.position.z);
  assert.ok(b.speedMps<.01);
 }));

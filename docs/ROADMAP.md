@@ -16,11 +16,16 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Female and male characters use matching voices
 - [x] Life stories in Nepali (draft translation, not yet reviewed by a native speaker)
 - [ ] Life stories in Hindi, and a native-speaker review of both
-- [ ] Named characters in every mapped town, not only Asan
+- [x] 910 additional resident identities across the 31 mapped districts and Pipal Danda
 - [ ] Daily routines you can follow: home, work, tea, the bus home
 - [x] Characters who know each other and react to what you did to their friends
 - [ ] Recorded voice acting for the main characters
-- [ ] Story missions with cutscenes that carry one plot across towns
+- [ ] Resident wallets, work, household expenses, loans and savings
+- [ ] Jobs and stories that emerge from residents’ decisions, including while the player is away
+- [ ] Ward elections, public budgets and rules that change actual traffic and trade
+- [ ] Shared multiplayer wards with persistent accounts and one ballot per eligible voter
+
+See [A town that lives while you’re away](LIVING-WARDS.md) for the first experiment in Asan and Thamel. Run the same week twice, change one delivery and see what follows.
 
 ## 2. Things to do
 

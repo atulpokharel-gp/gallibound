@@ -1,5 +1,5 @@
 // Optional film-style finish: HDR scene buffer, soft bloom from bright light, filmic tone curve,
-// a warm/cool grade, vignette and a little grain. One extra half-resolution blur chain; no dependencies
+// a warm/cool grade, vignette and a little grain. A quarter-resolution blur chain; no dependencies
 // beyond the Three.js core already served by the game.
 const VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const BRIGHT=`uniform sampler2D map;uniform float threshold;varying vec2 vUv;
@@ -10,18 +10,79 @@ c+=(texture2D(map,vUv+step*1.385).rgb+texture2D(map,vUv-step*1.385).rgb)*.316;
 c+=(texture2D(map,vUv+step*3.231).rgb+texture2D(map,vUv-step*3.231).rgb)*.070;
 gl_FragColor=vec4(c,1.);}`;
 const FINAL=`uniform sampler2D map;uniform sampler2D glow;uniform float exposure;uniform float bloom;uniform float time;varying vec2 vUv;
+// Reconstruct the actual view-space position, including sloping roads.
+// Misses retain the HDR environment already evaluated by the road material.
+uniform sampler2D zBuffer;
+uniform mat4 projection, inverseProjection;
+uniform vec2 pixel;
+uniform float wet;
+vec3 positionAt(vec2 uv){
+ vec4 v=inverseProjection*vec4(uv*2.-1.,texture2D(zBuffer,uv).r*2.-1.,1.);
+ return v.xyz/v.w;
+}
+float occlusion(vec3 pos,vec3 n,vec2 offset){
+ vec3 v=positionAt(vUv+offset)-pos;
+ float len=length(v);
+ return max(dot(n,v)/max(.001,len)-.15,0.)*(1.-smoothstep(.04,.95,len));
+}
+vec3 roadBounce(vec3 c,vec3 pos,vec3 n,float film){
+ vec3 ray=reflect(normalize(pos),n);
+ float travel=.1,stepLength=.12;
+ float gloss=pow(1.-clamp(dot(n,-normalize(pos)),0.,1.),3.);
+ for(int i=0;i<21;i++){
+  float from=travel;
+  travel+=stepLength;
+  stepLength*=1.2;
+  vec3 pt=pos+ray*travel;
+  if(pt.z>-.12)break;
+  vec4 q=projection*vec4(pt,1.);
+  vec2 uv=q.xy/q.w*.5+.5;
+  vec2 edge=min(uv,1.-uv);
+  if(min(edge.x,edge.y)<.001)break;
+  float behind=positionAt(uv).z-pt.z;
+  if(behind>0. && behind<stepLength*2.+.4){
+   for(int j=0;j<4;j++){
+    float mid=.5*(from+travel);
+    vec3 s=pos+ray*mid;
+    vec4 p=projection*vec4(s,1.);
+    vec2 hit=p.xy/p.w*.5+.5;
+    if(positionAt(hit).z>s.z){travel=mid;uv=hit;}else from=mid;
+   }
+   float fade=smoothstep(0.,.09,min(edge.x,edge.y))*(1.-smoothstep(12.,25.,travel));
+   vec2 blur=pixel*vec2(1.,3.)*(1.15-film)*min(4.,travel);
+   vec3 bounce=texture2D(map,uv).rgb*.4+
+    (texture2D(map,uv+blur).rgb+texture2D(map,uv-blur).rgb)*.3;
+   return mix(c,min(bounce,vec3(3.)),fade*film*(.24+.54*gloss));
+  }
+ }
+ return c;
+}
 vec3 film(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453);}
 void main(){
- vec3 c=texture2D(map,vUv).rgb+texture2D(glow,vUv).rgb*bloom;
- c=film(c*exposure*.92);
+ vec4 base=texture2D(map,vUv);
+ vec3 c=base.rgb;
+ vec3 pos=positionAt(vUv);
+ vec3 geom=cross(dFdx(pos),dFdy(pos));
+ vec3 n=geom/max(length(geom),1e-10);
+ if(pos.z> -50.){
+  vec2 a=pixel*clamp(80./max(-pos.z,1.),2.,14.);
+  vec2 x=vec2(a.x,0.),y=vec2(0.,a.y);
+  float ao=occlusion(pos,n,x)+occlusion(pos,n,-x)+occlusion(pos,n,y)+occlusion(pos,n,-y);
+  ao+=occlusion(pos,n,a*.46)+occlusion(pos,n,-a*.46)+occlusion(pos,n,(x-y)*.46)+occlusion(pos,n,(y-x)*.46);
+  c*=max(.48,1.-ao*.21);
+  if(wet>.5 && base.a<.98 && base.a>.05)
+    c=roadBounce(c,pos,n,1.-base.a);
+ }
+ c+=texture2D(glow,vUv).rgb*bloom;
+ c=film(c*exposure*.78);
  float l=dot(c,vec3(.2126,.7152,.0722));
- c=mix(vec3(l),c,1.14);                                   // a touch more colour
+ c=mix(vec3(l),c,1.06);                                   // a touch more colour
  c=mix(c,c*c*(3.-2.*c),.22);                              // gentle contrast curve
- c+=mix(vec3(-.012,.004,.022),vec3(.022,.008,-.016),l);   // cool shadows, warm highlights
- vec2 d=vUv-.5;c*=1.-dot(d,d)*.62;                        // vignette
+ c+=mix(vec3(-.004,.001,.005),vec3(.018,.006,-.01),l);   // cool shadows, warm highlights
+ vec2 d=vUv-.5;c*=1.-dot(d,d)*.42;                        // vignette
  c=pow(max(c,0.),vec3(1./2.2));
- c+=(hash(vUv*vec2(1920.,1080.))-.5)*.016;
+ c+=(hash(vUv*vec2(1920.,1080.))-.5)*.006;
  gl_FragColor=vec4(c,1.);}`;
 
 export function createCinematic(T,renderer){
@@ -30,7 +91,7 @@ export function createCinematic(T,renderer){
  const material=(fragmentShader,uniforms)=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,depthTest:false,depthWrite:false,toneMapped:false});
  const bright=material(BRIGHT,{map:{value:null},threshold:{value:1.25}});
  const blur=material(BLUR,{map:{value:null},step:{value:new T.Vector2()}});
- const final=material(FINAL,{map:{value:null},glow:{value:null},exposure:{value:1},bloom:{value:.45},time:{value:0}});
+ const final=material(FINAL,{map:{value:null},glow:{value:null},exposure:{value:1},bloom:{value:.20},wet:{value:0},pixel:{value:new T.Vector2()},projection:{value:null},inverseProjection:{value:null},zBuffer:{value:null},time:{value:0}});
  let sceneTarget=null,glowA=null,glowB=null,width=0,height=0,failed=false;
  const supported=renderer.capabilities.isWebGL2!==false&&(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'));
  function resize(){
@@ -39,13 +100,17 @@ export function createCinematic(T,renderer){
   width=size.x;height=size.y;
   for(const t of [sceneTarget,glowA,glowB])t?.dispose();
   const options={type:T.HalfFloatType,minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false};
-  sceneTarget=new T.WebGLRenderTarget(width,height,{...options,depthBuffer:true,samples:Math.min(4,renderer.capabilities.maxSamples??0)});
+  sceneTarget=new T.WebGLRenderTarget(width,height,{...options,depthBuffer:true,depthTexture:new T.DepthTexture(width,height,T.UnsignedIntType),samples:Math.min(2,renderer.capabilities.maxSamples??0)});
   const w=Math.max(2,width>>2),h=Math.max(2,height>>2);
   glowA=new T.WebGLRenderTarget(w,h,options);glowB=new T.WebGLRenderTarget(w,h,options);
  }
  function pass(shader,target){mesh.material=shader;renderer.setRenderTarget(target);renderer.render(quadScene,camera);}
- function render(scene,view){
+ function render(scene,view,wet=false){
   if(failed||!supported){renderer.render(scene,view);return false;}
+  // Accumulate the scene and post passes. Otherwise the performance HUD
+  // counts only the last full-screen triangle pair.
+  const reset=renderer.info.autoReset;
+  if(reset){renderer.info.reset();renderer.info.autoReset=false;}
   try{
    resize();
    renderer.setRenderTarget(sceneTarget);renderer.render(scene,view);
@@ -55,6 +120,11 @@ export function createCinematic(T,renderer){
     blur.uniforms.map.value=glowA.texture;blur.uniforms.step.value.set(spread/glowA.width,0);pass(blur,glowB);
     blur.uniforms.map.value=glowB.texture;blur.uniforms.step.value.set(0,spread/glowA.height);pass(blur,glowA);
    }
+   final.uniforms.zBuffer.value=sceneTarget.depthTexture;
+   final.uniforms.projection.value=view.projectionMatrix;
+   final.uniforms.inverseProjection.value=view.projectionMatrixInverse;
+   final.uniforms.pixel.value.set(1/width,1/height);
+   final.uniforms.wet.value=wet?1:0;
    final.uniforms.map.value=sceneTarget.texture;final.uniforms.glow.value=glowA.texture;
    final.uniforms.exposure.value=renderer.toneMappingExposure;final.uniforms.time.value=(performance.now()%1000)/1000;
    pass(final,null);
@@ -63,8 +133,59 @@ export function createCinematic(T,renderer){
    // Never let a missing float-buffer extension take the game down: fall back to the plain renderer.
    failed=true;console.warn('Cinematic finish unavailable',err);
    renderer.setRenderTarget(null);renderer.render(scene,view);return false;
-  }
+  }finally{renderer.info.autoReset=reset;}
  }
  function dispose(){for(const t of [sceneTarget,glowA,glowB])t?.dispose();sceneTarget=glowA=glowB=null;width=height=0;}
  return {render,dispose,get available(){return supported&&!failed;}};
+}
+
+// Asphalt stays dielectric. The clear film fills small pores first, then forms
+// larger reflective patches. Scene alpha is free in the opaque HDR pass.
+export function roadFinish(material, worldTiles=false){
+ const wet={value:0};
+ material.customProgramCacheKey=()=>worldTiles?'street-tile':'street-ribbon';
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.rainFilm=wet;
+  shader.vertexShader='varying vec3 streetPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   vec4 posStreet=vec4(transformed,1.);
+   #ifdef USE_INSTANCING
+    posStreet=instanceMatrix*posStreet;
+   #endif
+   streetPoint=(modelMatrix*posStreet).xyz;
+   #include <project_vertex>
+   ${worldTiles?`vMapUv=streetPoint.xz/3.;
+    vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;`:''}`);
+  shader.fragmentShader='varying vec3 streetPoint; uniform float rainFilm;\n'+shader.fragmentShader
+   .replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    vec2 p=streetPoint.xz;
+    float film=0.;
+    if(rainFilm>0.){
+     float ripple=sin(p.x*2.3+sin(p.y*2.7))+cos(p.y*1.6+p.x*1.17)+.48*sin(6.*p.x-4.*p.y);
+     film=rainFilm*mix(.22,1.,smoothstep(-1.,1.35,ripple+(1.-roughnessFactor)*1.4));
+     diffuseColor.rgb*=mix(vec3(1.),vec3(.31,.36,.4),rainFilm);
+     roughnessFactor=mix(roughnessFactor,.33-.245*film,rainFilm);
+    }`)
+   .replace('#include <normal_fragment_maps>',`
+    #include <normal_fragment_maps>
+    normal=normalize(mix(normal,nonPerturbedNormal,film*.93));`)
+   .replace('#include <dithering_fragment>',`
+    #include <dithering_fragment>
+    gl_FragColor.a=1.-film*.85;`);
+ };
+ return value=>{wet.value=value?1:0;};
+}
+
+// Smooth twilight, with separate curves for direct and indirect light.
+// Even during the darkest hours drivers need to see obstacles.
+export function lightAt(minutes){
+ const h=((minutes%1440)+1440)%1440/60;
+ const ramp=(a,b)=>{const k=Math.max(0,Math.min(1,(h-a)/(b-a)));return k*k*(3-2*k);};
+ const day=ramp(5,7)*(1-ramp(18,20));
+ const high=ramp(6,11)*(1-ramp(15,19));
+ const dusk=day*(1-high);
+ const lamps=1-ramp(5.3,7)*(1-ramp(17,19.3));
+ return {day,high,dusk,lamps,sun:.26+day*(2.75+high*.92),
+  ambient:.72+day*.45,environment:.17+day*.415,exposure:1.18-day*.17,
+  sky:.055+day*(.38+.27*high)};
 }

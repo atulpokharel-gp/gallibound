@@ -1,5 +1,7 @@
 // Street missions: a guessing game played with a character, errands on foot and road trips.
 // Pure rules. Progress is saved through the injected StreetMemory.
+import {residentProfile} from './residents.js';
+import {personalOffer} from './relationships.js';
 const pick=(list,random=Math.random)=>list[Math.min(list.length-1,Math.floor(random()*list.length))];
 
 // What a character will answer "yes" to about each person on the street.
@@ -248,6 +250,8 @@ export const RALLY_HOLD=15;
 export function createMissions({memory,getName,now=()=>Date.now(),random=Math.random}){
  const state=()=>memory.player(getName()).missions;
  const done=id=>state().done[id]??0;
+ const offers=()=>memory.known(getName()).map(r=>personalOffer(r.id,r,now())).filter(Boolean);
+ const lookup=id=>byId(id)??(state().active?.id===id?state().active:offers().find(m=>m.id===id));
  function finish(text,pay=0,cred=0){
   const s=state(),id=s.active?.id;
   if(id)s.done[id]=(s.done[id]??0)+1;
@@ -260,11 +264,12 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
  function fail(text){const s=state(),id=s.active?.id;s.active=null;memory.save();return {type:'mission-failed',id,text};}
 
  function start(id,context={}){
-  const m=byId(id),s=state();
+  const m=lookup(id),s=state();
   if(!m)return {ok:false,text:'No such mission.'};
   if(s.active)return {ok:false,text:'Finish or drop "'+(byId(s.active.id)?.title??'your mission')+'" first.'};
   if(!m.repeat&&done(id))return {ok:false,text:'Already done.'};
   const active={id,kind:m.kind,started:now(),stage:0};
+  if(m.kind==='personal')Object.assign(active,m);
   if(m.kind==='travel'){
    const options=(context.destinations??[]).filter(d=>d.id!==context.place);
    if(!options.length)return {ok:false,text:'No road out of here is known yet. Open the World page and look at "Roads from here".'};
@@ -286,7 +291,8 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
 
  function objective(names={}){
   const a=state().active;if(!a)return '';
-  const m=byId(a.id),who=id=>names[id]??id;
+  const m=byId(a.id),who=id=>names[id]??residentProfile(id)?.name??id;
+  if(a.kind==='personal')return ['Meet '+who(a.from),'Visit '+who(a.to),'Return to '+who(a.from)][a.stage]+' in '+(a.home??'Asan')+'.';
   if(a.kind==='courier')return a.stage===0?'Collect it from '+who(m.from)+'.':'Deliver to '+who(m.to)+' · '+Math.max(0,Math.ceil(m.seconds-(now()-a.picked)/1000))+' s';
   if(a.kind==='travel')return 'Drive to '+a.toName+'.';
   if(a.kind==='stories')return 'Life stories heard: '+a.heard.length+'/'+m.need+'.';
@@ -302,6 +308,23 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
  function event(type,payload={}){
   const a=state().active;if(!a)return null;
   const m=byId(a.id);
+  if(a.kind==='personal'&&type==='near'){
+   if(payload.id!==(a.stage===1?a.to:a.from))return null;
+   const name=getName(),r=memory.rel(name,a.from);
+   if(personalOffer(a.from,r,now())?.id!==a.id)return fail('Your relationship changed. Check the mission board again.');
+   if(a.stage<2){
+    a.stage++;memory.save();
+    return {type:'mission-progress',id:a.id,text:objective(),by:payload.id};
+   }
+   if(a.action==='amends')r.respect=0;
+   if(a.action==='favor'){r.helped=true;r.respect=Math.min(100,r.respect+16);}
+   if(a.action==='deal')r.partner=true;
+   if(a.action==='deal'||a.action==='order')r.lastOrder=now();
+   if(a.action!=='order')r.milestone={kind:a.action,at:now()};
+   r.lastEvent=a.action;
+   memory.ripple(name,a.from,'helped');
+   return {...finish(a.title+' complete.',a.pay,a.cred),by:a.from};
+  }
   if(a.kind==='courier'){
    if(type==='near'&&a.stage===0&&payload.id===m.from){a.stage=1;a.picked=now();memory.save();return {type:'mission-progress',id:a.id,text:'Collected. '+m.seconds+' seconds to deliver.',by:m.from};}
    if(type==='near'&&a.stage===1&&payload.id===m.to){memory.respect(getName(),m.to,8);memory.respect(getName(),m.from,5);memory.ripple?.(getName(),m.to,'helped');return {...finish(m.title+' delivered.',m.pay,m.cred),by:m.to};}
@@ -340,8 +363,9 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
  }
  function board(){
   const a=state().active;
-  return MISSIONS.map(m=>({...m,done:done(m.id),active:a?.id===m.id,available:!a&&(m.repeat||!done(m.id))}));
+  const personal=a?.kind==='personal'?[a]:offers();
+  return [...personal,...MISSIONS].map(m=>({...m,done:done(m.id),active:a?.id===m.id,available:!a&&(m.repeat||!done(m.id))}));
  }
  const target=()=>{const a=state().active;if(a?.kind!=='taxi')return null;return FARE_STOPS.find(s=>s.id===(a.stage===0?a.from:a.to));};
- return {target,start,drop,event,board,objective,get active(){return state().active;},mission:byId};
+ return {target,start,drop,event,board,objective,get active(){return state().active;},mission:lookup};
 }

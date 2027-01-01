@@ -1,4 +1,4 @@
-// Render-only interpolation of real consecutive 60Hz poses. No invented travel.
+// Render-only interpolation of real consecutive 120Hz poses. No invented travel.
 // Canonical world convention: Y up, +Z forward, +X wheel spin for forward rolling.
 const TAU=Math.PI*2;
 const lerp=(a,b,t)=>a+(b-a)*t;

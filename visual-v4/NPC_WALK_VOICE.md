@@ -1,12 +1,18 @@
-# Talking to people in Asan
+# Talking to residents in GalliBound
 
-Stop the car and press **F** to step out. Use a fictional display name and walk to a character. At about three metres, press **E** to talk. Try asking for directions to the market. The street task controls also support following, waiting and stopping.
+Before driving, you can enter your fictional name and choose **Character voices** if a supported local voice is installed. **Test mic** checks the input level for four seconds without saving or sending audio. The check releases the microphone when it finishes, when you cancel or when you start the game. You can drive and type even if access is denied. Browser permissions may expire or be requested again.
+
+On a server with the optional voice provider, a successful mic check lets you opt into live voice for your first walk. Hold **V** near a character and release to send. The check alone never opts you in. You can turn live voice off under **H → Drive → Conversation & voice**.
+
+Stop the car and press **F** to step out. Use a fictional display name and walk to a character. At about three metres, press **E** to talk. Try asking for directions to the market. In Asan, street task controls also support following, waiting and stopping.
 
 The public game uses scripted local replies. Choose **Enable local voice** for speech from an available local browser voice. If the browser has no suitable voice, follow the subtitles.
 
 The standard server launches without a voice provider and ignores any OpenAI key in the environment. The external microphone and AI conversation controls stay disabled. The optional provider adapter remains available for development with explicit dependency injection. Its automated tests use simulated responses. Do not put credentials in browser code, map files, configuration files or commits.
 
-In the 31 mapped places and Pipal Danda, pedestrians are ambient characters. Return to Asan to walk and talk to them.
+All 31 mapped districts and Pipal Danda support meeting people, story questions, driving memories, local contacts, check-ins and personal favors. The new life stories use English templates. Check-ins support English, Hindi and Nepali. Drivers who step out of vehicles in Asan have local scripted interactions and journal entries. Human multiplayer participants keep their own identities.
+
+Use the same fictional name, browser and game address when returning. The street journal stores game events separately from optional conversation text. **H → Missions** shows the home district and relationship history. Clearing the journal clears that profile’s progress. Optional text history has its own controls. The local save keeps up to 12 fictional profiles.
 
 ## Lives, memory, beef and fights
 
