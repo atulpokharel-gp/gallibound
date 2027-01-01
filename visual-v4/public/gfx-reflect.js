@@ -94,7 +94,8 @@ vec3 rflScene(vec3 c){
 }
 // A raindrop ring per cell: it grows, fades and starts again somewhere else in the cell.
 vec2 rflRing(vec2 p,float t){
- vec2 c=floor(p);float h=fract(sin(dot(c,vec2(127.1,311.7)))*43758.5453),ph=fract(t*(.8+.5*h)+h*7.);
+ vec2 c=floor(p);float h=fract(sin(dot(c,vec2(127.1,311.7)))*43758.5453),gT=t*(.8+.5*h)+h*7.,ph=fract(gT);
+ if(fract(h*5.3+floor(gT)*.371)>rflA.y*1.5+.1)return vec2(0.); // light rain: most cells sit a cycle out
  vec2 d=fract(p)-.5-(vec2(fract(h*13.7),fract(h*29.3))-.5)*.4;float r=length(d)+1e-4,e=r-ph*.3;
  return d/r*sin(e*42.)*smoothstep(.05,0.,abs(e))*(1.-ph);
 }
@@ -107,12 +108,18 @@ const wetSurface=R=>`
 if(gW>.004){
  vec2 gQ=vRflW.xz;
  float gH=texture2D(rflPuddle,gQ*rflC.y).r*.64+texture2D(rflPuddle,vec2(gQ.y,-gQ.x)*rflC.y*2.71+.37).g*.36;
+#ifdef ROAD_RELIEF
+ gH+=roadLow; // gfx-road.js: potholes are the lowest ground, so they fill first and drain last
+#endif
  float gT=mix(.14,rflC.x,gW),gIn=smoothstep(0.,.1,gW),gPud=(1.-smoothstep(gT-.035,gT+.012,gH))*gIn;
  rflPud=gPud;rflDamp=max(gPud,(1.-smoothstep(gT+.15,gT+.55,gH))*gIn);
  diffuseColor.rgb*=mix(1.,rflC.z,rflDamp)*mix(1.,.8,gPud);
  ${R}=mix(mix(${R},${R}*.5,rflDamp),.03,gPud);
  vec2 gR=vec2(0.);
  if(rflA.y>.02&&gPud>.02)gR=(rflRing(gQ*2.3,rflA.z)+rflRing(gQ*3.7+11.3,rflA.z*1.13+.4))*min(1.,rflA.y*1.6)*.32;
+#ifdef ROAD_RELIEF
+ if(gPud>.02)gR+=roadRipple(gQ); // rings and wake from tyres crossing the water
+#endif
  normal=normalize(mix(normal,normalize((viewMatrix*vec4(gR.x,1.,gR.y,0.)).xyz),gPud));
 }}`;
 // After the sky reflection is looked up and before the lighting model weighs it (Fresnel, roughness): swap in
@@ -136,6 +143,8 @@ if(gK>.003&&vRflP.w>0.){
 
 // ---- Runtime ----
 let S=null; // everything configureReflect sets up; null means every call here is a no-op
+// gfx-road.js owns the wetness once it is running (rain fills it, sun dries it); until then stepWetness does.
+let source=null;export function setWetnessSource(fn){source=fn;}
 const entries=new Map();
 const live=()=>!!S&&!S.broken&&S.gfx.on('reflect');
 
@@ -214,7 +223,7 @@ function puddles(){
  if(S.puddle)return true;const T=S.T;
  S.baker??=puddleBaker(PUDDLE_SIZE);if(!S.baker.step(3))return false;
  const t=new T.DataTexture(S.baker.bytes,PUDDLE_SIZE,PUDDLE_SIZE,T.RGBAFormat);t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
- S.baker=null;S.puddle=t;S.shared.rflPuddle.value=t;return true;
+ S.bytes=S.baker.bytes;S.baker=null;S.puddle=t;S.shared.rflPuddle.value=t;return true;
 }
 // Three builds a second set of shaders for anything drawn into a buffer (no tone curve, linear output), and
 // swapping a material between the two sets twice a frame costs more than the mirrored pass itself. So when the
@@ -304,7 +313,7 @@ function nearestWater(pos){
 export function renderReflection(scene,camera,{focus=null,terrain=null,rain=0,wet=false,hdr=false}={}){
  if(!S)return;
  const now=performance.now(),dt=S.last?Math.min(.1,(now-S.last)/1000):0,on=live();S.last=now;S.frame++;
- S.wetness=S.pinned??stepWetness(S.wetness,dt,{rain,wet});
+ S.wetness=S.pinned??source?.()??stepWetness(S.wetness,dt,{rain,wet});
  // With the mirror on, the shader makes the wet look from the wetness amount, so the on/off look the wet
  // toggle writes into the road material is set aside, and handed back if the feature goes off while wet.
  for(const e of entries.values()){
@@ -364,4 +373,15 @@ export function renderReflection(scene,camera,{focus=null,terrain=null,rain=0,we
   say();
  }catch(err){fail('mirror pass failed',err);}
 }
-export const reflectState=()=>S?{wetness:S.wetness,mode:S.mode,planeY:S.planeY}:null;
+export const reflectState=()=>S?{wetness:S.wetness,mode:S.mode,planeY:S.planeY,live:live()&&!!S.puddle,patched:live()}:null;
+// The puddle mask about as the road shader reads it (wetSurface) from a driver's distance, for code that has to
+// know where the water is: 0 the lowest ground .. 1 the highest, or null until the mask is baked. The shader
+// reads the mask through its mips, so this reads a quarter-size copy. tile: metres per repeat.
+export function puddleRank(x,z,tile=REFLECT.tile){
+ if(!S?.bytes)return null;
+ const n=PUDDLE_SIZE/4;
+ if(!S.small){S.small=new Float32Array(n*n*2);for(let j=0;j<n;j++)for(let i=0;i<n;i++)for(let c=0;c<2;c++){let sum=0;for(let v=0;v<4;v++)for(let u=0;u<4;u++)sum+=S.bytes[((j*4+v)*PUDDLE_SIZE+i*4+u)*4+c];S.small[(j*n+i)*2+c]=sum/(16*255);}}
+ const b=S.small,tap=(u,v,c)=>{const fx=u*n-.5,fy=v*n-.5,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,at=(i,j)=>b[((((j%n)+n)%n)*n+((i%n)+n)%n)*2+c];
+  return (at(x0,y0)*(1-tx)+at(x0+1,y0)*tx)*(1-ty)+(at(x0,y0+1)*(1-tx)+at(x0+1,y0+1)*tx)*ty;};
+ return tap(x/tile,z/tile,0)*.64+tap(z/tile*2.71+.37,-x/tile*2.71+.37,1)*.36;
+}

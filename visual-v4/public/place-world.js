@@ -10,6 +10,7 @@ import {buildFlora} from './place-flora.js';
 import {createRoofKit} from './place-roofs.js';
 import {shade,groundField,dress,vary,applyMaps} from '/gfx-surface.js';
 import {reflective} from '/gfx-reflect.js';
+import {roadSurface} from '/gfx-road.js';
 const CHUNK=96,STOREY=3.2,TILE_W=8;
 const rng=seed=>{let s=seed>>>0||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};};
 const hashStr=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h>>>0;};
@@ -456,6 +457,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  mkMesh(gGeo.grass,grass,'green');mkMesh(gGeo.wood,forest,'wood');
  // Wet roads and paths mirror the street in their puddles; a pond mirrors its banks (gfx-reflect.js).
  reflective(asph);reflective(walk,{cover:.3,tile:9,damp:.7});reflective(waterMat,{kind:'water',bodies:place.water.map(w=>w.p),height});
+ roadSurface(asph);roadSurface(walk,{kind:'pave'});roadSurface(groundMat,{kind:'ground'});roadSurface(lineMat,{kind:'paint'}); // gfx-road.js
  const wGeo=place.water.map(w=>flatGeometry(w.p,.02)).filter(Boolean);for(const w of place.waterways)wGeo.push(ribbon(w.p,w.w,.02,6));mkMesh(wGeo,waterMat,'water');
  // Buildings: chunked, per-material merged. Ground storey = shopfront, upper storeys = window bays.
  const buckets=new Map();
