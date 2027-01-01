@@ -10,11 +10,12 @@ export const PASS={
  filterBelow:2.6,   // m/s: a motorcycle filters past anything slower than this
  clearance:.45,     // metres between the two bodies while passing
  kerb:.25,          // metres kept from the far edge of the road
- speed:3.2,bikeSpeed:4.6, // m/s while alongside
+ speed:4,bikeSpeed:5,     // m/s while alongside
  margin:6,          // metres to spare when the oncoming vehicle arrives
- lookahead:60,      // metres searched for oncoming traffic
+ lookahead:110,     // metres searched for oncoming traffic
  maxLength:30,      // metres: the longest queue worth passing
- lateral:.9         // m/s sideways, pulling out and back
+ lateral:1.3,       // m/s sideways, pulling out and back
+ abreast:2.75       // metres left beside a passing vehicle for oncoming traffic to carry on through
 };
 export const HORN={patience:2.2,gap:5.5};
 // How far right of its lane line a vehicle's centre can go. twoWay: the lane is one half of the road (its line a
@@ -23,10 +24,11 @@ export const roomRight=(roadWidth,ownWidth,twoWay)=>(twoWay?.75:.5)*roadWidth-ow
 // The offset that clears the obstacle. lateral: its centre, metres right of the lane line (a car parked at the
 // kerb is negative).
 export const offsetToPass=(ownWidth,obstacleWidth,lateral=0)=>Math.max(0,lateral+(ownWidth+obstacleWidth)/2+PASS.clearance);
-// Seconds alongside, and whether an oncoming vehicle `distance` metres ahead closing at `speed` leaves room.
-export function oncomingClear(passLength,passSpeed,oncoming){
+// Whether an oncoming vehicle `distance` metres ahead closing at `speed` leaves room for the whole manoeuvre:
+// `offset` metres of pulling out, then `passLength` metres alongside.
+export function oncomingClear(passLength,passSpeed,oncoming,offset=0){
  if(!oncoming)return true;
- const time=passLength/passSpeed;
+ const time=passLength/passSpeed+offset/PASS.lateral;
  return oncoming.distance>(oncoming.speed+passSpeed)*time+PASS.margin;
 }
 // waited: seconds this vehicle has stood; bike: it is a motorcycle; blocker: {kind:'vehicle'|'player'|'parked'|
@@ -34,7 +36,7 @@ export function oncomingClear(passLength,passSpeed,oncoming){
 // lane; oncoming: the nearest vehicle coming the other way in the space needed, or null; reentry: is there a
 // gap in the lane to come back to; bend: is the road turning sharply here.
 // Returns {go, offset, speed, reason, horn}.
-export function passDecision({waited=0,bike=false,blocker,own,room=0,passLength=0,oncoming=null,reentry=true,bend=false}){
+export function passDecision({waited=0,bike=false,blocker,own,room=0,passLength=0,oncoming=null,reentry=true,bend=false,offset:measured}){
  const no=(reason,horn=false)=>({go:false,offset:0,speed:0,reason,horn});
  if(!blocker)return no('clear');
  // People are waited for, never driven round at close quarters, and never hooted at.
@@ -44,12 +46,13 @@ export function passDecision({waited=0,bike=false,blocker,own,room=0,passLength=
  if(waited<(bike?PASS.bikePatience:PASS.patience)&&!(filtering&&!standing))return no('waiting');
  // Blocked for good: sound the horn at whoever is standing in the road (not at a queue of traffic).
  const horn=standing&&blocker.kind!=='vehicle'&&waited>HORN.patience;
- const offset=offsetToPass(own.width,blocker.width,blocker.lateral??0);
+ // measured: the offset the caller found to clear the obstacle as it actually stands (askew, say), if it looked.
+ const offset=measured??offsetToPass(own.width,blocker.width,blocker.lateral??0);
  if(offset>room)return no('no room',horn);
  if(bend)return no('bend',horn);
  if(passLength>PASS.maxLength||!reentry)return no('queue',horn);
  const speed=bike?PASS.bikeSpeed:PASS.speed;
- if(!oncomingClear(passLength,speed,oncoming))return no('oncoming',horn);
+ if(!oncomingClear(passLength,speed,oncoming,offset))return no('oncoming',horn);
  return {go:true,offset,speed:filtering&&!standing?Math.max(speed,blocker.speed+2):speed,reason:filtering&&!standing?'filter':'pass',horn:false};
 }
 // Will someone on a footpath that crosses the road be in the lane when the vehicle gets there? walker: {x,z,

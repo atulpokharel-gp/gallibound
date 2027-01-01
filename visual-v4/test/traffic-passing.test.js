@@ -15,11 +15,13 @@ test('a stopped obstacle is passed on the right once the driver has waited and t
 });
 
 test('it does not pull out into oncoming traffic, a wall, a bend or an endless queue',()=>{
- // 12 m alongside at 3.2 m/s is 3.75 s: an oncoming car at 7 m/s needs to be more than 44 m away.
- assert.equal(ask({oncoming:{distance:40,speed:7}}).reason,'oncoming');
- assert.equal(ask({oncoming:{distance:50,speed:7}}).go,true);
- assert.equal(oncomingClear(12,PASS.speed,{distance:(7+PASS.speed)*12/PASS.speed+PASS.margin+.01,speed:7}),true);
- assert.equal(ask({oncoming:{distance:14,speed:0}}).reason,'oncoming','something standing in the space counts too');
+ // 2.25 m of pulling out at 1.3 m/s and 12 m alongside at 4 m/s is 4.7 s: an oncoming car at 7 m/s needs to be about 58 m away.
+ const secs=12/PASS.speed+2.25/PASS.lateral,far=(7+PASS.speed)*secs+PASS.margin;
+ assert.ok(far>54&&far<62,String(far));
+ assert.equal(ask({oncoming:{distance:far-1,speed:7}}).reason,'oncoming');
+ assert.equal(ask({oncoming:{distance:far+1,speed:7}}).go,true);
+ assert.equal(oncomingClear(12,PASS.speed,{distance:45,speed:7}),true,'alongside only');assert.equal(oncomingClear(12,PASS.speed,{distance:45,speed:7},2.25),false);
+ assert.equal(ask({oncoming:{distance:20,speed:0}}).reason,'oncoming','something standing in the space counts too');
  assert.equal(ask({room:roomRight(4,1.8,false)}).reason,'no room');
  assert.ok(roomRight(8,1.8,true)>roomRight(8,1.8,false),'a two-way road lends its other lane');
  assert.equal(ask({bend:true}).reason,'bend');
@@ -113,4 +115,28 @@ test('on the Asan loop a car stopped behind the player sounds its horn after a w
  const free=createTrafficSimulation({count:6});let any=false;
  for(let i=0;i<600;i++)any||=free.step(1/30,{}).vehicles.some(v=>v.honk!==undefined);
  assert.equal(any,false,'nobody hoots at a red light or in moving traffic');
+});
+
+// Do two oriented rectangles overlap? (separating axes)
+function overlap(a,b){
+ const axes=[a.heading,a.heading+Math.PI/2,b.heading,b.heading+Math.PI/2];
+ return axes.every(h=>{const ux=Math.sin(h),uz=Math.cos(h),r=o=>Math.abs(Math.sin(o.heading-h))*o.width/2+Math.abs(Math.cos(o.heading-h))*o.length/2;
+  return Math.abs((b.x-a.x)*ux+(b.z-a.z)*uz)<r(a)+r(b);});
+}
+test('a car left askew at the kerb while its driver is away is never touched by passing traffic',()=>{
+ for(const width of [8,10,14])for(const heading of [0,.45,-.6]){
+  const p={id:'askew'+width+heading,half:150,buildings:[],roads:[{w:width,p:[[0,-130],[0,130]]}],paths:[]};
+  const life=createPlaceLife(p),parked={x:width/4+.3,z:0,heading,width:1.8,length:4.2},player={x:width/2+6,z:3,heading:0,width:.6,length:.6,parked};
+  life.reset(player,720);
+  const queue=life.step(0,player,720).vehicles.filter(v=>v.x>0&&v.z<-6),through=new Set();
+  for(let i=0;i<1800;i++){
+   const f=life.step(.05,player,720,false,()=>true);
+   for(const v of f.vehicles){
+    assert.ok(!overlap(v,parked),v.type+' struck the parked car on a '+width+' m road (car at '+heading+' rad) after '+(i*.05).toFixed(1)+' s');
+    if(queue.includes(v)&&v.z>8)through.add(v.id);
+   }
+  }
+  // Askew, it takes up so much of a narrow street that a bus at the head of the queue may have to wait for a gap that never comes.
+  if(!heading||width>=10)assert.ok(through.size>=1,'traffic still gets past on a '+width+' m road (car at '+heading+' rad): '+through.size);
+ }
 });

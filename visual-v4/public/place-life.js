@@ -317,20 +317,26 @@ export function createPlaceLife(place,boxes,terrain){
    }
    if(v.pass){
     // Back to the lane once past, if there is a space there (or after a while regardless: better to merge slowly than to stay out).
-    if(v.s>v.pass.until){const home=pose(v.route,v.s+v.length*.5+.8);if(v.s>v.pass.until+10||!(inside(home,player,reach)||nearby.some(o=>inside(home,o,reach))))v.pass=null;}
+    if(v.s>v.pass.until){let home=true;for(let d=-v.length/2-.6;home&&d<=v.length/2+1;d+=.8){const q=pose(v.route,v.s+d);home=!(inside(q,player,reach)||(player.parked&&inside(q,player.parked,reach))||nearby.some(o=>inside(q,o,reach)));}if(home)v.pass=null;}
    }else if(blocker?.kind==='vehicle'&&(blocker.body.held==='pedestrian'||blocker.body.held==='waiting')){
     v.held='queue'; // the one in front is letting someone cross, or is about to go round: wait behind it
    }else if(blocker&&gap<3.6&&v.speed<(bike?3.2:.4)&&!v.route.turn){
     const here=pose(v.route,v.s),body=blocker.body,c=Math.cos(here.heading),sn=Math.sin(here.heading);
     const right=o=>-((o.x-here.x)*c-(o.z-here.z)*sn),ahead=o=>(o.x-here.x)*sn+(o.z-here.z)*c;
-    const offset=offsetToPass(v.width,body.width??.6,right(body)),twoWay=!v.route.oneWay&&v.route.width>=4.6;
+    // The obstacle's size across and along this lane: a car left at an angle takes up more of both.
+    const turn=(body.heading??here.heading)-here.heading,ac=Math.abs(Math.cos(turn)),as=Math.abs(Math.sin(turn));
+    const across=ac*(body.width??.6)+as*(body.length??.6),along=ac*(body.length??.6)+as*(body.width??.6);
+    let offset=offsetToPass(v.width,across,right(body));const twoWay=!v.route.oneWay&&v.route.width>=4.6;
+    // Move out until the probe that will steer the pass sees nothing of the obstacle, so it cannot strand itself alongside.
+    for(let k=0;k<14;k++){let hit=false;for(let d=0;!hit&&d<=gap+v.length+along+2;d+=.3)hit=inside(shifted(pose(v.route,v.s+d),offset),body,reach+.1);if(!hit)break;offset+=.15;}
+    const beside=(o,from,to)=>{for(let d=from;d<=to;d+=.8){const q=shifted(pose(v.route,v.s+d),o);if(index.clearance(q.x,q.z,2)<v.width/2+.2||inside(q,player,reach)||(player.parked&&inside(q,player.parked,reach))||nearby.some(n=>inside(q,n,reach)))return false;}return true;};
     // Nose to nose with someone who is out passing: tuck in towards the kerb as far as it takes, if the road has it.
     if(blocker.kind==='vehicle'&&Math.cos(body.heading-here.heading)<-.3){
-     const need=(v.width+body.width)/2+.35-Math.abs(right(body)),kerb=(twoWay?.25:.5)*v.route.width-v.width/2-PASS.kerb;
-     if(need>0&&need<=kerb){v.give=-need;v.giveUntil=time+5;}
+     const need=(v.width+body.width)/2+.35-Math.abs(right(body)),kerb=(twoWay?.25:.5)*v.route.width-v.width/2-.1;
+     if(need>0&&need<=kerb&&beside(-need,-v.length/2,v.length/2+2)){v.give=-need;v.giveUntil=time+5;}
     }
     // Where the vehicle could be back in its lane: past the obstacle, and past any queue standing in front of it.
-    let length=gap+v.length+(body.length??.6)+2.5,reentry=false;
+    const past=gap+v.length+along+1.5;let length=past+v.length/2+1,reentry=false;
     for(;length<=PASS.maxLength&&length<end-2;length+=3){
      const q=pose(v.route,v.s+length);
      if(!(inside(q,player,reach+.6)||nearby.some(o=>inside(q,o,reach+.6)))){reentry=true;break;}
@@ -339,17 +345,19 @@ export function createPlaceLife(place,boxes,terrain){
     let open=true;
     for(let d=0;open&&d<=Math.min(length,PASS.maxLength);d+=1.5){const q=shifted(pose(v.route,v.s+d),offset);open=index.clearance(q.x,q.z,2)>=v.width/2+.2&&!walkers.some(a=>distance(a,q)<v.width/2+.7);}
     // Whoever is in that space or coming down it: the one who would arrive soonest.
-    let oncoming=null;
+    let oncoming=null;const abreast=(twoWay?.75:.5)*v.route.width-offset-v.width/2>=PASS.abreast;
     for(const o of [...nearby,...vehicles.filter(o=>!nearby.includes(o)&&o!==v),player]){
      if(o===body||o===v)continue;
      const along=ahead(o),speed=o===player?playerSpeed:o.speed??0;
      if(along<-2||along>PASS.lookahead||Math.abs(right(o)-offset)>((o.width??1.8)+v.width)/2+.4)continue;
-     const towards=Math.cos((o.heading??0)-here.heading)<-.3,item={distance:Math.max(0,along-(o.length??4)/2-v.length/2),speed:towards?speed:0};
+     const towards=Math.cos((o.heading??0)-here.heading)<-.3;
+     if(towards&&abreast&&along>length)continue; // wide enough for it to come through beside the pass
+     const item={distance:Math.max(0,along-(o.length??4)/2-v.length/2),speed:towards?Math.max(speed,(o.cruise??6)*.8):0}; // one that is pulling away will be at speed when it gets here
      if(!oncoming||item.distance/(item.speed+1)<oncoming.distance/(oncoming.speed+1))oncoming=item;
     }
-    const choice=passDecision({waited:v.wait,bike,blocker:{kind:blocker.kind,speed:blocker.speed,width:body.width??.6,lateral:right(body)},own:v,
-     room:open?roomRight(v.route.width,v.width,twoWay):0,passLength:length,oncoming,reentry,bend:bend>.5});
-    if(choice.go)v.pass={offset:choice.offset,until:v.s+length-v.length*.5,speed:choice.speed,reason:choice.reason};
+    const choice=passDecision({waited:v.wait,bike,blocker:{kind:blocker.kind,speed:blocker.speed,width:across,lateral:right(body)},own:v,
+     room:open?roomRight(v.route.width,v.width,twoWay):0,passLength:length,oncoming,reentry,bend:bend>.5,offset});
+    if(choice.go)v.pass={offset:choice.offset,until:v.s+past,speed:choice.speed,reason:choice.reason};
     else if(choice.horn&&time-(v.honked??-9)>HORN.gap)v.honked=v.honk=time;
     v.held=choice.reason;
    }else if(!blocker)v.held='';
@@ -361,8 +369,8 @@ export function createPlaceLife(place,boxes,terrain){
    if(advance===0)v.speed=0;
    v.s+=advance;v.travel+=advance;
    Object.assign(v,shifted(pose(v.route,v.s),v.offset));
-   // Nose out while pulling across, and back in while returning.
-   if(v.offset!==off)v.heading-=Math.atan2((v.offset-off)/dt,Math.max(v.speed,2.2));
+   // Nose out a little while pulling across, and back in while returning: only when rolling, and never enough to swing a long body's corner into what it is passing.
+   if(v.offset!==off)v.heading-=clamp(Math.atan2((v.offset-off)/dt,Math.max(v.speed,2.2))*Math.min(1,v.speed/1.5),-.1,.1);
    v.wait=v.speed<.1?v.wait+dt:0;
    if(terrain){
     v.rotation=terrain.rotation(v.x,v.z,v.heading);v.restY=0;
