@@ -18,6 +18,8 @@ export const FEATURES={
  shafts:   {level:'cinematic',label:'Volumetric light'},
  blur:     {level:'cinematic',label:'Motion blur'},
  grade:    {level:'cinematic',label:'Colour grade'},
+ paint:    {level:'detail',   label:'Vehicle paint'},
+ probe:    {level:'detail',   label:'Reflection probe'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

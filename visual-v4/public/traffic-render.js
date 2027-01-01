@@ -2,6 +2,8 @@ import * as T from '/vendor/three.module.js';
 const colors=[0x904b37,0xe0d8be,0xd6a22e,0x325a70,0xdee0da,0x733c3c,0x356b78,0x267a52,0xb99142,0xe5e2db,0x42617d,0xb83d33,0x252f3d,0x8c9995,0xb46e36];
 // Paint detail comes from gfx-surface.js. Loaded on demand so this module still works on its own (tests, no renderer).
 const surface=import('/gfx-surface.js').catch(()=>null);
+// Finishes and weathering come from gfx-paint.js, loaded the same way.
+let coatApi=null;const coating=import('/gfx-paint.js').then(m=>coatApi=m).catch(()=>null),coated=(m,kind)=>{coating.then(p=>p?.coat(m,kind));return m;};
 export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  const box=new T.BoxGeometry(1,1,1);
  function profileGeometry(points,bevel=.025){const shape=new T.Shape();shape.moveTo(...points[0]);for(const p of points.slice(1))shape.lineTo(...p);shape.closePath();const g=new T.ExtrudeGeometry(shape,{depth:1-2*bevel,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:bevel,bevelThickness:bevel,curveSegments:1});g.translate(0,0,-.5+bevel);g.rotateY(-Math.PI/2);g.computeVertexNormals();return g;}
@@ -73,14 +75,14 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  const mk=(geometry,material,n)=>{const mesh=new T.InstancedMesh(geometry,material,n);mesh.count=0;mesh.frustumCulled=false;vehicleParent.add(mesh);return {mesh,n:0};};
  const plain=(color,roughness=.7,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  // Material-batched detail: all vehicle types use the same small set of draw calls.
- const automotive=()=>{const m=new T.MeshPhysicalMaterial({color:0xffffff,roughness:.255,metalness:.39,clearcoat:.92,clearcoatRoughness:.13,envMapIntensity:1.28});surface.then(s=>s?.dress(m,'paint',{space:'local'}));return m;};
- const glassMat=new T.MeshPhysicalMaterial({color:0x263e4a,roughness:.095,metalness:.32,envMapIntensity:1.4,clearcoat:.9,clearcoatRoughness:.10});
- const lamp=(color,emissive,intensity)=>new T.MeshStandardMaterial({color,roughness:.18,metalness:.2,emissive,emissiveIntensity:intensity});
+ const automotive=()=>{const m=new T.MeshPhysicalMaterial({color:0xffffff,roughness:.255,metalness:.39,clearcoat:.92,clearcoatRoughness:.13,envMapIntensity:1.28});surface.then(s=>s?.dress(m,'paint',{space:'local'}));return coated(m,'paint');};
+ const glassMat=coated(new T.MeshPhysicalMaterial({color:0x263e4a,roughness:.095,metalness:.32,envMapIntensity:1.4,clearcoat:.9,clearcoatRoughness:.10}),'glass');
+ const lamp=(color,emissive,intensity)=>coated(new T.MeshStandardMaterial({color,roughness:.18,metalness:.2,emissive,emissiveIntensity:intensity}),'lens');
  const paint=mk(bodyGeo,automotive(),maxCars*4),utility=mk(utilityGeo,automotive(),maxCars*2),
  panel=mk(panelGeo,automotive(),maxCars*28),glass=mk(cabinGeo,glassMat,maxCars*2),
- trim=mk(box,plain(0xffffff,.53,.13),maxCars*72),
+ trim=mk(box,coated(plain(0xffffff,.53,.13),'trim'),maxCars*72),
  tire=mk(tireGeo,plain(0x171d20,.94,0),maxCars*6),
- hub=mk(rimGeo,plain(0xb9b7ad,.27,.7),maxCars*6),
+ hub=mk(rimGeo,coated(plain(0xb9b7ad,.27,.7),'chrome'),maxCars*6),
  spoke=mk(box,plain(0x38424c,.27,.64),maxCars*24),
  arch=mk(archGeo,new T.MeshStandardMaterial({color:0x283135,roughness:.82,side:T.DoubleSide}),maxCars*4),
  head=mk(box,lamp(0xece8dc,0xffeac1,.34),maxCars*2),
@@ -98,7 +100,7 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  const contact=mk(shadowGeo,new T.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),maxCars);
  const batches=[paint,utility,panel,glass,trim,tire,hub,spoke,arch,head,tail,brake,marker,round,contact],c=new T.Color(),d=new T.Object3D();
  const q=new T.Quaternion(),a=new T.Quaternion(),baseQ=new T.Quaternion(),local=new T.Vector3(),qY=new T.Vector3(0,1,0),qX=new T.Vector3(1,0,0),qZ=new T.Vector3(0,0,1);
- let droppedParts=0;
+ let droppedParts=0,worn=null; // worn: the weathering of the vehicle being drawn (gfx-paint.js), or null
  function put(batch,v,x,y,z,w,h,l,color,spin=0,steer=0,tilt=0){
    if(batch.n>=batch.mesh.instanceMatrix.count){droppedParts++;return;}
    const co=Math.cos(v.heading),si=Math.sin(v.heading);
@@ -110,7 +112,7 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    }else{d.position.set(v.x+x*co+z*si,y+(batch!==contact&&Number.isFinite(v.yOffset)?v.yOffset:0),v.z-x*si+z*co);q.setFromAxisAngle(qY,v.heading+steer);}
    q.multiply(a.setFromAxisAngle(qZ,tilt));q.multiply(a.setFromAxisAngle(qX,spin));
    d.quaternion.copy(q);d.scale.set(w,h,l);d.updateMatrix();batch.mesh.setMatrixAt(batch.n,d.matrix);
-   if(color!==undefined)batch.mesh.setColorAt(batch.n,c.set(color));batch.n++;
+   if(color!==undefined)batch.mesh.setColorAt(batch.n,c.set(color));if(worn&&batch.mesh.material.userData.coat)coatApi.stamp(batch.mesh,batch.n,worn);batch.n++;
  }
  const doorCache=new Map();
  let visibleDoors=[];
@@ -310,7 +312,7 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    const lampGeo=new T.CylinderGeometry(.5,.5,1,16);lampGeo.rotateX(Math.PI/2);
    const tankGeo=loft([[-.49,.12,-.22,.09],[-.31,.32,-.35,.30],[.00,.48,-.43,.43],[.24,.43,-.35,.42],[.44,.26,-.24,.22],[.49,.14,-.11,.05]]);
    const fenderMat=automotive();fenderMat.side=T.DoubleSide;
-   bikeParts.tube=mk(cylinder,plain(0xffffff,.49,.38),maxCars*26);
+   bikeParts.tube=mk(cylinder,coated(plain(0xffffff,.49,.38),'trim'),maxCars*26);
    bikeParts.fender=mk(fenderGeo,fenderMat,maxCars*2);
    bikeParts.ring=mk(ringGeo,new T.MeshStandardMaterial({color:0xb2b6b6,roughness:.29,metalness:.74,side:T.DoubleSide}),maxCars*2);
    bikeParts.lamp=mk(lampGeo,lamp(0xe6e7dc,0xffeac1,.42),maxCars);
@@ -446,7 +448,7 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
    const visible=entries.filter(e=>e.d<=74||e.priority>0).sort((a,b)=>b.priority-a.priority||a.d-b.d||a.i-b.i).slice(0,maxCars);
    for(const {v,i} of visible){
      const index=v.id==='player-initial'?({sports:11,luxury:12,taxi:2,suv:3,van:4,'ev-suv':6,'ev-sedan':9,bus:10,tempo:7,rickshaw:8,motorcycle:5,hatchback:1}[v.type]??0):Number.isInteger(v.colorIndex)?v.colorIndex:i;const color=colors[((index%colors.length)+colors.length)%colors.length];shown++;
-     put(contact,v,0,.016,0,v.width*1.35,1,v.length*1.18);
+     worn=coatApi?.wear(v)??null;put(contact,v,0,.016,0,v.width*1.35,1,v.length*1.18);
      if(v.type==='motorcycle')motorcycle(v,color);
      else if(v.type==='bus')bus(v,color);
      else if(v.type==='tempo'||v.type==='rickshaw')threeWheeler(v,color,v.type==='tempo');

@@ -5,6 +5,7 @@ import {createCinematic,roadFinish,lightAt} from './cinematic.js';
 import {createGfx} from './gfx.js';
 import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
 import {configureReflect,reflective,renderReflection} from '/gfx-reflect.js';
+import {configurePaint,paintFrame} from '/gfx-paint.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
 import {createScatter} from '/gfx-sss.js';
 import {createSky,skyState} from '/gfx-sky.js';
@@ -31,6 +32,7 @@ const baseline=new URLSearchParams(location.search).get('profile')==='baseline';
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
 if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
 if(!baseline)configureReflect({T,gfx,renderer}); // planar reflection on wet roads and water (gfx-reflect.js)
+if(!baseline)configurePaint({T,gfx,renderer}); // vehicle paint, weathering and the reflection probe (gfx-paint.js, gfx-probe.js)
 // A sky or shadow shader that will not compile must cost only that feature: each falls back to the plain path.
 // The shadow sampler sits inside every lit material, so it is blamed only once the patches that share the
 // shader (surfaces, reflection, scatter) have had their turn and compiled themselves out.
@@ -450,6 +452,7 @@ async function possessNearby(entry,serial){
 function collectPaint(){brakeLight=headLight=null;paintMats=[];car.traverse(obj=>{if(obj.isMesh&&(obj.material?.name?.includes('Paint 1')||(currentPreset!=='sedan'&&obj.material?.map))&&!paintMats.includes(obj.material)){paintMats.push(obj.material);}});
  // Showroom finish: stronger sky reflections, glossy glass, metallic flake on the stylised SUV and van.
  car.traverse(o=>{const m=o.isMesh&&o.material;if(!m||Array.isArray(m))return;o.receiveShadow=true;o.castShadow=true;m.envMapIntensity=1.35;
+  if(m.emissive?.getHex()===0xffffff&&!m.emissiveMap)m.emissive.setHex(0); // the sedan's rims, mirrors and cabin frame are authored self-lit white with no map
   if(m.name==='Brakelight'){brakeLight=m;m.emissive.set(0xff1010);}
   if(m.name==='Headlight'){headLight=m;m.emissive.set(0xffefd1);}
   if(/^Rim/.test(m.name)){m.roughness=.23;m.metalness=.78;}
@@ -812,7 +815,7 @@ const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',')
 // What gfx-post.js (motion blur, colour grade) reads each frame. `cut` changes whenever the view is cut rather than moved.
 const postHooks={cuts:0,show:new URLSearchParams(location.search).get('gfxblur')==='show',wanted:key=>!baseline&&gfx.on(key),report:(key,info)=>gfx.report(key,info),state:()=>{const foot=!!walking?.active,inside=!!walking?.street.estate.inside||camera.position.y<-20;return{minute:clockMinutes,rain:weatherFx?.cur.rain??0,cloud:weatherFx?.cur.cloud??0,inside,cut:[postHooks.cuts,cameraMode,foot,inside,currentVehicleId,placeMode?.active?placeMode.place.id:''].join(),subject:foot||!carLoaded?null:{matrix:car.matrixWorld,size:vehicleDimensions()}};}};
 const skySys=baseline?null:createSky({T,renderer,scene,report:info=>gfx.report('sky',info)}),softShadows=baseline?null:createSoftShadows({T,renderer,scene,camera,sunlight,plain:new URLSearchParams(location.search).get('gfxshadow')==='plain',report:info=>gfx.report('shadows',info)}),sunOffset=new T.Vector3(-24,26,13);let skyLit=false,softOn=false;
-function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});if(snap&&carLoaded)paintFrame(scene,camera,{car:currentArt==='glb'?car:null,id:currentVehicleId,speed:snap.speedMps??0,position:snap.position,condition:snap.damage?.condition??100,rain:weatherFx?.cur.rain??0,terrain:placeMode?.terrain,roads:placeMode?.active?placeMode.place?.roads:null,hide:[currentArt==='glb'?car:vehicleArt],hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled&&!softOn;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR, contact shading, wet reflections':visualMode==='detail'?'Detail · adaptive sun shadows':visualMode==='low'?'PBR low · lower render resolution':'Balanced · HDR sky and adaptive shadows';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  let shadowSlot=-1,shadowRoom;
