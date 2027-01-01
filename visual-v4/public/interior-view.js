@@ -1,5 +1,6 @@
 // Draws the rooms from interiors.js and the door signs on the street. Original procedural geometry.
 import {CEILING} from './interiors.js';
+import {dress,shade} from './gfx-surface.js';
 
 function textTexture(T,text,{w=512,h=128,bg='#17222b',fg='#ffe9bd',font='bold 62px system-ui'}={}){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
@@ -14,7 +15,10 @@ function textTexture(T,text,{w=512,h=128,bg='#17222b',fg='#ffe9bd',font='bold 62
 export function createInteriorView(T,scene,layer=scene,rig=null){
  const rooms=new Map(),signs=new T.Group(),markers=new T.Group(),box=new T.BoxGeometry(1,1,1),mats=new Map();
  signs.name='venue-signs';scene.add(signs);markers.name='mapped-places';layer.add(markers);
- const mat=(color,opts={})=>{const key=color+JSON.stringify(opts);if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color,roughness:.82,metalness:0,...opts}));return mats.get(key);};
+ const mat=(color,opts={})=>{const key=color+JSON.stringify(opts);if(!mats.has(key)){const m=new T.MeshStandardMaterial({color,roughness:.82,metalness:0,...opts});mats.set(key,m);
+   // Furniture is flat colour on unit boxes: give it grain, brushed metal or a painted finish by what it is.
+   if(!opts.transparent)dress(m,opts.map?'wood':opts.metalness>.5?'metal':'plaster',{normal:.5,tile:opts.map?1.1:.9});}
+  return mats.get(key);};
  function block(group,m,x,y,z,sx,sy,sz){const mesh=new T.Mesh(box,m);mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);group.add(mesh);return mesh;}
 
  // A hanging board over each door and a mat in front of it, so doors read from across the street.
@@ -77,7 +81,10 @@ export function createInteriorView(T,scene,layer=scene,rig=null){
   const kind=built.venue.kind,trim=mat(0x3a2e26);
   const wallZ=surface('PaintedPlaster017',spec.wall,sx/2.6,1.2),wallX=surface('PaintedPlaster017',spec.wall,sz/2.6,1.2);
   const floor=WOOD_FLOOR.has(kind)?new T.MeshStandardMaterial({color:spec.floor,map:tiled(planks(),sx/2.4,sz/2.4),roughness:.62,metalness:0}):surface('Concrete048',spec.floor,sx/3,sz/3,{roughness:.9});
-  floor.color.multiplyScalar(WOOD_FLOOR.has(kind)?1.9:1.5);
+  floor.color.multiplyScalar(WOOD_FLOOR.has(kind)?1.9:1.5);if(WOOD_FLOOR.has(kind))dress(floor,'wood',{normal:.5});
+  // Contact shade where the walls meet the floor and the ceiling, for levels without the screen-space pass.
+  shade(floor,{kind:'ground',rect:[bounds.minX,bounds.minZ,bounds.maxX,bounds.maxZ],reach:.8,strength:.38});
+  for(const m of [wallZ,wallX])shade(m,{kind:'wall',base:FLOOR_Y,top:FLOOR_Y+CEILING,reach:.42,strength:.34});
   block(g,floor,cx,FLOOR_Y-.05,cz,sx+.4,.1,sz+.4);
   block(g,mat(0xf1ede2,{roughness:1}),cx,FLOOR_Y+CEILING+.05,cz,sx+.4,.1,sz+.4);
   block(g,wallZ,cx,FLOOR_Y+CEILING/2,bounds.minZ-.1,sx+.4,CEILING,.2);

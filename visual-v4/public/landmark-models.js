@@ -1,8 +1,10 @@
 // Procedural landmark models (original geometry, no external assets): Himalayan stupa, Newar pagoda, shikhara temple.
 import * as T from '/vendor/three.module.js';
+import {dress,vary} from '/gfx-surface.js';
 
-const std=(color,o={})=>new T.MeshStandardMaterial({color,roughness:.85,metalness:0,...o});
-const gold=()=>std(0xd2a62c,{roughness:.32,metalness:.8});
+// surface: which baked detail the flat colour gets (gfx-surface.js); whitewash and render unless said otherwise.
+const std=(color,{surface='plaster',...o}={})=>vary(dress(new T.MeshStandardMaterial({color,roughness:.85,metalness:0,...o}),surface),{tone:.1,damp:.35});
+const gold=()=>std(0xd2a62c,{roughness:.32,metalness:.8,surface:'metal'});
 function eyesTexture(){
  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
  g.fillStyle='#f2ead5';g.fillRect(0,0,256,256);g.fillStyle='#c9a227';g.fillRect(0,0,256,14);g.fillRect(0,242,256,14);
@@ -43,7 +45,7 @@ function stupa(R,mats,d){
 }
 
 function pagoda(W,{tiers=3},mats,d){
- const g=new T.Group(),stone=std(0xb9b0a0,{roughness:.9}),brick=new T.MeshStandardMaterial({map:mats.brick.map,normalMap:mats.brick.normalMap,color:0xc8704c,roughness:.9}),wood=std(0x3c2616),tile=std(0xb2603c,{roughness:.8}),gm=gold();d.push(stone,brick,wood,tile,gm);
+ const g=new T.Group(),stone=std(0xb9b0a0,{surface:'stone',roughness:.9}),brick=new T.MeshStandardMaterial({map:mats.brick.map,normalMap:mats.brick.normalMap,color:0xc8704c,roughness:.9}),wood=std(0x3c2616,{surface:'wood'}),tile=std(0xb2603c,{roughness:.8}),gm=gold();d.push(stone,brick,wood,tile,gm);
  let y=0;for(const k of [1.5,1.34,1.2]){const m=new T.Mesh(new T.BoxGeometry(W*k,.6,W*k),stone);m.position.y=y+.3;m.receiveShadow=m.castShadow=true;g.add(m);y+=.6;}
  const H=W*(.9+.35*tiers),coreH=H*.5,core=new T.Mesh(new T.BoxGeometry(W*.7,coreH,W*.7),brick);core.position.y=y+coreH/2;core.castShadow=true;g.add(core);
  // carved wooden doorway band on the plinth wall
@@ -59,7 +61,7 @@ function pagoda(W,{tiers=3},mats,d){
 }
 
 function shikhara(W,{gold:isGold=false},mats,d){
- const g=new T.Group(),stone=std(isGold?0xe6dcc2:0xc4a47a,{roughness:.88}),spire=isGold?gold():std(0xb89368,{roughness:.88}),gm=gold();d.push(stone,spire,gm);
+ const g=new T.Group(),stone=std(isGold?0xe6dcc2:0xc4a47a,{surface:'stone',roughness:.88}),spire=isGold?gold():std(0xb89368,{roughness:.88}),gm=gold();d.push(stone,spire,gm);
  let y=0;for(const k of [1.45,1.28,1.12]){const m=new T.Mesh(new T.BoxGeometry(W*k,.65,W*k),stone);m.position.y=y+.325;m.receiveShadow=m.castShadow=true;g.add(m);y+=.65;}
  const sh=W*.5,sanctum=new T.Mesh(new T.BoxGeometry(W*.78,sh,W*.78),stone);sanctum.position.y=y+sh/2;sanctum.castShadow=true;g.add(sanctum);y+=sh;
  const n=9,seg=W*.16;for(let i=0;i<n;i++){const t=i/n,r0=W*.46*Math.pow(1-t,.62)+W*.04,r1=W*.46*Math.pow(1-(i+1)/n,.62)+W*.04;
@@ -85,7 +87,7 @@ function dome(W,{gold:isGold=false},mats,d){
  g.userData.height=.5+W*.85;return g;
 }
 function church(W,o,mats,d){
- const g=new T.Group(),wall=std(0xcfc3ad,{roughness:.9}),roof=std(0x5f5a57,{roughness:.75}),stone=std(0xb8ae9c,{roughness:.9});d.push(wall,roof,stone);
+ const g=new T.Group(),wall=std(0xcfc3ad,{roughness:.9}),roof=std(0x5f5a57,{roughness:.75}),stone=std(0xb8ae9c,{surface:'stone',roughness:.9});d.push(wall,roof,stone);
  const nw=W*.5,nh=W*.34,nl=W,nave=new T.Mesh(new T.BoxGeometry(nw,nh,nl),wall);nave.position.y=nh/2;nave.castShadow=nave.receiveShadow=true;g.add(nave);
  const tri=new T.Shape();tri.moveTo(-nw*.56,0);tri.lineTo(nw*.56,0);tri.lineTo(0,nw*.38);tri.closePath();
  const rg=new T.ExtrudeGeometry(tri,{depth:nl*1.04,bevelEnabled:false});rg.translate(0,0,-nl*.52);const rf=new T.Mesh(rg,roof);rf.position.y=nh;rf.castShadow=true;g.add(rf);
@@ -95,7 +97,7 @@ function church(W,o,mats,d){
  g.userData.height=th+W*.5;return g;
 }
 function arch(W,o,mats,d){ // Gateway of India style: basalt arch, turrets, low wings
- const g=new T.Group(),stone=std(0xb59f6a,{roughness:.92}),dark=std(0x8c7a50,{roughness:.95});d.push(stone,dark);
+ const g=new T.Group(),stone=std(0xb59f6a,{surface:'stone',roughness:.92}),dark=std(0x8c7a50,{surface:'stone',roughness:.95});d.push(stone,dark);
  const w=W,h=W*.9,dep=W*.34,s=new T.Shape();s.moveTo(-w/2,0);s.lineTo(w/2,0);s.lineTo(w/2,h*.72);s.lineTo(-w/2,h*.72);s.closePath();
  const hole=new T.Path();const aw=w*.34;hole.moveTo(-aw,0);hole.lineTo(aw,0);hole.lineTo(aw,h*.34);hole.absarc(0,h*.34,aw,0,Math.PI,false);hole.lineTo(-aw,0);s.holes.push(hole);
  const geo=new T.ExtrudeGeometry(s,{depth:dep,bevelEnabled:false});geo.translate(0,0,-dep/2);const body=new T.Mesh(geo,stone);body.castShadow=body.receiveShadow=true;g.add(body);
@@ -121,7 +123,7 @@ function palace(W,{pink=false},mats,d){
  g.userData.height=h*1.9;return g;
 }
 function tower(W,o,mats,d){ // clock tower
- const g=new T.Group(),stone=std(0xcdbfa6,{roughness:.9}),roof=std(0x6b4a3a,{roughness:.75}),gm=gold(),face=new T.MeshStandardMaterial({color:0xffffff,roughness:.5});d.push(stone,roof,gm,face);
+ const g=new T.Group(),stone=std(0xcdbfa6,{surface:'stone',roughness:.9}),roof=std(0x6b4a3a,{roughness:.75}),gm=gold(),face=new T.MeshStandardMaterial({color:0xffffff,roughness:.5});d.push(stone,roof,gm,face);
  const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#f7f3e6';x.fillRect(0,0,128,128);x.strokeStyle='#222';x.lineWidth=5;x.beginPath();x.arc(64,64,54,0,7);x.stroke();for(let i=0;i<12;i++){const a=i/12*Math.PI*2;x.beginPath();x.moveTo(64+Math.sin(a)*46,64-Math.cos(a)*46);x.lineTo(64+Math.sin(a)*54,64-Math.cos(a)*54);x.stroke();}x.lineWidth=6;x.beginPath();x.moveTo(64,64);x.lineTo(64,28);x.stroke();x.beginPath();x.moveTo(64,64);x.lineTo(92,74);x.stroke();
  const ft=new T.CanvasTexture(c);ft.colorSpace=T.SRGBColorSpace;face.map=ft;d.push(ft);
  const bw=W*.55,bh=W*1.5,base=new T.Mesh(new T.BoxGeometry(bw*1.3,W*.3,bw*1.3),stone);base.position.y=W*.15;g.add(base);

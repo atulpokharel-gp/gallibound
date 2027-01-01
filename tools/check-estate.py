@@ -1,4 +1,8 @@
-"""Walk into buildings on Asan street: rooms, counters, a shift, buying a shop and its takings."""
+"""Walk into buildings on Asan street: rooms, counters, a shift, buying a shop and its takings.
+
+  python tools/check-estate.py [shots-dir] [address-query] [graphics-level]
+  e.g. check-estate.py shots gfx=-ao cinematic   (the same walk, to look at the rooms under other graphics settings)
+"""
 import json
 import math
 import os
@@ -13,6 +17,8 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 root = Path(__file__).resolve().parents[1]
 shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+QUERY = sys.argv[2] if len(sys.argv) > 2 else ""
+LEVEL = sys.argv[3] if len(sys.argv) > 3 else ""
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
@@ -32,7 +38,7 @@ try:
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/favicon.ico") else None)
         page.set_default_timeout(90000)
-        page.goto(f"http://127.0.0.1:{port}/", wait_until="domcontentloaded")
+        page.goto(f"http://127.0.0.1:{port}/" + ("?" + QUERY if QUERY else ""), wait_until="domcontentloaded")
 
         def shot(name):
             if shots:
@@ -107,6 +113,8 @@ try:
         def step_out():
             page.click("#start-drive")  # the start screen comes back on every load
             wait(lambda: page.evaluate("() => document.querySelector('#build-status').textContent.includes('ready')"), "city build", 90)
+            if LEVEL:
+                page.evaluate("""v => { const el = document.querySelector('#visual-quality'); el.value = v; el.dispatchEvent(new Event('change', {bubbles: true})); }""", LEVEL)
             page.locator("canvas").first.click()
             page.keyboard.press("f")
             wait(lambda: walk().get("active"), "step out of the car")

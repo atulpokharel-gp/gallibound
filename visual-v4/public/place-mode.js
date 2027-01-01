@@ -11,11 +11,18 @@ import {createTerrain} from './place-terrain.js';
 import {applyLandmarks,landmarkBoxes,mergeLandmarks} from './place-landmarks.js';
 import {buildLandmarks} from './landmark-models.js';
 import {attachRigged} from '/rigged.js';
+import {aoMode} from '/gfx-ao.js';
 
 // Reuse a small set of rigged models across places. Their geometry is shared with Asan.
 function pedestrianView(){
  const group=new T.Group(),slots=[];
  const shirts=[0x417a82,0xb85643,0xe1a94b,0x51725b,0x765589,0x34567b];
+ // A soft patch under each walker, for levels without screen-space occlusion (gfx-ao.js); with it, their feet
+ // are shaded by the pass and this stays hidden so the ground is not darkened twice.
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d'),fade=ctx.createRadialGradient(32,32,0,32,32,32);
+ fade.addColorStop(0,'rgba(0,0,0,.43)');fade.addColorStop(.52,'rgba(0,0,0,.23)');fade.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
+ const BLOBS=32,blobs=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}),BLOBS),spot=new T.Object3D();
+ blobs.count=0;blobs.frustumCulled=false;blobs.name='walker-contact';group.add(blobs);spot.scale.set(.64,1,.57);
  function update(people,player,terrain,dt,budget){
   const distance=a=>Math.hypot(a.x-player.x,a.z-player.z);
   const visible=people.filter(a=>distance(a)<42).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
@@ -23,7 +30,7 @@ function pedestrianView(){
    const mesh=new T.Group();group.add(mesh);
    slots.push({mesh,rig:attachRigged(mesh,slots.length%2?'female':'male')});
   }
-  let ready=0;
+  let ready=0,shaded=0;const contact=aoMode()==='contact';
   slots.forEach((slot,i)=>{
    const {mesh,rig}=slot,a=visible[i];
    mesh.visible=!!a;if(!a)return;
@@ -35,8 +42,10 @@ function pedestrianView(){
      mesh.scale.setScalar(.96+.02*(a.colorIndex%5));slot.id=a.id;
     }
     rig.update(dt,a.speed);ready++;
+    if(contact&&shaded<BLOBS){spot.position.set(a.x,mesh.position.y-.028,a.z);spot.updateMatrix();blobs.setMatrixAt(shaded++,spot.matrix);}
    }
   });
+  blobs.count=shaded;blobs.instanceMatrix.needsUpdate=true;
   return ready;
  }
  return {group,update};
