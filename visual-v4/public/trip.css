@@ -1,0 +1,16 @@
+/* Scenario tracker, doorway prompt and save panel (trip.js). */
+#trip-tracker{position:absolute;z-index:3;top:calc(var(--edge) + 60px);left:var(--edge);display:grid;gap:2px;max-width:min(290px,62vw);padding:9px 12px;border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;background:#0b161fd9;font-size:13px;pointer-events:none}
+#trip-tracker[hidden],#trip-prompt[hidden]{display:none}
+#trip-tracker small{font-size:10px;font-weight:750;letter-spacing:.14em;color:var(--gold)}
+#trip-tracker span{color:#cbdce6;font-size:12px}
+body:has(#mission-tracker:not([hidden])) #trip-tracker{top:calc(var(--edge) + 136px)}
+body:has(#wanted:not([hidden])) #trip-tracker{top:calc(var(--edge) + 215px)}
+body:has(#wanted:not([hidden])):has(#mission-tracker:not([hidden])) #trip-tracker{top:calc(var(--edge) + 291px)}
+body:has(#thamel-dialog) #trip-tracker,body:has(#boot-status[open]) #trip-tracker{display:none}
+#trip-prompt{position:fixed;left:50%;bottom:21vh;transform:translateX(-50%);z-index:35;padding:7px 14px;border-radius:999px;background:#10191fdd;color:#fff2d5;border:1px solid #ffc16199;font:600 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+#trip-panel{display:grid;gap:6px;margin-bottom:12px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px}
+#trip-panel small{color:#cbdce6}
+@media (max-width:760px),(pointer:coarse){
+ #trip-tracker{top:auto;bottom:calc(var(--floor) + 190px);font-size:12px}
+ body:has(#mission-tracker:not([hidden])) #trip-tracker{top:auto;bottom:calc(var(--floor) + 262px)}
+}

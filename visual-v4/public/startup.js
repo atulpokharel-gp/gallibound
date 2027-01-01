@@ -12,7 +12,7 @@ try{
   if(prior&&!$('setup-name').value)$('setup-name').value=prior;
   sessionStorage.removeItem('gb-thamel-name');
 }catch{}
-$('thamel-start').onclick=()=>{try{sessionStorage.setItem('gb-thamel-name',$('setup-name').value)}catch{}};
+$('thamel-start').onclick=$('scenario-start').onclick=()=>{try{sessionStorage.setItem('gb-thamel-name',$('setup-name').value)}catch{}};
 screen.removeAttribute('open');
 screen.showModal();
 $('boot-title').focus({preventScroll:true});
