@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stepWear,seedOf,finishOf,offRoad,parsePaint,coatBaker,WEAR,FINISHES,PARTS} from '../public/gfx-paint.js';
-import {faceAt,probeBlend,probeWeight,probeLod,PROBE} from '../public/gfx-probe.js';
+import {faceAt,probeBlend,roundDue,probeWeight,probeLod,PROBE} from '../public/gfx-probe.js';
 import {FEATURES,createGfx} from '../public/gfx.js';
 
 const clean={dust:0,mud:0,wet:0};
@@ -103,6 +103,13 @@ test('the probe draws all six faces every round, one a step',()=>{
   const faces=[];for(let i=0;i<6;i++){const f=faceAt(start+i);faces.push(f.face);assert.equal(f.last,i===5);}
   assert.deepEqual([...faces].sort(),[0,1,2,3,4,5]);
  }
+});
+
+test('a parked vehicle redraws its probe now and then, a moving one every stride',()=>{
+ assert.equal(roundDue(0,200),false);
+ assert.equal(roundDue(PROBE.stride*.9,PROBE.restMs*.9),false);
+ assert.equal(roundDue(PROBE.stride,10),true);
+ assert.equal(roundDue(0,PROBE.restMs),true);
 });
 
 test('the newest round eases in over the time a round takes',()=>{

@@ -1,7 +1,8 @@
 // A moving environment probe for vehicles ('probe' in gfx.js): a small cube map drawn from the player's car, one
 // face a frame, so paint, glass and chrome reflect the buildings, lamps and sky the car is actually next to.
 //   configureProbe({T,gfx,renderer})              once, from drive.js
-//   renderProbe(scene,{position,hide,camera,hdr}) every frame, before the frame's own scene render
+//   renderProbe(scene,{position,hide,camera,hdr}) every frame, before the frame's own scene render; it draws a face
+//                                                 only while a round is under way (see roundDue)
 //   PROBE_HEAD, probeSample(...)                  GLSL the vehicle shaders in gfx-paint.js splice in
 // Faces are drawn into a back buffer and swapped in when a round is complete, so the six never show the street
 // at different moments; the shaders then ease from the round before to the new one over the time a round takes,
@@ -10,13 +11,16 @@
 // in place of one textureLod; on lacquer and glass, which read the top mips, the two look alike. Away from the
 // probe, or with the feature off, the shaders keep the sky reflection they had.
 // No Three.js import: configureProbe is handed it, which keeps the schedule below testable in node.
-export const PROBE={size:128,near:.3,far:110,height:1.05,radius:18,reach:60,jump:22,small:.6,slowMs:2.6,fastMs:1.4,maxEvery:4};
+export const PROBE={size:128,near:.3,far:100,height:1.05,radius:18,reach:60,jump:22,stride:1.5,restMs:1500,small:.6,slowMs:2.6,fastMs:1.4,maxEvery:4};
 
 // ---- Pure ----
 // Which face to draw next: the four walls, then the sky and the road. step counts faces drawn since the probe
 // started. Returns {face, last}: face is the cube face index (+x,-x,+y,-y,+z,-z), last marks the end of a round.
 const ROUND=[0,1,4,5,2,3];
 export function faceAt(step){const k=((step%6)+6)%6;return {face:ROUND[k],last:k===5};}
+// Is a new round due? One starts when the vehicle has moved `stride` metres since the last began, or, standing
+// still, every `restMs` (traffic passes, the light changes). A parked car therefore costs next to nothing.
+export function roundDue(movedMetres,sinceLastMs){return movedMetres>=PROBE.stride||sinceLastMs>=PROBE.restMs;}
 // How far the shaders have eased from the round before to the newest one: 0 at the swap, 1 a round's length later.
 export function probeBlend(sinceSwapMs,roundMs){return roundMs>0?Math.max(0,Math.min(1,sinceSwapMs/roundMs)):1;}
 // How strongly a point at `dist` metres from the probe reads it: full near the car, none past the radius.
@@ -33,10 +37,11 @@ vec3 prbScene(vec3 c){
  if(prbB.y<.5)return c;
  c=mix(c*.0773993808,pow(c*.9478672986+.0521327014,vec3(2.4)),step(.04045,c));
  if(prbB.y<1.5)return c;
- c=clamp(inverse(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602))*c,0.,.98);
+ // (the two matrices are the inverses of the ones in Three's ACES chunk, worked out ahead)
+ c=clamp(mat3(.643038,.059269,.005962,.311187,.931436,.063929,.045775,.009295,.930118)*c,0.,.98);
  vec3 gA=.983729*c-1.,gB=.432951*c-.0245786,gC=.238081*c+.000090537;
  c=(-gB-sqrt(max(gB*gB-4.*gA*gC,0.)))/(2.*gA);
- return max(inverse(mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777))*c,0.)*prbB.z;
+ return max(mat3(1.764741,-.147028,-.036337,-.675778,1.160252,-.162436,-.088963,-.013224,1.198773)*c,0.)*prbB.z;
 }
 vec3 prbRead(vec3 view,vec3 n,float rough){
  vec3 r=normalize(mix(reflect(view,n),n,rough*rough));float l=min(prbB.x,max(0.,rough*1.15*prbB.x-.15));
@@ -66,7 +71,7 @@ function release(){for(const t of S.targets)t?.dispose();S.targets=[null,null,nu
 function fail(why,err){if(S.broken)return;S.broken=why;console.warn('Reflection probe unavailable: '+why,err??'');release();for(const fn of S.listeners)fn();say(true);}
 function say(force=false){
  if(!force&&performance.now()-S.saidAt<400)return;
- const on=live(),info={ready:on&&S.filled,size:on?PROBE.size:undefined,buffer:on&&S.targets[0]?['scene light','canvas sRGB','canvas ACES'][S.code]:undefined,every:on?S.every:undefined,ms:on&&S.frames>12?Math.round(S.ms*100)/100:undefined,round:on&&S.frames>12?Math.round(S.roundMs):undefined,calls:on?S.calls:undefined,tris:on?S.tris:undefined,hidden:on?S.hidden.length:undefined,strength:on?Math.round(S.strength*100)/100:undefined,why:S.broken||undefined};
+ const on=live(),info={ready:on&&S.filled,size:on?PROBE.size:undefined,buffer:on&&S.targets[0]?['scene light','canvas sRGB','canvas ACES'][S.code]:undefined,every:on?S.every:undefined,rounds:on?S.rounds:undefined,ms:on&&S.frames>12?Math.round(S.ms*100)/100:undefined,round:on&&S.frames>12?Math.round(S.roundMs):undefined,calls:on?S.calls:undefined,tris:on?S.tris:undefined,hidden:on?S.hidden.length:undefined,strength:on?Math.round(S.strength*100)/100:undefined,why:S.broken||undefined};
  const key=JSON.stringify(info),now=performance.now();
  S.saidAt=now;if(key!==S.said){S.said=key;S.gfx.report('probe',info);}
 }
@@ -78,7 +83,7 @@ export function probeHold(hold){if(S)S.hold=!!hold;}
 export function configureProbe({T,gfx,renderer}){
  if(S)return;
  const rig=new T.CubeCamera(PROBE.near,PROBE.far,null);rig.coordinateSystem=renderer.coordinateSystem;rig.updateCoordinateSystem();
- S={T,gfx,renderer,rig,broken:'',hold:false,targets:[null,null,null],swapAt:0,span:0,code:0,step:0,filled:false,strength:0,every:1,base:1,wait:0,ms:0,frames:0,roundMs:0,roundAt:0,calls:0,tris:0,last:0,hidden:[],scanned:-1e9,children:-1,said:'',saidAt:-1e9,saidReady:null,listeners:new Set(),
+ S={T,gfx,renderer,rig,broken:'',hold:false,targets:[null,null,null],swapAt:0,span:0,rounds:0,code:0,step:0,filled:false,strength:0,every:1,base:1,wait:0,ms:0,frames:0,roundMs:0,roundAt:0,calls:0,tris:0,last:0,hidden:[],scanned:-1e9,children:-1,said:'',saidAt:-1e9,saidReady:null,listeners:new Set(),
   at:new T.Vector3(),centre:new T.Vector3(),
   shared:{prbMap:{value:null},prbPrev:{value:null},prbT:{value:1},prbA:{value:new T.Vector4()},prbB:{value:new T.Vector4(0,0,1,PROBE.radius)}}};
  gfx.onLevel(()=>{if(!live())release();say(true);});
@@ -141,10 +146,13 @@ export function renderProbe(scene,{position=null,hide=[],camera=null,hdr=false}=
   A.set(S.centre.x,S.centre.y,S.centre.z,S.filled?(S.strength=Math.min(1,S.strength+dt*2.5)):0);
   S.shared.prbB.value.set(S.shared.prbB.value.x,code,.6/S.renderer.toneMappingExposure,PROBE.radius);S.shared.prbT.value=probeBlend(now-S.swapAt,S.span);
   if(++S.wait<S.every&&S.filled){say();return;}
-  S.wait=0;
   const r=S.renderer,rig=S.rig,back=S.targets[2],{face,last}=faceAt(S.step);
   // One position for the whole round: where the vehicle was when the round began.
-  if(faceAt(S.step-1).last||S.step===0){rig.position.copy(S.at);rig.updateMatrixWorld(true);S.roundAt=now;}
+  if(faceAt(S.step-1).last||S.step===0){
+   if(S.filled&&!roundDue(rig.position.distanceTo(S.at),now-S.roundAt)){say();return;}
+   rig.position.copy(S.at);rig.updateMatrixWorld(true);S.roundAt=now;
+  }
+  S.wait=0;
   scan(scene,now);
   const t0=performance.now(),saved={target:r.getRenderTarget(),face:r.getActiveCubeFace(),mip:r.getActiveMipmapLevel(),auto:r.shadowMap.autoUpdate,needs:r.shadowMap.needsUpdate,xr:r.xr.enabled,world:scene.matrixWorldAutoUpdate},off=[];
   for(const o of S.hidden)if(o.visible){o.visible=false;off.push(o);}
@@ -164,7 +172,7 @@ export function renderProbe(scene,{position=null,hide=[],camera=null,hdr=false}=
   if(last){
    const [cur,prev]=S.targets;S.targets=[back,cur,prev];S.centre.copy(rig.position);
    S.shared.prbMap.value=back.texture;S.shared.prbPrev.value=S.filled?cur.texture:back.texture; // nothing to ease from the first time
-   S.swapAt=now;S.span=Math.min(1000,now-S.roundAt);S.shared.prbT.value=S.filled?0:1;
+   S.swapAt=now;S.span=Math.min(1000,now-S.roundAt);S.rounds++;S.shared.prbT.value=S.filled?0:1;
    if(!S.filled){S.filled=true;A.set(S.centre.x,S.centre.y,S.centre.z,0);S.saidAt=-1e9;}
    S.roundMs+=(now-S.roundAt-S.roundMs)*(S.frames>12?.2:1);
   }
