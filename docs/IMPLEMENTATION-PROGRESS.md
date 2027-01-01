@@ -41,17 +41,17 @@ Shared-file edits, all small:
 - `visual-v4/public/frame-profiler.js`: `begin()` stands back while the overlay holds the one GPU timer query WebGL allows.
 - `visual-v4/serve.mjs`: two routes, for the module and its stylesheet.
 
-## In progress on other branches
+## Merged into `aaa-upgrade` in cycle 1
 
-Not merged, not verified here. Listed so nobody starts the same work twice.
+All four branches are merged on `aaa-upgrade` (not on `main`, not deployed). After the last merge: unit tests pass except the one known failure, `tools/check-estate.py` passes, and `tools/check-milestone.py` passes 20 of 20 steps.
 
-| Branch | Work |
-| --- | --- |
-| `aaa-paint` | Car paint: clearcoat, metallic flakes, dirt, rain beads. A dynamic reflection probe. |
-| `aaa-road` | Road surfaces: parallax, cracks, potholes, puddles with ripples, wetness that builds and dries. |
-| `aaa-milestone` | "Thamel After Rain", a playable sequence. |
+| Branch | Work | Known gaps |
+| --- | --- | --- |
+| `aaa-road` | Potholes and heaves drawn and felt by the player's wheels from one height function (`road-relief.js`); cracks, patches, stains, parallax (`gfx-road.js`); wetness that builds and dries; puddles, rain rings, wheel spray; tyre marks; grip loss in standing water. | Traffic does not react to potholes. Low and Balanced draw water only in potholes. No wheelspin marks. Speckle along the road edge at night in Thamel. |
+| `aaa-paint` | Solid, metallic and pearl paint with flakes; dust, mud, chips and rain beads from real state (`gfx-paint.js`); a cube probe at the player's car (`gfx-probe.js`). | No screen-space reflections. Traffic glass is opaque. Multiplayer cars are not coated. Chips are not placed at the impact. |
+| `aaa-milestone` | `?scenario=thamel-after-rain`: ignition, a clock that runs into night, the Loom gate, the lane with shared wallet and memory, and a save that restores the car, clock, money, purchases and errand (`scenario.js`, `trip.js`, `tools/check-milestone.py`). | The Loom gate exists only in the scenario and has no collision. Entering the lane is a scene cut. Vendors have no stalls. Traffic queues behind a parked player car. |
 
-When these merge, run the profiler on each before and after. A reflection probe will show up under "reflections" in the pass split, next to the mirror; see the warning about scene passes in the budget.
+Found and not fixed: building colliders intrude into Amrit Marg near (33, 25) and (77, -90); mapped districts show real business names from the map on doors, which the project rules forbid.
 
 ## Not started
 
@@ -72,7 +72,7 @@ The large missing pieces, in the order the roadmap recommends starting them:
 
 The next session should start with these, in this order. Each is small enough to finish and measure in one sitting.
 
-1. **Merge order.** Merge `aaa-audit` first: it touches shared files least and gives the other three a way to be measured. Then `aaa-road`, `aaa-paint`, `aaa-milestone`, running `python tools/check-gfx.py <dir> --place kathmandu-thamel --level detail --uncapped --profile --query weather=clear` before and after each.
+1. **Merges are done** (audit, road, paint, milestone, in that order). Re-measure the merged build on a quiet machine with `--profile`.
 2. **Stop mirroring water nobody can see.** In Thamel and mapped Asan the planar mirror runs in `water` mode on a dry day from the spawn point, redrawing about 260 draw calls and half a million triangles for a pond that is not in view. `nearestWater()` in `gfx-reflect.js` accepts any pond within 130 m whose bounding sphere touches the view frustum; it does not know that buildings hide it. It should require the water to have been drawn to the screen (a short occlusion query on the pond's own mesh, or a much shorter reach in built-up districts). This is the cheapest large win found. It was not changed in this cycle because `aaa-road` is changing wetness and puddles at the same time and may be editing the same file.
 3. **Compile shaders without blocking.** The first switch to Detail or Cinematic froze the page for 18 to 20 seconds in the measurements (under load; the number of shader programs roughly doubles). Three's `renderer.compileAsync(scene, camera)` before the switch takes effect, behind a short notice, is the first thing to try. The mirror already warms its own programs a few milliseconds at a time (`gfx-reflect.js`); the same idea applies.
 4. **Shrink the character textures.** The two bodies ship 2048 px colour, normal and roughness maps per part, about 21 MB each on the GPU once mipmapped. Resize to 1024 px at load for Low and Balanced at least, and measure memory with the overlay. The source files live in `visual-v3/public/assets/`.
