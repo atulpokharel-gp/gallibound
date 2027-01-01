@@ -3,8 +3,8 @@
 Pick a place in the menu (**Place** dropdown, or open `/?place=<id>`). The car, Rapier physics, damage, sound and camera are the normal V4 ones; places use their own traffic, pedestrians and ground surface.
 `Respawn elsewhere` moves the car to another clear road spawn in the same place. Choosing **Asan street** returns to the original hand-built street with its traffic and pedestrians.
 
-## Mapped areas (31)
-Nepal: Thamel, Basantapur Durbar Sq., Boudhanath, New Road (Kathmandu); Patan Durbar Sq.; Bhaktapur Durbar Sq.; Lakeside and Mahendra Pul (Pokhara); Butwal; Janakpur; Biratnagar; Sauraha (Chitwan).
+## Mapped areas (32)
+Nepal: Asan Bazaar (the real market square and its lanes), Thamel, Basantapur Durbar Sq., Boudhanath, New Road (Kathmandu); Patan Durbar Sq.; Bhaktapur Durbar Sq.; Lakeside and Mahendra Pul (Pokhara); Butwal; Janakpur; Biratnagar; Sauraha (Chitwan).
 
 Far-Western Nepal includes Dhangadhi, Mahendranagar, Amargadhi, Dipayal Silgadhi, Mangalsen, Martadi, Chainpur, Gothalapani and Khalanga. See [the driving circuit](WORLD.md) for the route.
 
@@ -18,6 +18,14 @@ Thamel spans 1,000 × 1,000 m. Each other district spans 560 × 560 m. All use O
 ![In-game view south along Kanti Path](../docs/thamel-kanti-path.jpg)
 
 The local road centreline anchors the scene. The gate, plaza, fences, lamps, street furniture and vegetation are original approximations based on the October 2023 panorama supplied for reference. The plaza and boundary walls have collision shapes. A green bus shares the road with ordinary traffic. The bus schedule, traffic, building dimensions and interiors are fictional. Google imagery is not part of the game.
+
+## Street details
+
+Each mapped district and Pipal Danda has a palette, local trades and a shopfront style. Look for woodwork in Patan, balconies in Lakeside and timber eaves in the Far-Western hills. Banners hang from street lamps. The shops are fictional scenery. The markers on the map show which businesses you can enter.
+
+Nearby signs, rails, textiles, lamps and ledges share geometry or textures. The game checks nearby grid cells after six metres of movement or a change in detail level. Low graphics reduces the distance for shop fittings from 87 to 48 metres and skips fine carving and textile displays. The same setting kicks in automatically under sustained frame pressure.
+
+To check the routes in headless Chrome, install Python Playwright and run `python tools/check-graphics.py` from the repository root with `DISTRICT_TOUR=1`. This also checks wet roads, night lighting and walking.
 
 ## Thamel after dark
 
@@ -36,7 +44,7 @@ To rebuild from the project root, run `node tools/build-places.mjs kathmandu-tha
 
 ## Traffic and pedestrians
 
-All 31 mapped areas generate routes from the local map. Cars follow left-side lanes and marked one-way directions, slow for bends, wet roads, walkers and other vehicles, and use the same vehicle collision system as the Asan fleet. They can turn back onto an available opposite lane or stop at route ends. Off-camera vehicles are recycled. People use paths and clear road shoulders, turn back at obstacles and pause for vehicles. Residents stop to talk and remember the vehicle you drove, speeding and reported impacts. The minimap shows vehicles in amber and walkers in green.
+All 32 mapped areas generate routes from the local map. Cars follow left-side lanes and marked one-way directions, slow for bends, wet roads, walkers and other vehicles, and use the same vehicle collision system as the Asan fleet. They can turn back onto an available opposite lane or stop at route ends. Off-camera vehicles are recycled. People use paths and clear road shoulders, turn back at obstacles and pause for vehicles. Residents stop to talk and remember the vehicle you drove, speeding and reported impacts. The minimap shows vehicles in amber and walkers in green.
 
 Most districts allow 16 vehicles and 28 pedestrians by day, with fewer at night. Thamel simulates up to 36 walkers by day and 42 at night. The renderer animates up to ten nearby Thamel characters within 42 m and reduces the budget under load. Changing place, resetting or respawning clears the local population around the spawn. The Asan population stays separate. The journal persists across travel. A personal mission contact can join a smaller crowd off camera.
 
@@ -69,8 +77,9 @@ Run `node tools/build-terrain.mjs` from the project root to regenerate `visual-v
 
 Models are original procedural geometry (`landmark-models.js`); placement is pure maths (`place-landmarks.js`). Types: **stupa**, Newar **pagoda**, **shikhara** temple, mosque/gurdwara **dome**, **church**, gateway **arch**, **palace** facade, clock **tower**.
 
-- **Curated sites** (approximate coordinates): Boudhanath Stupa, Maju Deval, Nyatapola, Vatsala, Krishna Mandir (Patan), Janaki Mandir, Kashi Vishwanath, Gateway of India, Hawa Mahal, City Palace Udaipur, Sis Ganj Sahib, The Asiatic Society, St Patrick's Church, Ghantaghar.
+- **Curated sites** (12, each at the centre of its OpenStreetMap element): Boudhanath Stupa, Maju Deval, Nyatapola, Vatsala, Krishna Mandir (Patan), Janaki Mandir, Kashi Vishwanath, Gateway of India, Hawa Mahal, City Palace Udaipur, Sis Ganj Sahib, The Asiatic Society. `node tools/check-alignment.mjs` measures how far each sits from its mapped position. The first run found seven of fourteen 40-360 m out; they were moved. Ghantaghar and St Patrick's Church turned out to stand outside the New Road and MG Road squares and are no longer drawn there.
 - **OSM-derived sites**: `tools/build-landmarks.mjs` queries places of worship, temple/mosque/church buildings and named towers in each map and writes `data/geo/places/landmarks.json` (ODbL). Up to 3 per map, religion decides the model (Hindu/Jain: pagoda in the Kathmandu Valley, shikhara elsewhere; Buddhist: stupa or pagoda; Muslim and Sikh: dome; Christian: church). Statues, trees, water spouts and unnamed wayside points are filtered out.
 - Each point snaps to the nearest OSM footprint within 22 m or stands free, mapped buildings under it are removed so nothing is drawn twice, and it is never grown over a road. Collision: stupa is an octagon of two boxes, everything else one box.
-- Coverage is limited by OSM: 18 of 31 maps have at least one landmark. Maps with no mapped worship place or monument in their 560 m square (Pokhara, Chitwan, most of the Far West, Darjeeling, Agra Taj Ganj) have none, and I did not invent any. Mapping a site in OSM and re-running the tool adds it.
-- Not verified one by one: curated coordinates are approximate, sizes are nominal, and OSM names are shown as mapped.
+- Coverage is limited by OSM: 19 of 32 maps have at least one landmark. Maps with no mapped worship place or monument in their 560 m square (Pokhara, Chitwan, most of the Far West, Darjeeling, Agra Taj Ganj) have none, and I did not invent any. Mapping a site in OSM and re-running the tool adds it.
+- Curated positions now match OpenStreetMap; that is agreement with the map, not a survey. Sizes are nominal and OSM names are shown as mapped.
+- **Named places**: up to 12 real hotels, clinics, eateries, banks, shops and garages per district carry their mapped name on a door you can walk through. See [docs/ECONOMY.md](../docs/ECONOMY.md).

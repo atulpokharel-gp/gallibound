@@ -295,5 +295,5 @@ export function createWalkWorld(place,terrain,boxes,streetProps=[]){
    eye.set(focus.x+dx*k,focus.y+dy*k,focus.z+dz*k);break;
   }
  }
- return {district,limits,height,nearby,adjustCamera};
+ return {place:place.id,streets:[...(place.roads??[]),...(place.paths??[])],district,limits,height,nearby,adjustCamera};
 }

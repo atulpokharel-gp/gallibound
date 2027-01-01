@@ -1,0 +1,12 @@
+world 282912
+road 114
+shade 198
+hat 1536
+actor0 7536
+actor1 7896
+actor2 7536
+actor3 7896
+dance0 6186
+dance1 6546
+dance2 6186
+dance3 6546

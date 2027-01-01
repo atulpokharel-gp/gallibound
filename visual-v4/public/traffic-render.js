@@ -1,5 +1,7 @@
 import * as T from '/vendor/three.module.js';
 const colors=[0x904b37,0xe0d8be,0xd6a22e,0x325a70,0xdee0da,0x733c3c,0x356b78,0x267a52,0xb99142,0xe5e2db,0x42617d,0xb83d33,0x252f3d,0x8c9995,0xb46e36];
+// Paint detail comes from gfx-surface.js. Loaded on demand so this module still works on its own (tests, no renderer).
+const surface=import('/gfx-surface.js').catch(()=>null);
 export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  const box=new T.BoxGeometry(1,1,1);
  function profileGeometry(points,bevel=.025){const shape=new T.Shape();shape.moveTo(...points[0]);for(const p of points.slice(1))shape.lineTo(...p);shape.closePath();const g=new T.ExtrudeGeometry(shape,{depth:1-2*bevel,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:bevel,bevelThickness:bevel,curveSegments:1});g.translate(0,0,-.5+bevel);g.rotateY(-Math.PI/2);g.computeVertexNormals();return g;}
@@ -71,7 +73,7 @@ export function createTrafficRenderer(scene,maxCars=18,vehicleParent=scene){
  const mk=(geometry,material,n)=>{const mesh=new T.InstancedMesh(geometry,material,n);mesh.count=0;mesh.frustumCulled=false;vehicleParent.add(mesh);return {mesh,n:0};};
  const plain=(color,roughness=.7,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
  // Material-batched detail: all vehicle types use the same small set of draw calls.
- const automotive=()=>new T.MeshPhysicalMaterial({color:0xffffff,roughness:.255,metalness:.39,clearcoat:.92,clearcoatRoughness:.13,envMapIntensity:1.28});
+ const automotive=()=>{const m=new T.MeshPhysicalMaterial({color:0xffffff,roughness:.255,metalness:.39,clearcoat:.92,clearcoatRoughness:.13,envMapIntensity:1.28});surface.then(s=>s?.dress(m,'paint',{space:'local'}));return m;};
  const glassMat=new T.MeshPhysicalMaterial({color:0x263e4a,roughness:.095,metalness:.32,envMapIntensity:1.4,clearcoat:.9,clearcoatRoughness:.10});
  const lamp=(color,emissive,intensity)=>new T.MeshStandardMaterial({color,roughness:.18,metalness:.2,emissive,emissiveIntensity:intensity});
  const paint=mk(bodyGeo,automotive(),maxCars*4),utility=mk(utilityGeo,automotive(),maxCars*2),

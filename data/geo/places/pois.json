@@ -1,0 +1,2221 @@
+{
+ "schemaVersion": 1,
+ "attribution": "© OpenStreetMap contributors, ODbL 1.0",
+ "note": "Names and positions as mapped in OpenStreetMap. Interiors in the game are generic and not affiliated with these businesses.",
+ "pois": {
+  "kathmandu-thamel": [
+   {
+    "id": "n8310614953",
+    "name": "Aryatara Kathmandu Hotel (Thamel)",
+    "kind": "hotel",
+    "x": 216.7,
+    "z": -71.7,
+    "osm": "node/8310614953"
+   },
+   {
+    "id": "n13758410901",
+    "name": "Devo Boutique Hotel (Thamel)",
+    "kind": "hotel",
+    "x": 28.6,
+    "z": -181.6,
+    "osm": "node/13758410901"
+   },
+   {
+    "id": "n8696013286",
+    "name": "Everland Kathmandu Hotel (Thamel)",
+    "kind": "hotel",
+    "x": 189,
+    "z": -53.9,
+    "osm": "node/8696013286"
+   },
+   {
+    "id": "n4711724128",
+    "name": "BS Motor Bike",
+    "kind": "garage",
+    "x": -75.5,
+    "z": 30.3,
+    "osm": "node/4711724128"
+   },
+   {
+    "id": "n3331617443",
+    "name": "Himalayan Java 2",
+    "kind": "cafe",
+    "x": 157.3,
+    "z": 137.8,
+    "osm": "node/3331617443"
+   },
+   {
+    "id": "n4323272189",
+    "name": "Mahabir Dai's Restaurant",
+    "kind": "cafe",
+    "x": -129.7,
+    "z": 39.4,
+    "osm": "node/4323272189"
+   },
+   {
+    "id": "n2705273551",
+    "name": "Nepal Connection Restaurant",
+    "kind": "cafe",
+    "x": -158.8,
+    "z": 35.1,
+    "osm": "node/2705273551"
+   },
+   {
+    "id": "n12662521501",
+    "name": "Ocean Trekking Gear",
+    "kind": "tailor",
+    "x": -114.3,
+    "z": 91.8,
+    "osm": "node/12662521501"
+   },
+   {
+    "id": "n5230700721",
+    "name": "Trekking In Nepal",
+    "kind": "shop",
+    "x": -186,
+    "z": -211.1,
+    "osm": "node/5230700721"
+   },
+   {
+    "id": "n10690177505",
+    "name": "Adventure Glacier Treks & Expedition",
+    "kind": "shop",
+    "x": -232,
+    "z": -216,
+    "osm": "node/10690177505"
+   },
+   {
+    "id": "n8699943037",
+    "name": "Akira Pharmacy",
+    "kind": "clinic",
+    "x": -44,
+    "z": 32.7,
+    "osm": "node/8699943037"
+   },
+   {
+    "id": "w206081045",
+    "name": "Alpine Exodus Pvt. Ltd.",
+    "kind": "shop",
+    "x": -185,
+    "z": -124.6,
+    "osm": "way/206081045"
+   }
+  ],
+  "kathmandu-durbar": [
+   {
+    "id": "n4099201703",
+    "name": "Hare Ram Hare Krishna building",
+    "kind": "cafe",
+    "x": 59.9,
+    "z": 246.8,
+    "osm": "node/4099201703"
+   },
+   {
+    "id": "n4695552092",
+    "name": "Nepal SBI Bank Ltd., Newroad Branch",
+    "kind": "bank",
+    "x": 203.6,
+    "z": 220.6,
+    "osm": "node/4695552092"
+   },
+   {
+    "id": "n12857252084",
+    "name": "Suju's Snacks Station",
+    "kind": "cafe",
+    "x": 150.5,
+    "z": 249.2,
+    "osm": "node/12857252084"
+   },
+   {
+    "id": "w135742439",
+    "name": "Bishal Bazaar",
+    "kind": "shop",
+    "x": 244.2,
+    "z": 48.6,
+    "osm": "way/135742439"
+   },
+   {
+    "id": "n5878337985",
+    "name": "Galli Cafe",
+    "kind": "cafe",
+    "x": -26.5,
+    "z": 150.2,
+    "osm": "node/5878337985"
+   },
+   {
+    "id": "w226981339",
+    "name": "Kathmandu JanaSwastha",
+    "kind": "clinic",
+    "x": 140.6,
+    "z": -15.1,
+    "osm": "way/226981339"
+   },
+   {
+    "id": "n2083722003",
+    "name": "Lovely Saving and Credit Cooperative",
+    "kind": "bank",
+    "x": 68.5,
+    "z": 134.2,
+    "osm": "node/2083722003"
+   },
+   {
+    "id": "n3164871678",
+    "name": "Nepal Tea House",
+    "kind": "shop",
+    "x": 146.8,
+    "z": 135.3,
+    "osm": "node/3164871678"
+   },
+   {
+    "id": "n2083743561",
+    "name": "JGO Free Health Clinic",
+    "kind": "clinic",
+    "x": -72.3,
+    "z": 24.1,
+    "osm": "node/2083743561"
+   },
+   {
+    "id": "n4776880904",
+    "name": "Nasah Shristi Kala",
+    "kind": "shop",
+    "x": -189.5,
+    "z": -218.5,
+    "osm": "node/4776880904"
+   },
+   {
+    "id": "n2083711667",
+    "name": "Wellness Health Pathology",
+    "kind": "clinic",
+    "x": 207.7,
+    "z": -109.8,
+    "osm": "node/2083711667"
+   },
+   {
+    "id": "n2083721962",
+    "name": "Cashmeere Pashmeena House",
+    "kind": "tailor",
+    "x": 116.6,
+    "z": 103.4,
+    "osm": "node/2083721962"
+   }
+  ],
+  "kathmandu-boudha": [
+   {
+    "id": "n6645362885",
+    "name": "Hotel Little Buddha Inn",
+    "kind": "hotel",
+    "x": 75.7,
+    "z": 2.8,
+    "osm": "node/6645362885"
+   },
+   {
+    "id": "n9612382950",
+    "name": "Ageno Thakali & Momo Station",
+    "kind": "cafe",
+    "x": -176.9,
+    "z": 134.9,
+    "osm": "node/9612382950"
+   },
+   {
+    "id": "n4537066892",
+    "name": "China Hospital (P) Ltd.",
+    "kind": "clinic",
+    "x": 21.3,
+    "z": 114.6,
+    "osm": "node/4537066892"
+   },
+   {
+    "id": "n3877763479",
+    "name": "Kunzom",
+    "kind": "hotel",
+    "x": 58.3,
+    "z": 32.8,
+    "osm": "node/3877763479"
+   },
+   {
+    "id": "n2297964825",
+    "name": "Roadhouse Cafe",
+    "kind": "cafe",
+    "x": -2.8,
+    "z": 65.1,
+    "osm": "node/2297964825"
+   },
+   {
+    "id": "n3479634380",
+    "name": "ROKPA Guest House",
+    "kind": "hotel",
+    "x": -63.6,
+    "z": -236.5,
+    "osm": "node/3479634380"
+   },
+   {
+    "id": "n5094137121",
+    "name": "Loving heart",
+    "kind": "cafe",
+    "x": -238.4,
+    "z": 135.3,
+    "osm": "node/5094137121"
+   },
+   {
+    "id": "w209544547",
+    "name": "Buddhist Stupa Pharmacy",
+    "kind": "clinic",
+    "x": 125.3,
+    "z": 142.7,
+    "osm": "way/209544547"
+   },
+   {
+    "id": "w226835291",
+    "name": "Chinese People Hospital Private Limited",
+    "kind": "clinic",
+    "x": -17.8,
+    "z": 118.7,
+    "osm": "way/226835291"
+   },
+   {
+    "id": "n13269556901",
+    "name": "Express Laundry",
+    "kind": "shop",
+    "x": -208.6,
+    "z": -149.1,
+    "osm": "node/13269556901"
+   },
+   {
+    "id": "n13326561967",
+    "name": "Karmic Ink Tattoo",
+    "kind": "shop",
+    "x": -189.1,
+    "z": -196.7,
+    "osm": "node/13326561967"
+   },
+   {
+    "id": "n9906735318",
+    "name": "Ama Bakery",
+    "kind": "shop",
+    "x": -17,
+    "z": -113.6,
+    "osm": "node/9906735318"
+   }
+  ],
+  "kathmandu-newroad": [
+   {
+    "id": "n4833003721",
+    "name": "Kathmandu Heart Clinic",
+    "kind": "clinic",
+    "x": -154.3,
+    "z": 182.5,
+    "osm": "node/4833003721"
+   },
+   {
+    "id": "w231629043",
+    "name": "Anmol Medical Center",
+    "kind": "clinic",
+    "x": -147.8,
+    "z": -239.4,
+    "osm": "way/231629043"
+   },
+   {
+    "id": "r10953874",
+    "name": "Bir Hospital",
+    "kind": "clinic",
+    "x": -63,
+    "z": -131,
+    "osm": "relation/10953874"
+   },
+   {
+    "id": "n9529639385",
+    "name": "HD Multipurpose Co-operative Bank",
+    "kind": "bank",
+    "x": -129.7,
+    "z": 24.6,
+    "osm": "node/9529639385"
+   },
+   {
+    "id": "w247209271",
+    "name": "Kumari Bank Limited",
+    "kind": "bank",
+    "x": -241.2,
+    "z": 25.3,
+    "osm": "way/247209271"
+   },
+   {
+    "id": "n4262070089",
+    "name": "Tisha Jwolan",
+    "kind": "shop",
+    "x": -199,
+    "z": 0.9,
+    "osm": "node/4262070089"
+   },
+   {
+    "id": "n4807260223",
+    "name": "Yeti development bank",
+    "kind": "bank",
+    "x": -202.9,
+    "z": 83.5,
+    "osm": "node/4807260223"
+   },
+   {
+    "id": "w341336357",
+    "name": "nepal dairy",
+    "kind": "cafe",
+    "x": -158.9,
+    "z": -156.1,
+    "osm": "way/341336357"
+   },
+   {
+    "id": "n9529639387",
+    "name": "Palu Malta",
+    "kind": "cafe",
+    "x": -104.8,
+    "z": 74.9,
+    "osm": "node/9529639387"
+   },
+   {
+    "id": "n9529639374",
+    "name": "Aama Holidays",
+    "kind": "shop",
+    "x": -177.6,
+    "z": 67.5,
+    "osm": "node/9529639374"
+   },
+   {
+    "id": "n9529639383",
+    "name": "AAshta Jewelry",
+    "kind": "shop",
+    "x": -137.5,
+    "z": 72.4,
+    "osm": "node/9529639383"
+   },
+   {
+    "id": "n2537725624",
+    "name": "Bajra Tailors",
+    "kind": "tailor",
+    "x": -243.7,
+    "z": 128,
+    "osm": "node/2537725624"
+   }
+  ],
+  "patan-durbar": [
+   {
+    "id": "n1904290338",
+    "name": "Honacha (Patan)",
+    "kind": "cafe",
+    "x": -48.6,
+    "z": -96.7,
+    "osm": "node/1904290338"
+   },
+   {
+    "id": "w341062679",
+    "name": "The Inn咖啡",
+    "kind": "hotel",
+    "x": 73.3,
+    "z": -158,
+    "osm": "way/341062679"
+   },
+   {
+    "id": "n4415899789",
+    "name": "KK Mart",
+    "kind": "shop",
+    "x": -122.5,
+    "z": -66.5,
+    "osm": "node/4415899789"
+   },
+   {
+    "id": "n435005609",
+    "name": "Cafe Du Temple",
+    "kind": "cafe",
+    "x": 22.9,
+    "z": -124.5,
+    "osm": "node/435005609"
+   },
+   {
+    "id": "w891224428",
+    "name": "Keywest Handicraft Enterprises",
+    "kind": "shop",
+    "x": -18.5,
+    "z": -222.3,
+    "osm": "way/891224428"
+   },
+   {
+    "id": "n4822499022",
+    "name": "Agriculture Development Bank Limited",
+    "kind": "bank",
+    "x": 169,
+    "z": 249.8,
+    "osm": "node/4822499022"
+   },
+   {
+    "id": "n9942197917",
+    "name": "Bodhi Dental Clinic",
+    "kind": "clinic",
+    "x": 202.4,
+    "z": 30.4,
+    "osm": "node/9942197917"
+   },
+   {
+    "id": "n1783310341",
+    "name": "Deva Development Bank",
+    "kind": "bank",
+    "x": -131.6,
+    "z": 213,
+    "osm": "node/1783310341"
+   },
+   {
+    "id": "n5918573981",
+    "name": "Fitwear tailors",
+    "kind": "tailor",
+    "x": -51.5,
+    "z": -35.8,
+    "osm": "node/5918573981"
+   },
+   {
+    "id": "n4502554203",
+    "name": "Lalit Heritage Home",
+    "kind": "hotel",
+    "x": -50.5,
+    "z": 37,
+    "osm": "node/4502554203"
+   },
+   {
+    "id": "n4655689836",
+    "name": "Prime Commercial Bank",
+    "kind": "bank",
+    "x": -160.4,
+    "z": -92.8,
+    "osm": "node/4655689836"
+   },
+   {
+    "id": "n9942172619",
+    "name": "Rudrabhajra Jyas Pasal",
+    "kind": "shop",
+    "x": 34.8,
+    "z": 108.8,
+    "osm": "node/9942172619"
+   }
+  ],
+  "bhaktapur-durbar": [
+   {
+    "id": "n14422606801",
+    "name": "Taleju Grand Hotel",
+    "kind": "hotel",
+    "x": -89.5,
+    "z": -73.2,
+    "osm": "node/14422606801"
+   },
+   {
+    "id": "w1160234601",
+    "name": "Chiva Cafe",
+    "kind": "cafe",
+    "x": -26.6,
+    "z": 73.8,
+    "osm": "way/1160234601"
+   },
+   {
+    "id": "n12420469355",
+    "name": "CHIYA BHATTI",
+    "kind": "cafe",
+    "x": -61,
+    "z": 140.3,
+    "osm": "node/12420469355"
+   },
+   {
+    "id": "n12289919101",
+    "name": "Tujala Boutique Hotel",
+    "kind": "hotel",
+    "x": -58.8,
+    "z": -101.7,
+    "osm": "node/12289919101"
+   },
+   {
+    "id": "n14221580301",
+    "name": "Baiga Vutoo",
+    "kind": "cafe",
+    "x": -29.6,
+    "z": -34.6,
+    "osm": "node/14221580301"
+   },
+   {
+    "id": "n11934405095",
+    "name": "Bhaktapur Dental Home",
+    "kind": "clinic",
+    "x": 34.5,
+    "z": 48.1,
+    "osm": "node/11934405095"
+   },
+   {
+    "id": "n11934397703",
+    "name": "Bhaktapur Heart & Diabetic Centre",
+    "kind": "clinic",
+    "x": 82.1,
+    "z": -14.3,
+    "osm": "node/11934397703"
+   },
+   {
+    "id": "n11934443753",
+    "name": "Century Bank",
+    "kind": "bank",
+    "x": 112.8,
+    "z": -53.7,
+    "osm": "node/11934443753"
+   },
+   {
+    "id": "n14322800101",
+    "name": "Friends guest house",
+    "kind": "hotel",
+    "x": 189.3,
+    "z": -107.7,
+    "osm": "node/14322800101"
+   },
+   {
+    "id": "n11950556339",
+    "name": "NMB Bank",
+    "kind": "bank",
+    "x": 179.8,
+    "z": -37.1,
+    "osm": "node/11950556339"
+   },
+   {
+    "id": "n11933561846",
+    "name": "Orential Care Optical",
+    "kind": "clinic",
+    "x": -139.4,
+    "z": 197.7,
+    "osm": "node/11933561846"
+   },
+   {
+    "id": "n11933667265",
+    "name": "Balla Readymade Stone",
+    "kind": "tailor",
+    "x": -248.1,
+    "z": 209.7,
+    "osm": "node/11933667265"
+   }
+  ],
+  "pokhara-lakeside": [
+   {
+    "id": "w419645367",
+    "name": "Ayurveda Spa & Salon",
+    "kind": "shop",
+    "x": -43.1,
+    "z": 16.6,
+    "osm": "way/419645367"
+   },
+   {
+    "id": "w369214248",
+    "name": "CIWEC Hospital",
+    "kind": "clinic",
+    "x": 1.6,
+    "z": 36.4,
+    "osm": "way/369214248"
+   },
+   {
+    "id": "w419639077",
+    "name": "Hotel ABC",
+    "kind": "hotel",
+    "x": -130.5,
+    "z": 58.7,
+    "osm": "way/419639077"
+   },
+   {
+    "id": "n4464369789",
+    "name": "Hotel Angel",
+    "kind": "hotel",
+    "x": 20.2,
+    "z": 247.6,
+    "osm": "node/4464369789"
+   },
+   {
+    "id": "w403841424",
+    "name": "Hotel Delight Inn",
+    "kind": "hotel",
+    "x": 207.5,
+    "z": 234.6,
+    "osm": "way/403841424"
+   },
+   {
+    "id": "n5412522921",
+    "name": "Fresh Elements",
+    "kind": "cafe",
+    "x": -70,
+    "z": -199.2,
+    "osm": "node/5412522921"
+   },
+   {
+    "id": "n4117888889",
+    "name": "Godfather's Pizzeria",
+    "kind": "cafe",
+    "x": -198.7,
+    "z": 16.5,
+    "osm": "node/4117888889"
+   },
+   {
+    "id": "w403841445",
+    "name": "Jomsom Treks and Expidition",
+    "kind": "shop",
+    "x": 184.1,
+    "z": -57.5,
+    "osm": "way/403841445"
+   },
+   {
+    "id": "n5611448821",
+    "name": "North Nepal Travel & Trek Pvt.Ltd",
+    "kind": "shop",
+    "x": -100,
+    "z": 131.2,
+    "osm": "node/5611448821"
+   },
+   {
+    "id": "n13251086962",
+    "name": "Vegan way 15 Street",
+    "kind": "cafe",
+    "x": -67,
+    "z": -94.1,
+    "osm": "node/13251086962"
+   },
+   {
+    "id": "n4595904439",
+    "name": "Machhapuchchre Bank Limited",
+    "kind": "bank",
+    "x": -184.2,
+    "z": 91.7,
+    "osm": "node/4595904439"
+   },
+   {
+    "id": "n3123520334",
+    "name": "Nepal Investment Bank Limited",
+    "kind": "bank",
+    "x": -170.7,
+    "z": -137.7,
+    "osm": "node/3123520334"
+   }
+  ],
+  "pokhara-mahendrapul": [
+   {
+    "id": "w413550209",
+    "name": "Srijana Mahila Bachat Tatha Rin Sahakari Sastha",
+    "kind": "bank",
+    "x": -204.6,
+    "z": 42.7,
+    "osm": "way/413550209"
+   },
+   {
+    "id": "w426289934",
+    "name": "Kantipur Institute of Health Science",
+    "kind": "clinic",
+    "x": -64.8,
+    "z": 172.3,
+    "osm": "way/426289934"
+   },
+   {
+    "id": "w414831854",
+    "name": "National Cooperative Bank",
+    "kind": "bank",
+    "x": 84.8,
+    "z": -47.3,
+    "osm": "way/414831854"
+   },
+   {
+    "id": "n5578058622",
+    "name": "Brass And Steel",
+    "kind": "shop",
+    "x": 54.1,
+    "z": -68.1,
+    "osm": "node/5578058622"
+   },
+   {
+    "id": "n5458009713",
+    "name": "Gandaki Gastro Liver and Endoscopy Clinic",
+    "kind": "clinic",
+    "x": 20.9,
+    "z": 93.7,
+    "osm": "node/5458009713"
+   },
+   {
+    "id": "w562935083",
+    "name": "Hotel Darsan",
+    "kind": "hotel",
+    "x": 13.3,
+    "z": -89,
+    "osm": "way/562935083"
+   },
+   {
+    "id": "n4586787609",
+    "name": "Kailash Bikash Bank Limited",
+    "kind": "bank",
+    "x": 32.7,
+    "z": -147.3,
+    "osm": "node/4586787609"
+   },
+   {
+    "id": "w413550231",
+    "name": "Sparsh Aayurveda Hospital",
+    "kind": "clinic",
+    "x": -82.6,
+    "z": 227.9,
+    "osm": "way/413550231"
+   },
+   {
+    "id": "n5578058624",
+    "name": "Hotel Deep Sagar",
+    "kind": "hotel",
+    "x": 8.7,
+    "z": -14,
+    "osm": "node/5578058624"
+   },
+   {
+    "id": "n10536883220",
+    "name": "iphone service center",
+    "kind": "shop",
+    "x": -35.7,
+    "z": 208.4,
+    "osm": "node/10536883220"
+   },
+   {
+    "id": "w416058801",
+    "name": "Jaya laxmi furniture",
+    "kind": "shop",
+    "x": 92.1,
+    "z": -193.3,
+    "osm": "way/416058801"
+   },
+   {
+    "id": "n5508848775",
+    "name": "Chaudhary Motorcycle Workshop",
+    "kind": "garage",
+    "x": 29,
+    "z": 64.1,
+    "osm": "node/5508848775"
+   }
+  ],
+  "butwal-centre": [
+   {
+    "id": "n14324340583",
+    "name": "Nepasys Technology",
+    "kind": "shop",
+    "x": 60.1,
+    "z": -34.7,
+    "osm": "node/14324340583"
+   },
+   {
+    "id": "n9796996324",
+    "name": "AChautari , Butwal Branch(Shantichowk)",
+    "kind": "bank",
+    "x": 218.7,
+    "z": -97.5,
+    "osm": "node/9796996324"
+   },
+   {
+    "id": "n9796996340",
+    "name": "BOK , Butwal Branch",
+    "kind": "bank",
+    "x": -26.9,
+    "z": 65,
+    "osm": "node/9796996340"
+   },
+   {
+    "id": "n9796996325",
+    "name": "CBL , Butwal",
+    "kind": "bank",
+    "x": -15.9,
+    "z": -87.1,
+    "osm": "node/9796996325"
+   },
+   {
+    "id": "n10796965006",
+    "name": "Hotel Royal Chautari",
+    "kind": "cafe",
+    "x": 93.3,
+    "z": -100.5,
+    "osm": "node/10796965006"
+   }
+  ],
+  "janakpur-dham": [
+   {
+    "id": "n9773986455",
+    "name": "Central Finance Limited",
+    "kind": "bank",
+    "x": 126.3,
+    "z": 126.5,
+    "osm": "node/9773986455"
+   },
+   {
+    "id": "n9773986454",
+    "name": "Ekata saving and credit Cooperative Limited",
+    "kind": "bank",
+    "x": 3.7,
+    "z": 32.8,
+    "osm": "node/9773986454"
+   },
+   {
+    "id": "w353722825",
+    "name": "Hotel RajKamal",
+    "kind": "hotel",
+    "x": 171.8,
+    "z": -27.5,
+    "osm": "way/353722825"
+   },
+   {
+    "id": "n9796291198",
+    "name": "Marwadi Sewa Samiti",
+    "kind": "cafe",
+    "x": -198.2,
+    "z": 218.2,
+    "osm": "node/9796291198"
+   },
+   {
+    "id": "n9773986423",
+    "name": "Nepal Bank Limited",
+    "kind": "bank",
+    "x": 98,
+    "z": -44.6,
+    "osm": "node/9773986423"
+   },
+   {
+    "id": "n9796291199",
+    "name": "New Chandan Hotel and Party Palace",
+    "kind": "cafe",
+    "x": -202.6,
+    "z": 246.5,
+    "osm": "node/9796291199"
+   },
+   {
+    "id": "n12909213826",
+    "name": "Ram Janaki Hospital",
+    "kind": "clinic",
+    "x": -217.7,
+    "z": -214.7,
+    "osm": "node/12909213826"
+   },
+   {
+    "id": "n12645177401",
+    "name": "Satish Matka Tea",
+    "kind": "shop",
+    "x": 54.4,
+    "z": -229,
+    "osm": "node/12645177401"
+   },
+   {
+    "id": "n9946492668",
+    "name": "Union Offset Press",
+    "kind": "shop",
+    "x": 140.5,
+    "z": 190.1,
+    "osm": "node/9946492668"
+   },
+   {
+    "id": "n5076024495",
+    "name": "Janak Pustak Bhandar",
+    "kind": "shop",
+    "x": 184.4,
+    "z": -63,
+    "osm": "node/5076024495"
+   },
+   {
+    "id": "n1037219096",
+    "name": "Rooftop Restaurant",
+    "kind": "cafe",
+    "x": 246.9,
+    "z": -59.5,
+    "osm": "node/1037219096"
+   }
+  ],
+  "biratnagar-centre": [
+   {
+    "id": "n9778473139",
+    "name": "Chhimek Laghubitta Bittiya Sanstha Limited",
+    "kind": "bank",
+    "x": 144.8,
+    "z": 65.6,
+    "osm": "node/9778473139"
+   },
+   {
+    "id": "n9793144511",
+    "name": "Hotel Mero Nepal and Restaurant",
+    "kind": "cafe",
+    "x": 237.4,
+    "z": 201.7,
+    "osm": "node/9793144511"
+   },
+   {
+    "id": "n9793147834",
+    "name": "Sumeru Hotel and Restaurant",
+    "kind": "cafe",
+    "x": -0.7,
+    "z": 0.9,
+    "osm": "node/9793147834"
+   }
+  ],
+  "chitwan-sauraha": [
+   {
+    "id": "n5515802322",
+    "name": "United Jungle Guide Service",
+    "kind": "shop",
+    "x": -181.5,
+    "z": 53.3,
+    "osm": "node/5515802322"
+   },
+   {
+    "id": "n4382219391",
+    "name": "Hotel Elephant Camp & Korean Restaurant",
+    "kind": "hotel",
+    "x": -33.8,
+    "z": 126.9,
+    "osm": "node/4382219391"
+   },
+   {
+    "id": "n6487395354",
+    "name": "Rhino Land Jungle Lodge",
+    "kind": "hotel",
+    "x": -90.5,
+    "z": 49,
+    "osm": "node/6487395354"
+   },
+   {
+    "id": "n9771280362",
+    "name": "Agricultural Development Bank Limited",
+    "kind": "bank",
+    "x": -178.3,
+    "z": -224.7,
+    "osm": "node/9771280362"
+   },
+   {
+    "id": "n9771280361",
+    "name": "NIC ASIA Bank Limited",
+    "kind": "bank",
+    "x": -140.4,
+    "z": 88.6,
+    "osm": "node/9771280361"
+   },
+   {
+    "id": "n9771280367",
+    "name": "Prabhu Bank",
+    "kind": "bank",
+    "x": -191.4,
+    "z": -196.5,
+    "osm": "node/9771280367"
+   },
+   {
+    "id": "n4730049389",
+    "name": "Café de Safari",
+    "kind": "cafe",
+    "x": -181.7,
+    "z": -36.4,
+    "osm": "node/4730049389"
+   },
+   {
+    "id": "n4515386090",
+    "name": "Jungle View Restaurant",
+    "kind": "cafe",
+    "x": -191.5,
+    "z": 93.1,
+    "osm": "node/4515386090"
+   },
+   {
+    "id": "n4423791495",
+    "name": "KC's",
+    "kind": "cafe",
+    "x": -219.9,
+    "z": 99.8,
+    "osm": "node/4423791495"
+   },
+   {
+    "id": "n1036992020",
+    "name": "Rhino Lodge",
+    "kind": "hotel",
+    "x": -208.5,
+    "z": 4.2,
+    "osm": "node/1036992020"
+   }
+  ],
+  "dhangadhi-chauraha": [
+   {
+    "id": "w505088267",
+    "name": "Hotel Gyanu Plaza",
+    "kind": "hotel",
+    "x": 134.5,
+    "z": -203.7,
+    "osm": "way/505088267"
+   },
+   {
+    "id": "n10126736583",
+    "name": "NMB Bank",
+    "kind": "bank",
+    "x": -53,
+    "z": -12,
+    "osm": "node/10126736583"
+   },
+   {
+    "id": "n9799225164",
+    "name": "CBL",
+    "kind": "bank",
+    "x": 122.9,
+    "z": -63.3,
+    "osm": "node/9799225164"
+   },
+   {
+    "id": "n9799160210",
+    "name": "Civil bank",
+    "kind": "bank",
+    "x": 90.8,
+    "z": -42.1,
+    "osm": "node/9799160210"
+   },
+   {
+    "id": "n11031943451",
+    "name": "OM GL Fancy",
+    "kind": "shop",
+    "x": -77.6,
+    "z": 121.4,
+    "osm": "node/11031943451"
+   }
+  ],
+  "mahendranagar-centre": [
+   {
+    "id": "n9801841247",
+    "name": "Citizen Bank Limited",
+    "kind": "bank",
+    "x": 100.2,
+    "z": -34.6,
+    "osm": "node/9801841247"
+   },
+   {
+    "id": "n9801946320",
+    "name": "Food Court",
+    "kind": "cafe",
+    "x": -124.2,
+    "z": -49.1,
+    "osm": "node/9801946320"
+   },
+   {
+    "id": "n4508724491",
+    "name": "Heaven Hotel",
+    "kind": "hotel",
+    "x": 101.8,
+    "z": -108.5,
+    "osm": "node/4508724491"
+   },
+   {
+    "id": "n9801841226",
+    "name": "NCC Bank Limited",
+    "kind": "bank",
+    "x": 229.8,
+    "z": 240.3,
+    "osm": "node/9801841226"
+   },
+   {
+    "id": "n9801913516",
+    "name": "ABC Naasta Pasal",
+    "kind": "cafe",
+    "x": -70.1,
+    "z": -154.1,
+    "osm": "node/9801913516"
+   },
+   {
+    "id": "n4508724697",
+    "name": "Guru Kripa Internet Cafe",
+    "kind": "cafe",
+    "x": 49.9,
+    "z": 15.4,
+    "osm": "node/4508724697"
+   }
+  ],
+  "dadeldhura-amargadhi": [
+   {
+    "id": "w414691656",
+    "name": "Chiranjeevi Hospital",
+    "kind": "clinic",
+    "x": -43.2,
+    "z": 56.5,
+    "osm": "way/414691656"
+   },
+   {
+    "id": "w842704618",
+    "name": "Hotel Rhino",
+    "kind": "hotel",
+    "x": -194,
+    "z": -137.5,
+    "osm": "way/842704618"
+   },
+   {
+    "id": "w842704635",
+    "name": "Rastriya Banijya Bank",
+    "kind": "bank",
+    "x": -155.9,
+    "z": -157.1,
+    "osm": "way/842704635"
+   },
+   {
+    "id": "n7866826930",
+    "name": "Akashdeep Hotel and lodge",
+    "kind": "hotel",
+    "x": -61,
+    "z": -30.3,
+    "osm": "node/7866826930"
+   },
+   {
+    "id": "w842555297",
+    "name": "Api Cafe",
+    "kind": "cafe",
+    "x": -247.3,
+    "z": -120.9,
+    "osm": "way/842555297"
+   },
+   {
+    "id": "n7866826921",
+    "name": "IK Hotel and Lodge",
+    "kind": "hotel",
+    "x": -15.5,
+    "z": 25.9,
+    "osm": "node/7866826921"
+   },
+   {
+    "id": "n7859994731",
+    "name": "Bhakta Photo Studio",
+    "kind": "shop",
+    "x": -109.1,
+    "z": -41.1,
+    "osm": "node/7859994731"
+   },
+   {
+    "id": "n7866826927",
+    "name": "Everest Solar energy Solution",
+    "kind": "shop",
+    "x": -37.2,
+    "z": 4.6,
+    "osm": "node/7866826927"
+   }
+  ],
+  "doti-dipayal": [
+   {
+    "id": "n4861710221",
+    "name": "Rastriya Banijya Bank",
+    "kind": "bank",
+    "x": 77.8,
+    "z": -238.4,
+    "osm": "node/4861710221"
+   }
+  ],
+  "achham-mangalsen": [],
+  "bajura-martadi": [
+   {
+    "id": "w721806365",
+    "name": "Bajura District Hospital",
+    "kind": "clinic",
+    "x": 160,
+    "z": -146.5,
+    "osm": "way/721806365"
+   },
+   {
+    "id": "w721560581",
+    "name": "Dristi",
+    "kind": "hotel",
+    "x": 150.8,
+    "z": 91.2,
+    "osm": "way/721560581"
+   }
+  ],
+  "bajhang-chainpur": [],
+  "baitadi-gothalapani": [
+   {
+    "id": "w1311411879",
+    "name": "Global IME Bank",
+    "kind": "bank",
+    "x": 19.5,
+    "z": -14.7,
+    "osm": "way/1311411879"
+   },
+   {
+    "id": "w1311411905",
+    "name": "Kumari Bank",
+    "kind": "bank",
+    "x": 20.9,
+    "z": 112,
+    "osm": "way/1311411905"
+   },
+   {
+    "id": "w1311411891",
+    "name": "Rastriya Banijya Bank",
+    "kind": "bank",
+    "x": -12.5,
+    "z": -12.4,
+    "osm": "way/1311411891"
+   },
+   {
+    "id": "w1052722842",
+    "name": "जिल्ला अस्पताल बैतडी",
+    "kind": "clinic",
+    "x": -95.8,
+    "z": 162.7,
+    "osm": "way/1052722842"
+   }
+  ],
+  "darchula-khalanga": [
+   {
+    "id": "n9697690419",
+    "name": "Mega Bank",
+    "kind": "bank",
+    "x": 138.9,
+    "z": -11.6,
+    "osm": "node/9697690419"
+   },
+   {
+    "id": "n9697690418",
+    "name": "Nepal Bangladesh Bank",
+    "kind": "bank",
+    "x": 80.2,
+    "z": 108.5,
+    "osm": "node/9697690418"
+   }
+  ],
+  "delhi-chandni-chowk": [
+   {
+    "id": "n3245909911",
+    "name": "Bank of India",
+    "kind": "bank",
+    "x": 97.7,
+    "z": -18,
+    "osm": "node/3245909911"
+   },
+   {
+    "id": "n4711581091",
+    "name": "Natraj Dahi Bhalle Wala ( alao katalas)",
+    "kind": "cafe",
+    "x": 49.2,
+    "z": -2.7,
+    "osm": "node/4711581091"
+   },
+   {
+    "id": "n12588445775",
+    "name": "Jung Bahadur Kachori Wala",
+    "kind": "cafe",
+    "x": -1,
+    "z": 56.5,
+    "osm": "node/12588445775"
+   },
+   {
+    "id": "n10969019178",
+    "name": "Mother Dairy",
+    "kind": "shop",
+    "x": -173.9,
+    "z": -181.2,
+    "osm": "node/10969019178"
+   },
+   {
+    "id": "w464312321",
+    "name": "Omaxe Mall",
+    "kind": "shop",
+    "x": 90,
+    "z": -167.6,
+    "osm": "way/464312321"
+   },
+   {
+    "id": "n12588445790",
+    "name": "Ajit Singh Harminder Singh Amritsari Papad and B",
+    "kind": "shop",
+    "x": 80,
+    "z": 61.3,
+    "osm": "node/12588445790"
+   },
+   {
+    "id": "n12588445792",
+    "name": "Ashok Chaat Corner",
+    "kind": "cafe",
+    "x": 176.9,
+    "z": 111.6,
+    "osm": "node/12588445792"
+   },
+   {
+    "id": "n10969469650",
+    "name": "Asian Bridal Store",
+    "kind": "tailor",
+    "x": -79.9,
+    "z": -4.7,
+    "osm": "node/10969469650"
+   },
+   {
+    "id": "n12706382539",
+    "name": "Balaji Creations",
+    "kind": "tailor",
+    "x": -2.2,
+    "z": -28.2,
+    "osm": "node/12706382539"
+   },
+   {
+    "id": "n10588915605",
+    "name": "Kala Nooor",
+    "kind": "tailor",
+    "x": -154.2,
+    "z": -39.2,
+    "osm": "node/10588915605"
+   }
+  ],
+  "delhi-connaught": [
+   {
+    "id": "n5537049539",
+    "name": "Keventer's Milkshake",
+    "kind": "cafe",
+    "x": 139.6,
+    "z": -219.4,
+    "osm": "node/5537049539"
+   },
+   {
+    "id": "n5810150756",
+    "name": "Palika Bazaar",
+    "kind": "shop",
+    "x": 216.6,
+    "z": 81.7,
+    "osm": "node/5810150756"
+   },
+   {
+    "id": "n4389312993",
+    "name": "Saravana Bhavan",
+    "kind": "cafe",
+    "x": -47.9,
+    "z": -77.4,
+    "osm": "node/4389312993"
+   },
+   {
+    "id": "n4443303491",
+    "name": "Uniqlo",
+    "kind": "tailor",
+    "x": 129.5,
+    "z": -90,
+    "osm": "node/4443303491"
+   },
+   {
+    "id": "n2591114289",
+    "name": "Indian Coffee House",
+    "kind": "cafe",
+    "x": -63.4,
+    "z": 89.6,
+    "osm": "node/2591114289"
+   },
+   {
+    "id": "n5545576298",
+    "name": "Fabindia",
+    "kind": "tailor",
+    "x": 91.9,
+    "z": -74.3,
+    "osm": "node/5545576298"
+   },
+   {
+    "id": "n11637373416",
+    "name": "Joginder Nursery",
+    "kind": "shop",
+    "x": -21.8,
+    "z": -237.2,
+    "osm": "node/11637373416"
+   },
+   {
+    "id": "n11637365580",
+    "name": "CSB Bank",
+    "kind": "bank",
+    "x": -7.7,
+    "z": -139.4,
+    "osm": "node/11637365580"
+   },
+   {
+    "id": "n5577534202",
+    "name": "ICICI Bank",
+    "kind": "bank",
+    "x": 124.3,
+    "z": -122.5,
+    "osm": "node/5577534202"
+   },
+   {
+    "id": "n5799061869",
+    "name": "ICICI Bank",
+    "kind": "bank",
+    "x": 46.6,
+    "z": 192.3,
+    "osm": "node/5799061869"
+   },
+   {
+    "id": "n5545576288",
+    "name": "Louis Philippe",
+    "kind": "tailor",
+    "x": 128,
+    "z": -191.9,
+    "osm": "node/5545576288"
+   },
+   {
+    "id": "n5784309283",
+    "name": "People's Publishing House",
+    "kind": "shop",
+    "x": 17.4,
+    "z": -196.7,
+    "osm": "node/5784309283"
+   }
+  ],
+  "mumbai-colaba": [
+   {
+    "id": "w40387597",
+    "name": "Leopold Cafe",
+    "kind": "cafe",
+    "x": -130.1,
+    "z": -78.8,
+    "osm": "way/40387597"
+   },
+   {
+    "id": "w28846517",
+    "name": "Taj Mahal Palace",
+    "kind": "hotel",
+    "x": 5.3,
+    "z": 10.8,
+    "osm": "way/28846517"
+   },
+   {
+    "id": "n488208617",
+    "name": "Bademiya Seekh Kebab Stall",
+    "kind": "cafe",
+    "x": -51.5,
+    "z": -127.1,
+    "osm": "node/488208617"
+   },
+   {
+    "id": "n3408261570",
+    "name": "Bademiya Restaurant",
+    "kind": "cafe",
+    "x": -107.4,
+    "z": -17.7,
+    "osm": "node/3408261570"
+   },
+   {
+    "id": "w40388251",
+    "name": "Gordon House Hotel",
+    "kind": "hotel",
+    "x": -15.9,
+    "z": -210,
+    "osm": "way/40388251"
+   },
+   {
+    "id": "w40388258",
+    "name": "SunCity Apollo Hotel",
+    "kind": "hotel",
+    "x": -49.7,
+    "z": -220.9,
+    "osm": "way/40388258"
+   },
+   {
+    "id": "n14498570082",
+    "name": "Rohit Kamra",
+    "kind": "tailor",
+    "x": -31.8,
+    "z": -73.9,
+    "osm": "node/14498570082"
+   },
+   {
+    "id": "n4839324926",
+    "name": "Western Union",
+    "kind": "bank",
+    "x": -162.3,
+    "z": 154.5,
+    "osm": "node/4839324926"
+   },
+   {
+    "id": "n12560946824",
+    "name": "Apollo Hospitals",
+    "kind": "clinic",
+    "x": -170,
+    "z": -140.1,
+    "osm": "node/12560946824"
+   },
+   {
+    "id": "w1253870301",
+    "name": "Attar Ahmed Dawood",
+    "kind": "shop",
+    "x": -61,
+    "z": -161,
+    "osm": "way/1253870301"
+   },
+   {
+    "id": "n7664032193",
+    "name": "Kalajot Hospital",
+    "kind": "clinic",
+    "x": -19.9,
+    "z": -114.7,
+    "osm": "node/7664032193"
+   },
+   {
+    "id": "n7664032229",
+    "name": "R&R Eye Care Clinic",
+    "kind": "clinic",
+    "x": -115,
+    "z": -128.7,
+    "osm": "node/7664032229"
+   }
+  ],
+  "varanasi-ghats": [
+   {
+    "id": "n7319403880",
+    "name": "Ganpati Guest House",
+    "kind": "hotel",
+    "x": 155.5,
+    "z": 202.9,
+    "osm": "node/7319403880"
+   },
+   {
+    "id": "n7319403853",
+    "name": "Hotel Alka",
+    "kind": "hotel",
+    "x": 118.4,
+    "z": 200.4,
+    "osm": "node/7319403853"
+   },
+   {
+    "id": "n7291056334",
+    "name": "Alakhnanda",
+    "kind": "hotel",
+    "x": 79.8,
+    "z": 236.7,
+    "osm": "node/7291056334"
+   },
+   {
+    "id": "n2805194167",
+    "name": "Blue Lassi Shop",
+    "kind": "cafe",
+    "x": 65.8,
+    "z": -162.9,
+    "osm": "node/2805194167"
+   },
+   {
+    "id": "n7031768743",
+    "name": "Hindu Sewa Sadan Hospital",
+    "kind": "clinic",
+    "x": -213.3,
+    "z": -105.1,
+    "osm": "node/7031768743"
+   },
+   {
+    "id": "n10267972208",
+    "name": "Doodh Rabri wala",
+    "kind": "shop",
+    "x": -131.3,
+    "z": 210.4,
+    "osm": "node/10267972208"
+   },
+   {
+    "id": "n4345509189",
+    "name": "Ganga Fuji",
+    "kind": "cafe",
+    "x": 27.6,
+    "z": 138.4,
+    "osm": "node/4345509189"
+   },
+   {
+    "id": "n988809617",
+    "name": "Marwadi Bhojanalay",
+    "kind": "cafe",
+    "x": 22.3,
+    "z": -104.1,
+    "osm": "node/988809617"
+   },
+   {
+    "id": "n1702233802",
+    "name": "Shiva Spice Shop",
+    "kind": "shop",
+    "x": -103.3,
+    "z": 244.2,
+    "osm": "node/1702233802"
+   }
+  ],
+  "jaipur-hawa-mahal": [
+   {
+    "id": "n5249299221",
+    "name": "The Tattoo Cafe",
+    "kind": "cafe",
+    "x": 60.9,
+    "z": 10.4,
+    "osm": "node/5249299221"
+   },
+   {
+    "id": "n11724571839",
+    "name": "Chhotilal Nemichand Sogani",
+    "kind": "tailor",
+    "x": -36.4,
+    "z": 54.7,
+    "osm": "node/11724571839"
+   },
+   {
+    "id": "w1257719371",
+    "name": "clothes line",
+    "kind": "tailor",
+    "x": -213.1,
+    "z": 33.7,
+    "osm": "way/1257719371"
+   },
+   {
+    "id": "n7698578103",
+    "name": "Kamal Clinic",
+    "kind": "clinic",
+    "x": 228.1,
+    "z": 125.7,
+    "osm": "node/7698578103"
+   },
+   {
+    "id": "n11693220729",
+    "name": "aggarsen market",
+    "kind": "tailor",
+    "x": -247.9,
+    "z": 62.8,
+    "osm": "node/11693220729"
+   },
+   {
+    "id": "n11693229487",
+    "name": "gulaab chand mohanlal jewelers",
+    "kind": "shop",
+    "x": -174.6,
+    "z": 79.7,
+    "osm": "node/11693229487"
+   },
+   {
+    "id": "n11693101010",
+    "name": "hari narayana shop",
+    "kind": "shop",
+    "x": 75.6,
+    "z": 103,
+    "osm": "node/11693101010"
+   },
+   {
+    "id": "n11693101009",
+    "name": "hari narayanashop",
+    "kind": "shop",
+    "x": 114.9,
+    "z": 139.8,
+    "osm": "node/11693101009"
+   }
+  ],
+  "kolkata-park-street": [
+   {
+    "id": "n7048837891",
+    "name": "Backpacker's Park",
+    "kind": "hotel",
+    "x": 140,
+    "z": 28.6,
+    "osm": "node/7048837891"
+   },
+   {
+    "id": "n6144992694",
+    "name": "Balaram Mullick and Radharaman Mullick",
+    "kind": "shop",
+    "x": 175.3,
+    "z": 139.3,
+    "osm": "node/6144992694"
+   },
+   {
+    "id": "n13290435171",
+    "name": "Blue Tokai Coffee Roasters",
+    "kind": "cafe",
+    "x": -71.4,
+    "z": -129.3,
+    "osm": "node/13290435171"
+   },
+   {
+    "id": "n7059693020",
+    "name": "MamaGoto",
+    "kind": "cafe",
+    "x": 226.4,
+    "z": 197.2,
+    "osm": "node/7059693020"
+   },
+   {
+    "id": "n12567355137",
+    "name": "Trincas",
+    "kind": "cafe",
+    "x": 29.6,
+    "z": -70.6,
+    "osm": "node/12567355137"
+   },
+   {
+    "id": "n6135364889",
+    "name": "Canara Bank",
+    "kind": "bank",
+    "x": -70.3,
+    "z": 131.6,
+    "osm": "node/6135364889"
+   },
+   {
+    "id": "n6144988685",
+    "name": "Canara Bank",
+    "kind": "bank",
+    "x": 242.8,
+    "z": -249.6,
+    "osm": "node/6144988685"
+   },
+   {
+    "id": "n1833272756",
+    "name": "Oxford Bookstore",
+    "kind": "shop",
+    "x": 53.6,
+    "z": -42.2,
+    "osm": "node/1833272756"
+   },
+   {
+    "id": "n4868022425",
+    "name": "South Indian Bank",
+    "kind": "bank",
+    "x": 197.7,
+    "z": 166,
+    "osm": "node/4868022425"
+   },
+   {
+    "id": "n6144986980",
+    "name": "Bose",
+    "kind": "shop",
+    "x": -95,
+    "z": -239.6,
+    "osm": "node/6144986980"
+   },
+   {
+    "id": "n7055897010",
+    "name": "Hotel Great Western",
+    "kind": "hotel",
+    "x": -21.5,
+    "z": -127.5,
+    "osm": "node/7055897010"
+   },
+   {
+    "id": "n7056059357",
+    "name": "Kashmir Arts Gallery",
+    "kind": "tailor",
+    "x": 136.2,
+    "z": 108.8,
+    "osm": "node/7056059357"
+   }
+  ],
+  "bengaluru-mg-road": [
+   {
+    "id": "n9160955548",
+    "name": "Paakashala",
+    "kind": "cafe",
+    "x": 150.5,
+    "z": 84.8,
+    "osm": "node/9160955548"
+   },
+   {
+    "id": "n6400075545",
+    "name": "Blossom Book House",
+    "kind": "shop",
+    "x": -3.5,
+    "z": 149.1,
+    "osm": "node/6400075545"
+   },
+   {
+    "id": "n13399327632",
+    "name": "Ivory Tower",
+    "kind": "hotel",
+    "x": -212.5,
+    "z": 17.8,
+    "osm": "node/13399327632"
+   },
+   {
+    "id": "n3760209816",
+    "name": "UCO Bank",
+    "kind": "bank",
+    "x": -181.6,
+    "z": -8.9,
+    "osm": "node/3760209816"
+   },
+   {
+    "id": "r20071915",
+    "name": "Higginbotham's",
+    "kind": "shop",
+    "x": -77.2,
+    "z": 28.9,
+    "osm": "relation/20071915"
+   },
+   {
+    "id": "n598969458",
+    "name": "Blossom",
+    "kind": "shop",
+    "x": -235.9,
+    "z": 36.1,
+    "osm": "node/598969458"
+   },
+   {
+    "id": "n12094539838",
+    "name": "Bonkers Corner",
+    "kind": "tailor",
+    "x": 77.8,
+    "z": 83.2,
+    "osm": "node/12094539838"
+   },
+   {
+    "id": "n12294001115",
+    "name": "Good Flippin' Burgers",
+    "kind": "cafe",
+    "x": 22,
+    "z": 130,
+    "osm": "node/12294001115"
+   },
+   {
+    "id": "n11492167636",
+    "name": "Queen's Restaurant",
+    "kind": "cafe",
+    "x": -30.3,
+    "z": 85,
+    "osm": "node/11492167636"
+   },
+   {
+    "id": "n12051492388",
+    "name": "Federal Bank",
+    "kind": "bank",
+    "x": -31.2,
+    "z": 116.2,
+    "osm": "node/12051492388"
+   },
+   {
+    "id": "n12247909088",
+    "name": "Hotel Purple Brigade",
+    "kind": "hotel",
+    "x": -35.6,
+    "z": 178.7,
+    "osm": "node/12247909088"
+   },
+   {
+    "id": "w327534053",
+    "name": "Raymonds",
+    "kind": "tailor",
+    "x": -131.7,
+    "z": 9.7,
+    "osm": "way/327534053"
+   }
+  ],
+  "darjeeling-chowk": [
+   {
+    "id": "n11739195677",
+    "name": "Hidden Monkey",
+    "kind": "hotel",
+    "x": 43.9,
+    "z": 127.1,
+    "osm": "node/11739195677"
+   },
+   {
+    "id": "w352754283",
+    "name": "Indian Oil",
+    "kind": "garage",
+    "x": 126,
+    "z": 191,
+    "osm": "way/352754283"
+   },
+   {
+    "id": "n4172598194",
+    "name": "Central Bank of India",
+    "kind": "bank",
+    "x": 112.7,
+    "z": 83.8,
+    "osm": "node/4172598194"
+   },
+   {
+    "id": "w352746947",
+    "name": "Bimal Gurung Hotel",
+    "kind": "hotel",
+    "x": 234.5,
+    "z": 68.4,
+    "osm": "way/352746947"
+   },
+   {
+    "id": "w352754282",
+    "name": "Pradhan Hotel",
+    "kind": "hotel",
+    "x": 141.5,
+    "z": 167.5,
+    "osm": "way/352754282"
+   },
+   {
+    "id": "w348663157",
+    "name": "Rink Mall",
+    "kind": "shop",
+    "x": 210.1,
+    "z": 154.9,
+    "osm": "way/348663157"
+   },
+   {
+    "id": "n4172611291",
+    "name": "Jeewah Jhoti",
+    "kind": "clinic",
+    "x": 244.9,
+    "z": -166.8,
+    "osm": "node/4172611291"
+   },
+   {
+    "id": "n4172611094",
+    "name": "Aandu Retaurant",
+    "kind": "cafe",
+    "x": 197.1,
+    "z": 229.5,
+    "osm": "node/4172611094"
+   },
+   {
+    "id": "n5838575385",
+    "name": "Airtel",
+    "kind": "shop",
+    "x": 225.4,
+    "z": 131.1,
+    "osm": "node/5838575385"
+   },
+   {
+    "id": "n4802894821",
+    "name": "Joeys pub",
+    "kind": "cafe",
+    "x": 237.3,
+    "z": 168.6,
+    "osm": "node/4802894821"
+   },
+   {
+    "id": "n9724379517",
+    "name": "Mom & Dad's",
+    "kind": "cafe",
+    "x": 98.1,
+    "z": 233.7,
+    "osm": "node/9724379517"
+   },
+   {
+    "id": "n12438467230",
+    "name": "Radhika and Son",
+    "kind": "shop",
+    "x": 207,
+    "z": -175.2,
+    "osm": "node/12438467230"
+   }
+  ],
+  "agra-taj-ganj": [
+   {
+    "id": "n2790273871",
+    "name": "Joney's place",
+    "kind": "cafe",
+    "x": -12.7,
+    "z": -244.1,
+    "osm": "node/2790273871"
+   },
+   {
+    "id": "n4539334690",
+    "name": "Sai palace",
+    "kind": "hotel",
+    "x": 114.2,
+    "z": -184.7,
+    "osm": "node/4539334690"
+   },
+   {
+    "id": "n4532164890",
+    "name": "Shankara Vegis",
+    "kind": "cafe",
+    "x": 44.7,
+    "z": -227.3,
+    "osm": "node/4532164890"
+   },
+   {
+    "id": "n12348693401",
+    "name": "Jahangir Lodge",
+    "kind": "hotel",
+    "x": -222.8,
+    "z": -35.4,
+    "osm": "node/12348693401"
+   },
+   {
+    "id": "n6163512386",
+    "name": "Joey’s Hostel Agra",
+    "kind": "hotel",
+    "x": 123,
+    "z": -234.2,
+    "osm": "node/6163512386"
+   },
+   {
+    "id": "n4620049290",
+    "name": "Kamal rooftop restaurant",
+    "kind": "cafe",
+    "x": 76.5,
+    "z": -230.6,
+    "osm": "node/4620049290"
+   },
+   {
+    "id": "n4763211066",
+    "name": "Beer shop",
+    "kind": "shop",
+    "x": -137.2,
+    "z": -98.4,
+    "osm": "node/4763211066"
+   },
+   {
+    "id": "n12351377607",
+    "name": "Chaurasia",
+    "kind": "shop",
+    "x": 16.7,
+    "z": -20.2,
+    "osm": "node/12351377607"
+   },
+   {
+    "id": "n12351360514",
+    "name": "greengrocer street",
+    "kind": "shop",
+    "x": 98.5,
+    "z": 115.9,
+    "osm": "node/12351360514"
+   }
+  ],
+  "udaipur-city-palace": [
+   {
+    "id": "r10910637",
+    "name": "Shiv Niwas Palace",
+    "kind": "hotel",
+    "x": 39.3,
+    "z": 245.5,
+    "osm": "relation/10910637"
+   },
+   {
+    "id": "n1247100084",
+    "name": "Hotel Kumbha Palace",
+    "kind": "hotel",
+    "x": 111.6,
+    "z": -24.3,
+    "osm": "node/1247100084"
+   },
+   {
+    "id": "n4285882793",
+    "name": "Kiran Palace",
+    "kind": "hotel",
+    "x": 180.1,
+    "z": -225.3,
+    "osm": "node/4285882793"
+   },
+   {
+    "id": "n12409667806",
+    "name": "Ambika",
+    "kind": "shop",
+    "x": 21,
+    "z": -228.2,
+    "osm": "node/12409667806"
+   },
+   {
+    "id": "n7332544385",
+    "name": "Palki Khana",
+    "kind": "cafe",
+    "x": 40.9,
+    "z": 6.8,
+    "osm": "node/7332544385"
+   },
+   {
+    "id": "n12412773705",
+    "name": "Royal Cafe",
+    "kind": "cafe",
+    "x": 171.5,
+    "z": -161.8,
+    "osm": "node/12412773705"
+   },
+   {
+    "id": "n7332544334",
+    "name": "Sunset Terrace",
+    "kind": "cafe",
+    "x": -49,
+    "z": 104.8,
+    "osm": "node/7332544334"
+   },
+   {
+    "id": "n12412773604",
+    "name": "White Orchid",
+    "kind": "shop",
+    "x": 203.7,
+    "z": 165.9,
+    "osm": "node/12412773604"
+   }
+  ],
+  "kathmandu-asan": [
+   {
+    "id": "n4719807591",
+    "name": "Prime Bank",
+    "kind": "bank",
+    "x": 25.7,
+    "z": 7.3,
+    "osm": "node/4719807591"
+   },
+   {
+    "id": "n4552561390",
+    "name": "Pancbike",
+    "kind": "shop",
+    "x": 107.7,
+    "z": -46.8,
+    "osm": "node/4552561390"
+   },
+   {
+    "id": "n3479423303",
+    "name": "Rainbow Travel and Tours",
+    "kind": "shop",
+    "x": 238.9,
+    "z": -199.6,
+    "osm": "node/3479423303"
+   },
+   {
+    "id": "w231629043",
+    "name": "Anmol Medical Center",
+    "kind": "clinic",
+    "x": 33.5,
+    "z": 160.8,
+    "osm": "way/231629043"
+   },
+   {
+    "id": "n9494440866",
+    "name": "Daisuki Nepal Travels & Tours",
+    "kind": "shop",
+    "x": 204.4,
+    "z": -115.9,
+    "osm": "node/9494440866"
+   },
+   {
+    "id": "n4880059824",
+    "name": "GBIME CAPITAL",
+    "kind": "bank",
+    "x": 213.9,
+    "z": -159.3,
+    "osm": "node/4880059824"
+   },
+   {
+    "id": "n2134476787",
+    "name": "Model Dental",
+    "kind": "clinic",
+    "x": 74.2,
+    "z": 210.5,
+    "osm": "node/2134476787"
+   },
+   {
+    "id": "w206066512",
+    "name": "Nepal investment bank",
+    "kind": "bank",
+    "x": 66.6,
+    "z": 34.4,
+    "osm": "way/206066512"
+   },
+   {
+    "id": "w502268354",
+    "name": "Raj Dental Hospital",
+    "kind": "clinic",
+    "x": -207.6,
+    "z": -78.8,
+    "osm": "way/502268354"
+   },
+   {
+    "id": "n3476434358",
+    "name": "Ashoka",
+    "kind": "hotel",
+    "x": 131.2,
+    "z": -207.7,
+    "osm": "node/3476434358"
+   },
+   {
+    "id": "n3479423299",
+    "name": "Café de Jamal",
+    "kind": "cafe",
+    "x": 244.1,
+    "z": -242,
+    "osm": "node/3479423299"
+   },
+   {
+    "id": "w341336357",
+    "name": "nepal dairy",
+    "kind": "cafe",
+    "x": 22.4,
+    "z": 244.1,
+    "osm": "way/341336357"
+   }
+  ]
+ }
+}

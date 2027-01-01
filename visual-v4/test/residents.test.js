@@ -44,7 +44,7 @@ test('all district rosters have stable resident identities, distinct names, loca
   assert.equal(people.at(-1).profile,previous);
   assert.equal(people[4].profile.id,'resident-'+place+'-5');
  }
- assert.equal(seen.size,910);
+ assert.equal(seen.size,938);
  assert.deepEqual(appearanceFor('player-rita'),appearanceFor('player-rita'));
  assert.notDeepEqual(appearanceFor('player-rita'),appearanceFor('player-manju'));
 });

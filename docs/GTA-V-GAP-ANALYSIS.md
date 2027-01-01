@@ -14,7 +14,7 @@ The proposals here are original design choices for GalliBound. The goal is to gi
 
 | What we can verify | What the number leaves out |
 | --- | --- |
-| [33 areas and 66 signed gates](../visual-v4/WORLD.md) | The [31 mapped districts](../visual-v4/PLACES.md) are each 560 m square. Their combined footprint is about **9.72 km²** before accounting for overlaps, buildings or inaccessible terrain. This excludes Asan and Pipal Danda. It measures separate squares, not a continuous playable region. |
+| [34 areas and 68 signed gates](../visual-v4/WORLD.md) | The [32 mapped districts](../visual-v4/PLACES.md) are each 560 m square. Their combined footprint is about **9.72 km²** before accounting for overlaps, buildings or inaccessible terrain. This excludes Asan and Pipal Danda. It measures separate squares, not a continuous playable region. |
 | [21 named characters](../visual-v4/public/walk-state.js) with [stories and local memory](../visual-v4/public/street-stories.js) | Their relationships and activities are concentrated in Asan. Pedestrians in mapped districts mainly provide street activity. |
 | [10 mission definitions](../visual-v4/public/missions.js) in the reviewed working tree | Three are courier errands. Taxi logic already includes pickups, tips and passenger comfort. These short activities have yet to form a connected campaign. |
 | [13 vehicle presets](../README.md#what-works-today), driving physics, damage, walking and pursuits | A vehicle preset does not guarantee distinctive handling, passenger behavior, visible damage or a reason to own and maintain the vehicle. |
@@ -102,4 +102,4 @@ These are targets for the first route. They are not measured results.
 - On each declared minimum device, at least 95% of frames finish within 33.3 ms during the same ten-minute route. Record every stall longer than 100 ms and compare memory after repeated runs.
 - Complete the job with audio muted, the mic denied and external AI unavailable. Repeat with a controller and with touch controls before claiming support for those inputs.
 
-**Expansion rule.** Once this works, repeat it in Dhangadhi with a different local story, streets and job. Track how much code and art had to be rebuilt. That result will tell us whether the team can bring the same depth to all 33 areas.
+**Expansion rule.** Once this works, repeat it in Dhangadhi with a different local story, streets and job. Track how much code and art had to be rebuilt. That result will tell us whether the team can bring the same depth to all 34 areas.

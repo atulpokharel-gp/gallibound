@@ -63,6 +63,14 @@ try:
         travel('darjeeling-chowk')
         select('visual-quality','low')
         frame('darjeeling-low','dry','low')
+        if os.getenv('DISTRICT_TOUR') == '1':
+            import json
+            places = json.loads((root/'data/geo/places/index.json').read_text(encoding='utf-8'))['places']
+            for dest in [p['id'] for p in places]+['pipal-danda','street']:
+                travel(dest)
+                page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))')
+                assert not errors,errors[:2]
+                print('Rendered',dest)
         travel('street')
         select('visual-quality','detail')
         frame('asan-return','dry','detail')

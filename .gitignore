@@ -5,6 +5,7 @@
 !/.github/
 !/README.md
 !/package.json
+!/wrangler.jsonc
 !/docs/
 !/tools/
 !/visual-v4/

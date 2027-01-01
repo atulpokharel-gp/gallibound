@@ -12,13 +12,25 @@
 
 *Darjeeling in V4. The road layout comes from OpenStreetMap, the slopes come from elevation data, and the buildings use a mix of mapped footprints and generated scenery.*
 
+## Walk Thamel
+
+Choose **Walk Thamel** at startup or **H → World → Walk Thamel** during solo play. On foot in mapped Thamel, press **N** to step into the hand-built lane. You can also [start the walk directly](http://127.0.0.1:8791/thamel) while the server is running.
+
+Walk into Loom, Summit, Padma Spa and Pulse Club. Talk to Milan about a delivery, bargain for a hat, or ask the DJ how he made his first beat. Use **WASD** to walk, drag to look and press **E** to interact. Keys **1–4** guide you through the doors. See the [Thamel controls and build guide](visual-v4/THAMEL.md).
+
+## The people of Asan
+
 ## [Thamel after dark](http://127.0.0.1:8793/?place=kathmandu-thamel&hour=22&graphics=cinematic&weather=clear)
 
 Explore 1 km² of Kathmandu with 194 road segments and 2,984 mapped buildings. Stop and press **F** to walk among shoppers. Watch for companions pausing to talk or moving aside for motorcycles. [See the street](docs/thamel-market.jpg) · [Explore on foot](docs/thamel-walk.jpg) · [How it works](visual-v4/PLACES.md#thamel-after-dark)
 
-## People across all 33 areas
+## Street details
 
-Park, press **F** and approach a pedestrian. Press **E** to talk or use **Catch up**. Asan has 21 authored residents. The 31 mapped districts and Pipal Danda share a roster system with 910 additional identities. Residents keep their name, clothes, story progress, trust and personal contacts as the visible crowd changes. The new biographies draw from shared story components.
+The 32 mapped districts and Pipal Danda each have local shop signs, a colour palette and street fittings. Look for timber eaves in Dipayal, woodwork in Patan and lakefront balconies in Pokhara. Low graphics reduces the number of distant details. [How the streets are drawn](visual-v4/PLACES.md#street-details)
+
+## People across all 34 areas
+
+Park, press **F** and approach a pedestrian. Press **E** to talk or use **Catch up**. Asan has 21 authored residents. The 32 mapped districts and Pipal Danda share a roster system with 938 additional identities. Residents keep their name, clothes, story progress, trust and personal contacts as the visible crowd changes. The new biographies draw from shared story components.
 
 See the [original character and environment plan](docs/ORIGINAL-CHARACTERS.md) for the avatar creator, original rigs, faces, clothing, multiplayer appearance and replacement of legacy third-party art.
 
@@ -50,7 +62,7 @@ The long-term goal is a connected driving and exploration game. Pick up a passen
 
 The [gate circuit](visual-v4/WORLD.md) runs through all nine districts of Sudurpashchim. Drive from Dhangadhi to Dipayal Silgadhi, Mangalsen, Martadi, Chainpur, Amargadhi, Gothalapani, Khalanga and Mahendranagar. You can also open **H → World → Place → Nepal · Far West (Sudurpashchim)**.
 
-**Drive to Pipal Danda.** From Asan, drive straight past the turquoise stop. Follow the gold arrows through the gate marked **Pipal Danda · पीपल डाँडा**, 138 metres from the start. After a short transition, drive uphill to the market and turn by the pavilion for a lap around the lake. To return, head downhill and drive through the **Asan · असन** gate. Pipal Danda is a fictional village with an authored slope, separate from the 31 mapped districts.
+**Drive to Pipal Danda.** From Asan, drive straight past the turquoise stop. Follow the gold arrows through the gate marked **Pipal Danda · पीपल डाँडा**, 138 metres from the start. After a short transition, drive uphill to the market and turn by the pavilion for a lap around the lake. To return, head downhill and drive through the **Asan · असन** gate. Pipal Danda is a fictional village with an authored slope, separate from the 32 mapped districts.
 
 ![Gold arrows point through the bilingual Pipal Danda gate on Asan street](docs/pipal-danda-gate.jpg)
 
@@ -101,12 +113,12 @@ Press **H** or tap the menu icon to open **Drive**, **World** or **Settings**. T
 
 - **Driving.** Thirteen vehicle presets include motorcycles, taxis, electric cars, vans, three-wheelers and a minibus. Rapier simulates suspension and collisions. Damage can affect steering, brakes and engine power. You can repair your vehicle.
 - **Places.** Explore 21 mapped areas in Nepal and 10 in India. Thamel covers 1 km² and the other districts each cover a 560 m square. Twenty have elevation-based terrain. Traffic follows local road geometry, pedestrians use paths and shoulders, and the population changes with the clock.
-- **Explore on foot.** Park in any of the 33 locations. Press **F** or choose **Exit car** in the Drive menu. Walk with the arrows, WASD or touch controls. The gold **P** tracks your vehicle. Walk back to a clear door and press **F** or tap **Enter vehicle**. [See walking in Darjeeling](docs/walk-darjeeling.jpg).
+- **Explore on foot.** Park in any of the 34 locations. Press **F** or choose **Exit car** in the Drive menu. Walk with the arrows, WASD or touch controls. The gold **P** tracks your vehicle. Walk back to a clear door and press **F** or tap **Enter vehicle**. [See walking in Darjeeling](docs/walk-darjeeling.jpg).
 - **Life in Asan.** Turn at either of the two main crossroads to explore the [Asan neighborhood](docs/asan-navigation.jpg) and its ring road. The fictional Kathmandu-inspired starting street supports walking, changing vehicles, local dialogue and short follow, wait and guide tasks. Pedestrians in the other districts can tell you their stories and offer personal favors.
 - **Street life.** Life stories, memory across days, trash talk, fist fights, a guessing game, errands and crowd missions on Asan street. Money, respect and health are saved in the browser. Open **H → Missions**.
 - **Cinematic graphics.** Pick **Settings → Graphics → Cinematic** for contact shading, bloom and wet-road reflections. [Start in the rain](http://127.0.0.1:8791/?graphics=cinematic&weather=rain). The road reflects objects in the camera view, with sky lighting where the reflection leaves the screen. Use **Balanced** or **Low** for lighter rendering.
 - **Police pursuits.** Stay under the posted 30 km/h limit. Police respond to sustained speeding, wrong-way driving on one-way roads, running Asan’s red light and hitting pedestrians. Open **M** to find the hospital or police station. See [the pursuit](docs/police-chase.jpg) and [how to escape or recover](visual-v4/POLICE.md).
-- **One connected world.** Drive through the 66 signed gates linking all 33 maps. You keep your vehicle and its damage. Mapped areas also have geographic shortcuts at the edges. See [the world](visual-v4/WORLD.md).
+- **One connected world.** Drive through the 68 signed gates linking all 34 maps. You keep your vehicle and its damage. Mapped areas also have geographic shortcuts at the edges. See [the world](visual-v4/WORLD.md).
 - **Weather.** Pick Auto, Clear, Overcast, Rain or Monsoon downpour in the menu. Auto follows the clock and differs each game day. Rain adds streaks, splashes, fog, sound, lightning and thunder, and wet roads reduce grip. In multiplayer the room shares the weather choice. See [weather](visual-v4/WEATHER.md).
 - **Local multiplayer.** Each place has its own room for up to 16 drivers. Chat reaches players within 120 m. Vehicle mass affects knockback, and the server checks contact before awarding ram points. Player poses are client-reported. Each client simulates its own ambient traffic.
 - **Sound and clips.** Enable procedural engine and road sounds, then record short gameplay clips locally. NPCs use scripted replies, subtitles and optional local browser speech. The public server ignores ambient OpenAI credentials and leaves external voice features disabled.

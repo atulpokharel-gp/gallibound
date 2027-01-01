@@ -428,3 +428,6 @@ body:has(#wanted:not([hidden])) #mission-tracker{top:calc(var(--edge) + 215px)}
  #foot-hint{bottom:calc(var(--floor) + 178px);font-size:10px}
  #mission-tracker{top:auto;bottom:calc(var(--floor) + 190px);font-size:12px}
 }
+
+#thamel-start{display:block;margin-top:12px;color:var(--gold);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+#thamel-open{width:100%;color:var(--gold)}

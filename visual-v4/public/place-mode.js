@@ -13,10 +13,17 @@ import {applyLandmarks,landmarkBoxes,mergeLandmarks} from './place-landmarks.js'
 import {buildLandmarks} from './landmark-models.js';
 import {stylePerson,makePack,headwearFor,wearHeadwear} from './street-wardrobe.js';
 import {attachRigged} from '/rigged.js';
+import {aoMode} from '/gfx-ao.js';
 
 // Reuse a small set of rigged models across places. Their geometry is shared with Asan.
 function pedestrianView(){
  const group=new T.Group(),slots=[];
+ // A soft patch under each walker, for levels without screen-space occlusion (gfx-ao.js); with it, their feet
+ // are shaded by the pass and this stays hidden so the ground is not darkened twice.
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d'),fade=ctx.createRadialGradient(32,32,0,32,32,32);
+ fade.addColorStop(0,'rgba(0,0,0,.43)');fade.addColorStop(.52,'rgba(0,0,0,.23)');fade.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=fade;ctx.fillRect(0,0,64,64);
+ const BLOBS=32,blobs=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}),BLOBS),spot=new T.Object3D();
+ blobs.count=0;blobs.frustumCulled=false;blobs.name='walker-contact';group.add(blobs);spot.scale.set(.64,1,.57);
  function bind(a){
   // Keep cloned materials and headwear on a compatible rig as the view pool turns over.
   const kind=a.profile?.kind??(a.colorIndex%2?'female':'male');
@@ -39,7 +46,7 @@ function pedestrianView(){
    if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor=null;}
   }
   for(const a of visible)if(!a.view)bind(a);
-  let ready=0;
+  let ready=0,shaded=0;const contact=aoMode()==='contact';
   slots.forEach(slot=>{
    const {mesh,rig}=slot,a=slot.actor;
    mesh.visible=!!a;if(!a)return;
@@ -67,8 +74,10 @@ function pedestrianView(){
      slot.head.rotateY(slot.look);
     }
     ready++;
+    if(contact&&shaded<BLOBS){spot.position.set(a.x,mesh.position.y-.028,a.z);spot.updateMatrix();blobs.setMatrixAt(shaded++,spot.matrix);}
    }
   });
+  blobs.count=shaded;blobs.instanceMatrix.needsUpdate=true;
   return ready;
  }
  return {group,update};
@@ -95,6 +104,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
      const res=await fetch('/places/'+id+'.json',{cache:'no-store'});
      if(!res.ok)throw Error('Place data unavailable');
      place=validatePlace(await res.json());
+     place.local=index?.find(p=>p.id===id)?.local;
     }
     if(!village&&!elevation){
      const response=await fetch('/assets/elevation.json');
@@ -137,10 +147,10 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    obstacles.length=0;obstacles.push(...saved.obstacles);await respawn(spawn,STREET_GROUND);return true;
   },
   resetLife(spawn){if(state){state.life.reset(spawn,getClock());state.frame=null;}},
-  frame(dt,player,wet,budget){
+  frame(dt,player,wet,budget,low=false){
    if(!state)return;
    const {root,terrain,life}=state,minutes=getClock();
-   root.userData.setNight(minutes);root.userData.setWet(wet);root.userData.updateTrim?.(player);
+   root.userData.setNight(minutes);root.userData.setWet(wet);root.userData.updateTrim?.(player,low||budget<=4);
    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
    const inView=p=>{
     sphere.center.set(p.x,(terrain?.height(p.x,p.z)??0)+1,p.z);

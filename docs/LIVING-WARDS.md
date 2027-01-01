@@ -51,6 +51,6 @@ The delivery, vote and permit use independent rules. There is no mission that re
 | Local democracy | Hold an election and a vote on the market street. Implement the result in traffic and trade. | Both outcomes are possible. An unpopular chair can lose. Rules change journeys for humans and agents. |
 | Time away | Advance in fixed game-time steps, use cheaper summaries for distant wards and resume from saved checkpoints. | Compare three days of continuous play with three days of catch-up. Reloading never repeats wages, bills or votes. |
 | Shared world | Move the clock, accounts, job claims and ballots to a shared server before treating a multiplayer ward as persistent. | Two human players see the same results. Reconnecting cannot duplicate a payment or a ballot. |
-| All 33 areas | Apply the same rules to all 931 resident identities, with local costs, industries and transport links. | A change in one town affects another through an actual trip, shipment or conversation. No resident needs to be visible to earn, spend or act. |
+| All 34 areas | Apply the same rules to all 959 resident identities, with local costs, industries and transport links. | A change in one town affects another through an actual trip, shipment or conversation. No resident needs to be visible to earn, spend or act. |
 
 **First success criterion.** A player returns, sees a changed street, hears two honest but conflicting opinions about it, and can discover exactly what caused it. The world reaches a valid outcome even if the player never gets involved.

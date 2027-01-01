@@ -16,7 +16,7 @@ Want something on this list, or something that is missing from it? [Suggest it](
 - [x] Female and male characters use matching voices
 - [x] Life stories in Nepali (draft translation, not yet reviewed by a native speaker)
 - [ ] Life stories in Hindi, and a native-speaker review of both
-- [x] 910 additional resident identities across the 31 mapped districts and Pipal Danda
+- [x] 938 additional resident identities across the 32 mapped districts and Pipal Danda
 - [ ] Daily routines you can follow: home, work, tea, the bus home
 - [x] Characters who know each other and react to what you did to their friends
 - [ ] Recorded voice acting for the main characters
@@ -34,7 +34,9 @@ See [A town that lives while you’re away](LIVING-WARDS.md) for the first exper
 - [x] Money, respect and health saved in the browser
 - [x] Taxi fares with tips for smooth driving, and courier errands on foot
 - [ ] Bus routes, fuel and fares outside Asan
-- [ ] Shops: buy food, clothes, phone, vehicle parts
+- [x] Shops you walk into: food and headwear ([how it works](ECONOMY.md))
+- [x] Businesses and a flat to own, shifts and parcel runs to work, savings, and stakes in characters' dreams
+- [ ] Shops: phone and vehicle parts
 - [ ] Garages and a home to store vehicles
 - [ ] Rival crews and territory that changes hands
 - [ ] Heists planned with the people you have befriended
@@ -66,7 +68,9 @@ See [A town that lives while you’re away](LIVING-WARDS.md) for the first exper
 - [ ] Street-level photos for façades from an open source (Mapillary or our own)
 - [x] Headwear by role: caps, Dhaka topi, nurse's cap, helmet, sun hat
 - [ ] High-quality character models with faces, clothes and hair variety
-- [ ] Interiors: tea shops, garages, homes, temples
+- [x] Interiors: ten venues on Asan street and up to 12 real named places per mapped district (generic rooms)
+- [x] Hand-placed landmarks moved to their mapped positions (`tools/check-alignment.mjs`)
+- [ ] Interiors modelled on the real buildings; temples
 - [ ] Dynamic shadows, reflections in puddles and glass, lit windows at night
 - [ ] Crowds of hundreds, not dozens, with level-of-detail
 - [ ] Vegetation, animals, prayer flags, festival decorations
@@ -79,13 +83,14 @@ See [A town that lives while you’re away](LIVING-WARDS.md) for the first exper
 - [ ] Visible crash deformation, broken glass, doors and bumpers that come off
 - [ ] Ragdoll falls for people hit or knocked out
 - [x] Running on foot
-- [ ] Jumping, climbing and swimming on foot
+- [x] Jumping on foot
+- [ ] Climbing and swimming on foot
 - [ ] Motorcycle and bicycle riding you balance yourself
 - [ ] Buses and tempos you can ride as a passenger
 
 ## 6. One world
 
-- [x] 33 places linked by gates and travel stops
+- [x] 34 places linked by gates and travel stops
 - [ ] Continuous roads between towns with no loading screen
 - [ ] Highways, mountain passes and border crossings
 - [ ] Larger map tiles streamed in as you drive

@@ -2,7 +2,7 @@
 
 ## What works today
 
-All 33 playable areas have residents you can meet on foot. Asan has 21 authored characters. The other 31 mapped districts and Pipal Danda have 910 possible residents built from local story and wardrobe components. A district normally draws from 28 identities, or 42 in Thamel. Only a subset appear at once. The same person can return on another stretch of pavement.
+All 33 playable areas have residents you can meet on foot. Asan has 21 authored characters. The other 32 mapped districts and Pipal Danda have 938 possible residents built from local story and wardrobe components. A district normally draws from 28 identities, or 42 in Thamel. Only a subset appear at once. The same person can return on another stretch of pavement.
 
 A resident's ID belongs to a home district. It determines the name, story, occupation, close contact and appearance. A player’s fictional name determines the first-pass body proportions and clothing colours. Only in-game events change trust. These records stay in the current browser at the same game address. The public build uses scripted dialogue. Voice-provider development builds can share a small set of relationship facts with explicit permission.
 

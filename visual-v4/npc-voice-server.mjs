@@ -1,6 +1,7 @@
 import {residentProfile} from './public/residents.js';
 import {relationshipPrompt} from './public/relationships.js';
 import {createHash} from 'node:crypto';
+import {stops,guard} from './public/thamel/district.js';
 import {NPC_PROFILES, GAME_PLACES, profileFor, localDialogue} from './npc-profiles.mjs';
 import {classifyNpcIntent,validateTaskReport,taskDialogue} from './npc-task-intents.mjs';
 import {NPC_LANGUAGES,detectNpcLanguage,estimateNpcLanguage} from './npc-language.mjs';
@@ -66,7 +67,7 @@ function makeInstructions(profile,name,context={}){
   const hour=Number.isInteger(context.gameHour)&&context.gameHour>=0&&context.gameHour<24?context.gameHour:null;
   const scene=(place?' Meeting place: '+place+'.':'')+(hour!==null?' Game hour: '+String(hour).padStart(2,'0')+':00.':'');
   const preferred=({en:'English',hi:'Hindi',ne:'Nepali',es:'Spanish'})[profile.preferredLanguage]||'English';
-  return 'You are '+profile.name+', a fictional '+profile.role+' in '+(profile.district??'the Asan district')+' of GalliBound. '+profile.personality+scene+(context.relationshipText??'')+
+  return 'You are '+profile.name+', a fictional '+(profile.job||profile.role)+' in '+(profile.district??'the Asan district')+' of GalliBound. '+profile.personality+scene+(context.relationshipText??'')+
     ' Personal biography: from '+profile.homeRegion+'; preferred language '+preferred+'; usual voice '+profile.delivery+'. These are individual fictional traits, not stereotypes or accents to copy.'+
     ' LANGUAGE: Reply in the latest substantive player language: Hindi, Nepali, English or Spanish. Explicit language requests take priority. Understand romanized Hindi and Nepali; their shared Devanagari script and accents alone do not identify language. Use words and context, not names, jobs, ethnicity or accent. Match natural code-switching when present. A borrowed greeting, name or isolated English word does not change the established language. If ambiguous, use the latest supplied dialogue language, otherwise your preferred language; ask a brief clarification only if needed. Use natural pronunciation, no exaggerated accent. If audio is unclear, ask them to repeat rather than invent words.'+
     ' TONE: Listen to actual voice prosody and words. If softly spoken or polite, respond warmly, quietly and gently; friendly energy can be lively. If angry, rude or harsh, respond in-character with a firm or wary, measured boundary; never escalate, shout abuse, insult, slur, threaten, or copy harmful language. Typed messages only reveal their words, not acoustic tone.'+
@@ -196,7 +197,7 @@ function renewSessionExpiry(sessions,id,session){
   session.expiry=setTimeout(()=>{if(sessions.get(id)===session)sessions.delete(id);},TTL);
   session.expiry.unref();
 }
-export function createNpcVoiceHandler({port,headers={},apiKey='',voiceRequest=requestNpcVoice,now=Date.now,maxGlobalCalls=30,maxSessionCalls=12}={}){
+export function createNpcVoiceHandler({port,headers={},thamelOnly=false,apiKey='',voiceRequest=requestNpcVoice,now=Date.now,maxGlobalCalls=30,maxSessionCalls=12}={}){
   const host='127.0.0.1:'+port,origin='http://'+host;
   let active=false,globalCalls=0,lastGlobalCall=-Infinity;
   const sessions=new Map(),budgets=new Map(); // budget entries exist only after a provider attempt; <= maxGlobalCalls
@@ -250,8 +251,15 @@ export function createNpcVoiceHandler({port,headers={},apiKey='',voiceRequest=re
       renewSessionExpiry(sessions,turn.sessionId,session);
       let budget=budgets.get(turn.sessionId);
       const base=profileFor(turn.role),resident=residentProfile(turn.npcId);
-      const p=resident?{...base,name:resident.name,district:resident.home,homeRegion:resident.home,
+      const host=[...stops,guard].find(n=>'thamel-'+n.id===turn.npcId&&n.role===turn.role);
+      if(thamelOnly&&(!host||turn.audioBase64||turn.memory||turn.task))return answer(400,{error:'Expected a Thamel text turn'});
+      const p=host?{...base,district:'Thamel',name:host.name,job:host.job,greeting:host.intro,
+        voice:['loom','pulse','door'].includes(host.id)?'cedar':'marin',
+        personality:host.intro+' '+host.story.join(' ')+' You work at '+(host.label||'Pulse Club')+'. '+
+          (host.cost?host.item+' costs Rs '+host.cost+'. ':'')+
+          'The game buttons handle purchases, discounts and errands. Do not claim to change game state.'}:resident?{...base,name:resident.name,district:resident.home,homeRegion:resident.home,
         greeting:resident.greet,personality:resident.life.beats.slice(0,2).join(' ')}:base;
+
       let npc=session.npcs.get(turn.npcId);
       if(npc&&npc.role!==turn.role)return answer(400,{error:'NPC role cannot change inside a session'});
       if(!npc){

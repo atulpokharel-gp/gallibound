@@ -3,10 +3,12 @@ import {roadFinish,lightAt} from './cinematic.js';
 import * as T from '/vendor/three.module.js';
 import {mergeGeometries} from '/vendor/utils/BufferGeometryUtils.js';
 
+import {districtStyle,streetGrid} from './district-style.js';
 import {buildJunction} from './kanti-path.js';
 import {drape} from './place-terrain.js';
 import {buildFlora} from './place-flora.js';
 import {createRoofKit} from './place-roofs.js';
+import {shade,groundField,dress,vary,applyMaps} from '/gfx-surface.js';
 const CHUNK=96,STOREY=3.2,TILE_W=8;
 const rng=seed=>{let s=seed>>>0||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};};
 const hashStr=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h>>>0;};
@@ -21,7 +23,7 @@ const tiled=(tex,rx,ry)=>{const t=tex.clone();t.needsUpdate=true;t.repeat.set(rx
 
 // Each elevation repeats whole bays. The glass and frame masks follow
 // the architectural layout, independent of the wall's stone normal map.
-function facadeTexture(photo,{kind,tint,variant}){
+function facadeTexture(photo,{kind,tint,variant,style}){
  const W=768,H=308,shop=kind==='shop',rand=rng(271+variant);
  function layer(){
   const c=document.createElement('canvas');c.width=W;c.height=H;
@@ -65,7 +67,8 @@ function facadeTexture(photo,{kind,tint,variant}){
  }
  if(shop){
   const colors=['#1c544d','#692e26','#244354','#685333','#35544c'];
-  const names=['TEA HOUSE','MOMO KITCHEN','MOTOR WORKS','HILL BAKERY','PROVISIONS'];
+  if(style)colors[1]=style.accent;
+  const names=style?style.labels.map(l=>l[1]):['TEA HOUSE','MOMO KITCHEN','MOTOR WORKS','HILL BAKERY','PROVISIONS'];
   for(let b=0;b<2;b++){
    const x=12+b*252;
    rect(g,ink,x,20,236,177);
@@ -73,7 +76,7 @@ function facadeTexture(photo,{kind,tint,variant}){
    rect(g,'#e7bd83',x+4,22,228,1);
    for(const ctx of [g,lights]){
     ctx.fillStyle=ctx===g?'#ffeecc':'#ffdc93';ctx.font='bold 15px Georgia';ctx.textAlign='center';
-    ctx.fillText(names[(variant+b)%5],x+118,42);
+    ctx.fillText(names[(variant*2+b)%names.length],x+118,42,211);
    }
    rect(g,'#987656',x+1,51,234,3);
    if((variant+b)%4===2||variant===4&&b===1){
@@ -140,11 +143,11 @@ function glazing(material,mask){
 }
 
 
-export function makeWallMaterials(sets){
+export function makeWallMaterials(sets,style){
  const defs=[{photo:'PaintedPlaster017',tint:'#e9d9bd',kind:'upper'},{photo:'Bricks105',tint:'#f0cfae',kind:'upper'},{photo:'Concrete048',tint:'#d9d5c8',kind:'upper'},{photo:'PaintedPlaster017',tint:'#c9d6c4',kind:'upper'},{photo:'PaintedPlaster017',tint:'#dba88c',kind:'upper'}];
  const mats=[],shopMats=[];
  for(const [variant,d] of defs.entries()){const s=sets[d.photo];
-  const mk=kind=>{const f=facadeTexture(s.color,{kind,tint:d.tint,variant});const m=new T.MeshStandardMaterial({map:f.color,normalMap:tiled(s.normal,TILE_W/2,STOREY/2),roughnessMap:tiled(s.rough,TILE_W/2,STOREY/2),roughness:1,metalness:0,emissive:0xffffff,emissiveMap:f.emissive,emissiveIntensity:0,normalScale:new T.Vector2(.7,.7)});glazing(m,f.glass);return m;};
+  const mk=kind=>{const f=facadeTexture(s.color,{kind,tint:d.tint,variant,style});const m=new T.MeshStandardMaterial({map:f.color,normalMap:tiled(s.normal,TILE_W/2,STOREY/2),roughnessMap:tiled(s.rough,TILE_W/2,STOREY/2),roughness:1,metalness:0,emissive:0xffffff,emissiveMap:f.emissive,emissiveIntensity:0,normalScale:new T.Vector2(.7,.7)});glazing(m,f.glass);f.color.repeat.set(1,1);return shade(vary(m,{kind:'wall',height:'uv',base:STOREY}),{kind:'wall',height:'uv',base:STOREY,reach:.8});};
   mats.push(mk('upper'));shopMats.push(mk('shop'));}
  return {upper:mats,shop:shopMats,all:[...mats,...shopMats]};
 }
@@ -176,15 +179,40 @@ function ribbon(points,width,y,vTile){
 }
 
 const regionOf=terrain=>terrain&&terrain.max-terrain.min>20?'hills':'plains'; // relief decides tile roofs and conifers
-// Thamel has close, mixed-use lanes. A street-facing wall can host a hanging
-// sign, a striped valance and a run of lights. Nothing is baked into the map.
-function nightMarket(place,root,disposables){
- const labels=[
-  ['चिया','TEA ROOM','#274338','#ffda86'],['मोमो','MOMO BAR','#a22324','#ffedb4'],
-  ['ठमेल','LIVE MUSIC','#251838','#ff83ba'],['यात्रा','TREKKING','#153b50','#77e6ef'],
-  ['कफी','COFFEE','#40231e','#ffc387'],['हस्तकला','CRAFTS','#1e2c57','#e7dcfa'],
-  ['खाजा','KITCHEN','#683926','#ffc983'],['पसल','TEXTILES','#224642','#afffd9']
- ];
+// Two readable faces per lamp, one shared texture and one draw per district.
+function addDistrictBanners(spots,style,height,root,disposables){
+ const canvas=document.createElement('canvas');canvas.width=256;canvas.height=448;
+ const g=canvas.getContext('2d');
+ g.fillStyle=style.accent;g.fillRect(0,0,256,448);
+ g.fillStyle=g.strokeStyle='#ffe5af';g.lineWidth=6;g.strokeRect(10,10,236,428);
+ g.save();g.translate(128,137);
+ for(let i=0;i<12;i++){
+  g.rotate(Math.PI/6);g.beginPath();g.ellipse(0,48,9,32,0,0,Math.PI*2);g.stroke();
+ }
+ g.restore();
+ g.textAlign='center';g.font='bold 54px "Nirmala UI",sans-serif';
+ g.fillText(style.title,128,298,211);
+ g.fillRect(42,335,172,4);
+ g.font='bold 22px sans-serif';g.fillText('GALLIBOUND',128,389,202);
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+ const material=new T.MeshLambertMaterial({map});
+ const flags=new T.InstancedMesh(new T.PlaneGeometry(1.08,1.89),material,Math.ceil(spots.length/2)*2);
+ const m=new T.Matrix4();flags.count=0;
+ for(let i=0;i<spots.length;i+=2){
+  const [x,z,angle]=spots[i],y=height(x,z)+4.37;
+  for(const face of [0,Math.PI]){
+   m.makeRotationY(angle+face);
+   m.setPosition(x+Math.cos(angle)*.57,y,z-Math.sin(angle)*.57);
+   flags.setMatrixAt(flags.count++,m);
+  }
+ }
+ flags.name='District banners';root.add(flags);disposables.push(flags,material);
+}
+
+// Only street-facing walls get market fittings. Keep all geometry cosmetic.
+function streetMarket(place,root,disposables,style){
+ const {labels,kind,accent,festoon}=style;
+ const frontsByCell=streetGrid(),bulbsByCell=streetGrid();
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024;
  const ctx=canvas.getContext('2d');
  labels.forEach(([title,sub,bg,fg],i)=>{
@@ -205,9 +233,9 @@ function nightMarket(place,root,disposables){
  const boxes=new T.InstancedMesh(new T.BoxGeometry(),frameMat,2400);
  const bulbs=new T.InstancedMesh(new T.IcosahedronGeometry(.063,0),bulbMat,2600);
  for(const mesh of [boxes,bulbs]){mesh.frustumCulled=false;mesh.count=0;root.add(mesh);}
- boxes.name='Thamel shop fittings';bulbs.name='Thamel festoon lights';
+ boxes.name=place.name+' shop fittings';bulbs.name=place.name+' street lights';
  disposables.push(signMat,frameMat,bulbMat,boxes,bulbs);
- const roads=new Map(),fronts=[],plates=new Map(),strings=[],cell=(x,z)=>Math.floor(x/24)+':'+Math.floor(z/24);
+ const roads=new Map(),fronts=[],plates=new Map(),cell=(x,z)=>Math.floor(x/24)+':'+Math.floor(z/24);
  for(const road of [...place.roads,...place.paths]){
   for(let i=1;i<road.p.length;i++){
    const [x,z]=road.p[i-1],[u,v]=road.p[i],steps=Math.ceil(Math.hypot(x-u,z-v)/2);
@@ -227,7 +255,7 @@ function nightMarket(place,root,disposables){
    const x=(ax+bx)/2,z=(az+bz)/2,dx=(bx-ax)/len,dz=(bz-az)/len;
    for(const ox of [-12,12])for(const oz of [-12,12])for(const [u,v,w] of roads.get(cell(x+ox,z+oz))??[]){
     const lateral=(u-x)*dz-(v-z)*dx,d=Math.abs(lateral);
-    if(d<1.65||d>w/2+4.5||Math.abs((u-x)*dx+(v-z)*dz)>1.5)continue;
+    if(d<1.65||d>w/2+(kind==='night'?4.5:8)||Math.abs((u-x)*dx+(v-z)*dz)>1.5)continue;
     const score=d-w/2;
     if(best&&best.score<=score)continue;
     const side=Math.sign(lateral);
@@ -236,8 +264,8 @@ function nightMarket(place,root,disposables){
   }
   if(!best)return;
   const {x,z,nx,nz,dx,dz,len}=best;
-  fronts.push(best);
-  const key=cell(x,z);
+  fronts.push(best);frontsByCell.add(x,z,best);
+  const key=cell(x/2,z/2);
   if(!plates.has(key))plates.set(key,{p:[],uv:[],idx:[],x,z});
   const {p,uv,idx}=plates.get(key);
   const row=1-Math.floor(variant/4),col=variant%4;
@@ -253,20 +281,20 @@ function nightMarket(place,root,disposables){
    idx.push(n,n+1,n+2,n,n+2,n+3);
   }
  }
- const batch=[],matrix=new T.Matrix4(),color=new T.Color();
+ const batch=[],scale=new T.Vector3(),matrix=new T.Matrix4(),color=new T.Color();
  function finish(){
   for(const {p,uv,idx,x,z} of plates.values()){
    const g=new T.BufferGeometry();
    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
-   const mesh=new T.Mesh(g,signMat);mesh.name='Thamel shop signs';root.add(mesh);batch.push({mesh,x,z});
+   const mesh=new T.Mesh(g,signMat);mesh.name=place.name+' shop signs';root.add(mesh);g.computeBoundingSphere();batch.push({mesh,...g.boundingSphere.center,r:g.boundingSphere.radius});
   }
   // Suspend wires between opposing buildings so both ends have a real anchor.
   const wire=[],paired=new Set();
-  for(const a of fronts){
+  if(festoon)for(const a of fronts){
    if(paired.has(a))continue;
    let best=null,cost=Infinity;
-   for(const b of fronts){
+   for(const b of frontsByCell.near(a.x,a.z,24)){
     const x=b.x-a.x,z=b.z-a.z;
     if(Math.abs(x)>21||Math.abs(z)>21||a.nx*b.nx+a.nz*b.nz>-.6)continue;
     const width=x*a.nx+z*a.nz,skew=Math.abs(x*a.dx+z*a.dz);
@@ -282,7 +310,7 @@ function nightMarket(place,root,disposables){
      const t=j/count;
      const p=[a.x+(best.x-a.x)*t,4.78+a.base+(best.base-a.base)*t-(.46+drop)*4*t*(1-t),a.z+(best.z-a.z)*t];
      if(last)wire.push(...last,...p);
-     if(drop&&j&&j<count)strings.push(p);
+     if(drop&&j&&j<count)bulbsByCell.add(p[0],p[2],p);
      last=p;
     }
    }
@@ -292,30 +320,33 @@ function nightMarket(place,root,disposables){
   root.add(new T.LineSegments(geo,mat));disposables.push(mat);
   roads.clear();plates.clear();
  }
- let lastX=Infinity,lastZ=Infinity;
- function update({x,z}){
-  if((x-lastX)**2+(z-lastZ)**2<36)return;
+ let lastX=Infinity,lastZ=Infinity,lastLow;
+ function update({x,z},low){
+  if(lastLow===low&&(x-lastX)**2+(z-lastZ)**2<36)return false;
+  lastLow=low;
   lastX=x;lastZ=z;
-  for(const b of batch)b.mesh.visible=(x-b.x)**2+(z-b.z)**2<145**2;
+  for(const b of batch)b.mesh.visible=(x-b.x)**2+(z-b.z)**2<((low?75:120)+b.r)**2;
   boxes.count=bulbs.count=0;
-  for(const [u,y,v] of strings){
-   if((u-x)**2+(v-z)**2>82**2||bulbs.count>=bulbs.instanceMatrix.count)continue;
+  for(const [u,y,v] of bulbsByCell.near(x,z,low?42:82)){
+   if(bulbs.count>=bulbs.instanceMatrix.count)break;
    bulbs.setMatrixAt(bulbs.count,matrix.makeTranslation(u,y-.055,v));
    bulbs.setColorAt(bulbs.count++,color.setHex(0xffc17d));
   }
-  const nearby=fronts.filter(f=>(x-f.x)**2+(z-f.z)**2<87**2);
+  const dist=f=>(x-f.x)**2+(z-f.z)**2;
+  const nearby=Array.from(frontsByCell.near(x,z,low?48:87)).sort((a,b)=>dist(a)-dist(b));
   for(const f of nearby){
+   if(boxes.count>=(low?880:2350))break;
    const {dx,dz,nx,nz,base,len,variant}=f,angle=Math.atan2(-dz,dx);
    function put(mesh,along,out,h,w,d,l,tint){
     if(mesh.count>=mesh.instanceMatrix.count)return;
-    matrix.makeRotationY(angle).scale(new T.Vector3(w,d,l));
+    matrix.makeRotationY(angle).scale(scale.set(w,d,l));
     matrix.setPosition(f.x+along*dx+nx*out,base+h,f.z+along*dz+nz*out);
     mesh.setMatrixAt(mesh.count,matrix);mesh.setColorAt(mesh.count++,color.set(tint));
    }
    put(boxes,len*.28,.95,3.72,.105,1.77,.91,0x27242a);
    put(boxes,len*.28,.68,4.56,.08,.09,1.39,0x292329);
    // Folded scarves and hanging textiles along the recessed side of the awning.
-   if(variant===7||variant===3||variant===1){
+   if(!low&&dist(f)<40**2&&(variant===3||kind==='night'&&(variant===7||variant===1))){
     put(boxes,-.65,.29,2.06,2.14,.04,.05,0x42332a);
     const cloth=[0xaa273f,0xca7e18,0x315395,0x339189,0x922456,0xe1bf79,0x7b372a];
     for(let j=0;j<7;j++){
@@ -324,14 +355,38 @@ function nightMarket(place,root,disposables){
      put(boxes,along,.29,2.14-h,.281,.045,.093,0xedd98d);
     }
    }
-   const span=Math.min(len-.45,9.5),stripes=Math.ceil(span/.44);
-   for(let j=0;j<stripes;j++){
-    const s=((j+.5)/stripes-.5)*span;
-    put(boxes,s,.55,2.39,span/stripes,.096,1.12,j%2?0xe2c49c:labels[variant][2]);
-    put(bulbs,s,1.08,2.26-.10*Math.sin(Math.PI*(j+.5)/stripes),1,1,1,j%5?0xffbe67:0xffead2);
+   const span=Math.min(len-.45,9.5),close=!low&&dist(f)<45**2;
+   if(festoon){
+    const stripes=close?Math.ceil(span/.44):3;
+    for(let j=0;j<stripes;j++){
+     const s=((j+.5)/stripes-.5)*span;
+     put(boxes,s,.55,2.39,span/stripes,.096,1.12,j%2?0xe2c49c:labels[variant][2]);
+     if(close)put(bulbs,s,1.08,2.26-.10*Math.sin(Math.PI*(j+.5)/stripes),1,1,1,j%5?0xffbe67:0xffead2);
+    }
+   }else{
+    const wood=kind==='carved'||kind==='ridge',rail=wood?0x4b2d21:0xf3dfbb;
+    const depth=kind==='veranda'?1.45:1.08;
+    put(boxes,0,depth/2,2.48,span,.16,depth,accent);
+    put(boxes,0,depth,2.37,span,.13,.10,rail);
+    if(kind==='arcade'){
+     for(const side of [-1,1])put(boxes,side*(span/2-.18),.22,1.24,.3,2.46,.42,rail);
+    }else{
+     // Balcony rails or timber eaves. Keep the projecting sign clear.
+     const width=span*.52,mid=-span*.19;
+     put(boxes,mid,depth,3.25,width,.11,.12,rail);
+     const n=close?Math.ceil(width/(kind==='carved'?.26:.62)):2;
+     for(let i=0;i<=n;i++){
+      const u=mid+width*(i/n-.5);
+      put(boxes,u,depth,2.86,.079,.75,.085,rail);
+      if(close&&kind==='carved')put(boxes,u,depth,2.83,.15,.15,.15,0xb88649);
+     }
+     if(kind==='ridge')put(boxes,mid,depth*.55,3.51,width+.25,.14,depth*1.14,accent);
+    }
+    if(close)for(const s of [-1,1])put(bulbs,s*span*.35,.84,2.32,1.4,1.4,1.4,0xffd79b);
    }
   }
   for(const m of [boxes,bulbs]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+  return true;
  }
  function addLightSources(lamps){
   for(const f of fronts){
@@ -346,8 +401,8 @@ function nightMarket(place,root,disposables){
 export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=null,junction=null}={}){
  const height=terrain?.height??(()=>0);
  const root=new T.Group();root.name='place:'+place.id;const H=place.half,disposables=[];
- const market=place.id==='kathmandu-thamel'?nightMarket(place,root,disposables):null;
- const walls=makeWallMaterials(sets);disposables.push(...walls.all);
+ const style=districtStyle(place),market=streetMarket(place,root,disposables,style);
+ const walls=makeWallMaterials(sets,style);disposables.push(...walls.all);
  // Ground
  const groundMat=new T.MeshStandardMaterial({map:tiled(sets.Ground111.color,H/6,H/6),normalMap:tiled(sets.Ground111.normal,H/6,H/6),roughnessMap:tiled(sets.Ground111.rough,H/6,H/6),color:0xa09584,roughness:1});
  if(satellite){ // Real land colour (Sentinel-2) under a photographed soil detail layer. Display only; geometry stays OSM/DEM.
@@ -359,6 +414,9 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
     .replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=mix(vec3(1.),texture2D(detailMap,vMapUv*'+(H/6).toFixed(2)+').rgb*1.9,.55);');};
   disposables.push(satellite,detail);
  }
+ vary(groundMat,{tone:.12,damp:.5,scale:37}); // after the satellite patch, which it keeps
+ // Contact shade: the ground, roads and paths darken beside every footprint (gfx-surface.js).
+ const field=groundField({minX:-H-40,minZ:-H-40,maxX:H+40,maxZ:H+40},()=>place.buildings.map(b=>b.p));disposables.push(field);shade(groundMat,{kind:'ground',field});
  let groundGeometry;
  if(terrain){
   groundGeometry=new T.BufferGeometry();
@@ -377,7 +435,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  const walk=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,2,2),normalMap:tiled(sets.Concrete048.normal,2,2),roughnessMap:tiled(sets.Concrete048.rough,2,2),roughness:1,color:0xd2cdc0,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  const wetRoad=roadFinish(asph);
  root.userData.setWet=wet=>{wetRoad(wet);walk.roughness=wet?.62:1;};
- disposables.push(asph,walk);
+ disposables.push(asph,walk);shade(vary(asph,{tone:.14,damp:.7}),{kind:'ground',field});shade(vary(walk,{tone:.13,damp:.5}),{kind:'ground',field});
  const roadGeos=[],pathGeos=[],edgeGeos=[];
  // Ribbon UVs are metres/4 on both axes; texture repeat 2 => one photo tile per 2 m.
  place.paths.forEach((r,i)=>{pathGeos.push(ribbon(r.p,r.w,.018+(i%40)*.0003,4));});
@@ -391,6 +449,8 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  const lineMat=new T.MeshStandardMaterial({color:0xe8e2cf,roughness:.7,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});disposables.push(lineMat);mkMesh(lineGeos,lineMat,'road-lines');
  // Green + water
  const grass=new T.MeshStandardMaterial({color:0x66813f,roughness:1}),forest=new T.MeshStandardMaterial({color:0x3f5f31,roughness:1}),waterMat=new T.MeshStandardMaterial({color:0x35575f,roughness:.06,metalness:.1,envMapIntensity:1.4});disposables.push(grass,forest,waterMat);
+ // Flat-shape UVs are metres/4, so these take ordinary maps: one grass tile per 2.4 m, a broader one under trees.
+ vary(applyMaps(grass,'grass',{repeat:[1.67,1.67]}),{tone:.2,damp:0});vary(applyMaps(forest,'grass',{repeat:[1.1,1.1],normalScale:1.3}),{tone:.22,damp:0});applyMaps(waterMat,'water',{repeat:[.66,.66],normalScale:.45});
  const gGeo={grass:[],wood:[]};for(const z of place.green){const g=flatGeometry(z.p,.012);if(g)gGeo[z.k==='wood'?'wood':'grass'].push(g);}
  mkMesh(gGeo.grass,grass,'green');mkMesh(gGeo.wood,forest,'wood');
  const wGeo=place.water.map(w=>flatGeometry(w.p,.02)).filter(Boolean);for(const w of place.waterways)wGeo.push(ribbon(w.p,w.w,.02,6));mkMesh(wGeo,waterMat,'water');
@@ -399,7 +459,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  const add=(cx,cz,matKey,geo)=>{if(!geo)return;const k=Math.floor(cx/CHUNK)+':'+Math.floor(cz/CHUNK)+':'+matKey;(buckets.get(k)??buckets.set(k,[]).get(k)).push(geo);};
  const roofKit=createRoofKit({sets,region:regionOf(terrain),rand:rng(hashStr(place.id)^0x2f1e)});disposables.push({dispose:()=>roofKit.dispose()});
  // Projecting shop canopies and ledges share one draw per district.
- const trim=[],matrix=new T.Matrix4();
+ const trim=streetGrid(),matrix=new T.Matrix4();let trimCount=0;
  function ledges(b,base,h,mi){
   const poly=b.p;
   for(let i=0;i<poly.length;i++){
@@ -408,20 +468,20 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
    matrix.makeRotationY(Math.atan2(z-v,u-x));
    matrix.scale(new T.Vector3(len-.12,.14,mi===2?.44:1.14));
    matrix.setPosition((x+u)*.5,base+2.32,(z+v)*.5);
-   trim.push([matrix.clone(),[0x295952,0x713026,0x414953,0xa07748,0x325449][mi]]);
+   trimCount++;trim.add((x+u)*.5,(z+v)*.5,[matrix.clone(),[0x295952,0x713026,0x414953,0xa07748,0x325449][mi]]);
    if(h>5){
     matrix.makeRotationY(Math.atan2(z-v,u-x)).scale(new T.Vector3(len+.16,.17,.44));
     matrix.setPosition((x+u)*.5,base+3.19,(z+v)*.5);
-    trim.push([matrix.clone(),0xc4b59e]);
+    trimCount++;trim.add((x+u)*.5,(z+v)*.5,[matrix.clone(),0xc4b59e]);
    }
   }
  }
- const roofGeos=[];const roofMat=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,1,1),color:0xa59c90,roughness:.95,normalMap:tiled(sets.Concrete048.normal,1,1),normalScale:new T.Vector2(.6,.6)});disposables.push(roofMat);
+ const roofGeos=[];const roofMat=new T.MeshStandardMaterial({map:tiled(sets.Concrete048.color,1,1),color:0xa59c90,roughness:.95,normalMap:tiled(sets.Concrete048.normal,1,1),normalScale:new T.Vector2(.6,.6)});disposables.push(roofMat);vary(applyMaps(roofMat,'concrete',{repeat:[2,2]}),{tone:.12,damp:.6});
  place.buildings.forEach((b,bi)=>{const r=rng(hashStr(place.id)+bi*7919),mi=Math.floor(r()*walls.upper.length),h=b.h,floors=Math.max(1,Math.round(h/STOREY)),gh=Math.min(h,STOREY);
   const cx=b.p[0][0],cz=b.p[0][1];
   const levels=b.p.map(([x,z])=>height(x,z)),base=Math.max(...levels);
   ledges(b,base,h,mi);
-  if(h>4.8)market?.frontage(b,base,(bi+mi*3)%8);
+  if(h>4.8&&!b.pavilion&&r()<style.density)market.frontage(b,base,(bi+mi*3)%8);
   const ground=wallGeometry(b.p,Math.min(...levels)-(terrain?.25:0),gh+base,TILE_W,STOREY);
   if(ground){
    const uv=ground.attributes.uv;
@@ -439,18 +499,15 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
   if(roofKit.add(b,base,h))return;
   const roof=flatGeometry(b.p,base+h+.02);if(roof){roofGeos.push(roof);}
   if(h>=5){const rim=wallGeometry(b.p,base+h,base+h+.7,4,4);if(rim)roofGeos.push(rim);} });
- if(trim.length){
-  const details=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),trim.length);
+ if(trimCount){
+  const details=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),Math.min(5000,trimCount));
   // Submit only nearby trim. Distant wall textures retain the storey lines.
-  let lastX=Infinity,lastZ=Infinity;
   const color=new T.Color();
   details.frustumCulled=false;details.count=0;
-  root.userData.updateTrim=({x,z})=>{
-   if((x-lastX)**2+(z-lastZ)**2<100)return;
-   lastX=x;lastZ=z;let count=0;
-   for(const [pose,col] of trim){
-    const e=pose.elements;
-    if((x-e[12])**2+(z-e[14])**2>85**2)continue;
+  root.userData.updateTrim=({x,z},low)=>{
+   let count=0;
+   for(const [pose,col] of trim.near(x,z,low?54:85)){
+    if(count>=details.instanceMatrix.count)break;
     details.setMatrixAt(count,pose);details.setColorAt(count++,color.set(col));
    }
    details.count=count;details.instanceMatrix.needsUpdate=true;
@@ -459,7 +516,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
   details.name='shop-canopies';details.castShadow=details.receiveShadow=true;
   root.add(details);disposables.push(details,details.material);
  }
- market?.finish();
+ market.finish();
  roofKit.finish(root);
  for(const [k,geos] of buckets){const [,,tag]=k.split(':'),i=Number(tag.slice(1)),m=new T.Mesh(mergeGeometries(geos),tag[0]==='s'?walls.shop[i]:walls.upper[i]);m.castShadow=m.receiveShadow=true;m.name='buildings:'+k;m.userData.wall=true;root.add(m);geos.forEach(g=>g.dispose());}
  if(roofGeos.length){for(let i=0;i<roofGeos.length;i+=800){const m=new T.Mesh(mergeGeometries(roofGeos.slice(i,i+800)),roofMat);m.name='roofs';m.receiveShadow=true;root.add(m);}roofGeos.forEach(g=>g.dispose());}
@@ -472,11 +529,13 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  if(trees.length){const flora=buildFlora(trees,{height,rand:tr,region:regionOf(terrain)});root.add(flora.group);disposables.push({dispose:flora.dispose});}
  // Street lamps on drivable roads (pole + emissive head), every ~34 m
  let lampHeads=null;root.userData.lamps=[];
- if(lamps){const spots=[];for(const r of place.roads){if(r.w<5)continue;let acc=0;for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L;for(let s=acc?34-acc:6;s<L;s+=34){spots.push([a[0]+dx*s-dz*(r.w/2+.8),a[1]+dz*s+dx*(r.w/2+.8)]);}acc=(acc+L)%34;}}
+ if(lamps){const spots=[];for(const r of place.roads){if(r.w<5)continue;let acc=0;for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L;for(let s=acc?34-acc:6;s<L;s+=34){spots.push([a[0]+dx*s-dz*(r.w/2+.8),a[1]+dz*s+dx*(r.w/2+.8),Math.atan2(dx,dz)]);}acc=(acc+L)%34;}}
   const list=spots.filter(p=>Math.abs(p[0])<H-3&&Math.abs(p[1])<H-3&&(!junction||Math.hypot(p[0]-junction.spawn.x,p[1]-junction.spawn.z)>56)).slice(0,500);
-  if(list.length){const poles=new T.InstancedMesh(new T.CylinderGeometry(.06,.09,6,6),new T.MeshStandardMaterial({color:0x3b3f42,roughness:.6,metalness:.5}),list.length);lampHeads=new T.InstancedMesh(new T.SphereGeometry(.28,8,6),new T.MeshStandardMaterial({color:0xfff2d0,emissive:0xffd9a0,emissiveIntensity:0,roughness:.4}),list.length);const m=new T.Matrix4();
-   list.forEach((p,i)=>{root.userData.lamps.push(new T.Vector3(p[0],height(...p)+5.7,p[1]));m.makeTranslation(p[0],height(...p)+3,p[1]);poles.setMatrixAt(i,m);m.makeTranslation(p[0],height(...p)+6.1,p[1]);lampHeads.setMatrixAt(i,m);});poles.name='lamp-poles';lampHeads.name='lamp-heads';root.add(poles,lampHeads);disposables.push(poles.material,poles.geometry,lampHeads.material,lampHeads.geometry);}}
- market?.addLightSources(root.userData.lamps);
+  if(list.length){
+   addDistrictBanners(list,style,height,root,disposables);
+   const poles=new T.InstancedMesh(new T.CylinderGeometry(.06,.09,6,6),new T.MeshStandardMaterial({color:0x3b3f42,roughness:.6,metalness:.5}),list.length);lampHeads=new T.InstancedMesh(new T.SphereGeometry(.28,8,6),new T.MeshStandardMaterial({color:0xfff2d0,emissive:0xffd9a0,emissiveIntensity:0,roughness:.4}),list.length);const m=new T.Matrix4();
+   list.forEach((p,i)=>{root.userData.lamps.push(new T.Vector3(p[0],height(p[0],p[1])+5.7,p[1]));m.makeTranslation(p[0],height(p[0],p[1])+3,p[1]);poles.setMatrixAt(i,m);m.makeTranslation(p[0],height(p[0],p[1])+6.1,p[1]);lampHeads.setMatrixAt(i,m);});dress(poles.material,'metal');poles.name='lamp-poles';lampHeads.name='lamp-heads';root.add(poles,lampHeads);disposables.push(poles.material,poles.geometry,lampHeads.material,lampHeads.geometry);}}
+ market.addLightSources(root.userData.lamps);
  const junctionLights=junction&&buildJunction(T,junction,root,height,disposables);
  // Night/day: windows and lamps glow after dusk. minutes = clock minutes.
  let lastMinute=-1;
@@ -484,18 +543,22 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
   const minute=Math.floor(minutes);
   if(minute===lastMinute)return;
   lastMinute=minute;
-  const n=lightAt(minutes).lamps;market?.night(n);junctionLights?.(n);
+  const n=lightAt(minutes).lamps;market.night(n);junctionLights?.(n);
   for(const m of walls.upper)m.emissiveIntensity=n*1.05;
-  for(const m of walls.shop)m.emissiveIntensity=.02+n*(market?1.05:.54);
+  for(const m of walls.shop)m.emissiveIntensity=.02+n*(style.kind==='night'?1.05:.54);
   if(lampHeads)lampHeads.material.emissiveIntensity=n*4.2;
  };
- if(market){
+ {
   // Keep distant blocks out of the draw list once they are lost in the haze.
   const blocks=root.children.filter(o=>o.userData.wall);
   for(const m of blocks)m.geometry.computeBoundingSphere();
   const trimUpdate=root.userData.updateTrim;
-  root.userData.updateTrim=p=>{
-   trimUpdate?.(p);market.update(p);
+  const lightGrid=streetGrid();
+  for(const lamp of root.userData.lamps)lightGrid.add(lamp.x,lamp.z,lamp);
+  root.userData.updateTrim=(p,low=false)=>{
+   if(!market.update(p,low))return;
+   trimUpdate?.(p,low);
+   root.userData.lamps=Array.from(lightGrid.near(p.x,p.z,30));
    for(const mesh of blocks){
     const {center,radius}=mesh.geometry.boundingSphere;
     mesh.visible=(center.x-p.x)**2+(center.z-p.z)**2<(315+radius)**2;
