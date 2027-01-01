@@ -4,6 +4,28 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const assets=new Map([
+['/thamel',['./public/thamel/index.html','text/html']],
+['/thamel/bell.mp3',['./public/thamel/bell.mp3','audio/mpeg']],
+['/thamel/club.mp3',['./public/thamel/club.mp3','audio/mpeg']],
+['/thamel/district.gz',['./public/thamel/district.gz','application/octet-stream']],
+['/thamel/district.js',['./public/thamel/district.js','text/javascript']],
+['/thamel/facades.webp',['./public/thamel/facades.webp','image/webp']],
+['/thamel/faces.webp',['./public/thamel/faces.webp','image/webp']],
+['/thamel/game.js',['./public/thamel/game.js','text/javascript']],
+['/thamel/graphics.js',['./public/thamel/graphics.js','text/javascript']],
+['/thamel/index.html',['./public/thamel/index.html','text/html']],
+['/thamel/interiors.webp',['./public/thamel/interiors.webp','image/webp']],
+['/thamel/meshes.txt',['./public/thamel/meshes.txt','text/plain']],
+['/thamel/purchase.mp3',['./public/thamel/purchase.mp3','audio/mpeg']],
+['/thamel/signs.webp',['./public/thamel/signs.webp','image/webp']],
+['/thamel/spa.mp3',['./public/thamel/spa.mp3','audio/mpeg']],
+['/thamel/start.js',['./public/thamel/start.js','text/javascript']],
+['/thamel/steps.mp3',['./public/thamel/steps.mp3','audio/mpeg']],
+['/thamel/street.mp3',['./public/thamel/street.mp3','audio/mpeg']],
+['/thamel/style.css',['./public/thamel/style.css','text/css']],
+['/thamel/talk.js',['./public/thamel/talk.js','text/javascript']],
+['/thamel/world.frag',['./public/thamel/world.frag','text/plain']],
+['/thamel/world.vert',['./public/thamel/world.vert','text/plain']],
 ['/',['./public/index.html','text/html']],
 ['/drive.css',['./public/drive.css','text/css']],
 ['/startup.js',['./public/startup.js','text/javascript']],
@@ -175,6 +197,16 @@ const assets=new Map([
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"};
 const port=Number(process.env.MONSOON_PORT||8791);if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');
 const npcVoice=createNpcVoiceHandler({port,headers});
+// Development only. A separate endpoint and explicit stdin injection keep the
+// standard game local even when the parent environment contains credentials.
+let thamelVoice=npcVoice;
+if(process.argv.includes('--thamel-ai')){
+ if(process.stdin.isTTY)throw Error('Supply a key through a pipe, never as an argument.');
+ const {readFileSync}=await import('node:fs');
+ const apiKey=readFileSync(0,'utf8').trim();
+ if(!apiKey)throw Error('Thamel AI requires a key on stdin.');
+ thamelVoice=createNpcVoiceHandler({port,headers,apiKey,thamelOnly:true});
+}
 const recordingDir=new URL('./recordings/',import.meta.url),maxRecording=20*1024*1024;
 async function saveRecording(req,res){
  const answer=(status,body)=>{res.writeHead(status,{...headers,'content-type':'application/json'});res.end(JSON.stringify(body));};
@@ -189,7 +221,7 @@ async function saveRecording(req,res){
   console.log('Saved local game clip:',fileURLToPath(destination),total,'bytes');return answer(201,{saved:true,name,bytes:total});
  }catch(err){console.error('Local game clip save failed',err.code??err.name);return answer(500,{error:'Local save failed'});}
 }
-attachMultiplayer(createServer(async(req,res)=>{let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{res.writeHead(400);return res.end();}if(p==='/npc-voice')return npcVoice(req,res);if(req.method==='POST'&&p==='/recordings')return saveRecording(req,res);if(req.method!=='GET'||!assets.has(p)){res.writeHead(404,headers);return res.end('Not found');}try{const [path,type]=assets.get(p),file=await readFile(new URL(path,import.meta.url));res.writeHead(200,{...headers,'content-type':type,'content-length':file.length});res.end(file);}catch{res.writeHead(404,headers);res.end('Asset unavailable');}})).listen(port,'127.0.0.1',()=>console.log('GalliBound V4 Drive Lab: http://127.0.0.1:'+port));
+attachMultiplayer(createServer(async(req,res)=>{let p;try{p=new URL(req.url,'http://localhost').pathname;}catch{res.writeHead(400);return res.end();}if(p==='/thamel/voice')return thamelVoice(req,res);if(p==='/npc-voice')return npcVoice(req,res);if(req.method==='POST'&&p==='/recordings')return saveRecording(req,res);if(req.method!=='GET'||!assets.has(p)){res.writeHead(404,headers);return res.end('Not found');}try{const [path,type]=assets.get(p),file=await readFile(new URL(path,import.meta.url));res.writeHead(200,{...headers,'content-type':type,'content-length':file.length});res.end(file);}catch{res.writeHead(404,headers);res.end('Asset unavailable');}})).listen(port,'127.0.0.1',()=>console.log('GalliBound V4 Drive Lab: http://127.0.0.1:'+port));
 
 
 

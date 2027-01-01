@@ -128,7 +128,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
   busy:()=>falling()||brawl.fighting||brawl.player.down||!!guess||!!pitchActor,
   world:{outdoors:()=>!world?.interior,set(room){outerWorld={world,locals};world=room;locals=[];},restore(){if(!outerWorld)return;world=outerWorld.world;locals=outerWorld.locals;outerWorld=null;}}});
  // E at a door or a counter belongs to the venue; anywhere else it still starts a conversation.
- addEventListener('keydown',e=>{if(!active||keyTargetIsText(e.target)||!$('#game-menu').hidden)return;if(estate.key(e)||e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&estate.use()){e.preventDefault();e.stopImmediatePropagation();}},true);
+ addEventListener('keydown',e=>{if(!active||keyTargetIsText(e.target)||!$('#game-menu').hidden||e.target?.closest?.('#thamel-dialog'))return;if(estate.key(e)||e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&estate.use()){e.preventDefault();e.stopImmediatePropagation();}},true);
  const actorNames=Object.fromEntries(NPC_PROFILES.map(p=>[p.id,p.name]));
  const GOSSIP_ASK=/gossip|beef|rival|enem|hate|who.*(annoy|dislike|trouble)|what do you think (of|about)|problem with/i;
  const ARM={punch:[[.1,.16,1],[0,.08,1]],guard:[[.32,-.5,.8],[-.2,.95,.28]]};
@@ -431,7 +431,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  $('#journal-forget').onclick=()=>{street.forget(name);grudges.clear();beaten.clear();boardStatus='Street history cleared for '+name+'.';refresh();};
  $('#npc-story').onclick=()=>talk('story');$('#npc-gossip').onclick=()=>talk('gossip');$('#npc-guess').onclick=()=>guessStart();$('#npc-tea').onclick=()=>buyTea();
  $('#act-punch').onclick=()=>punch(false);$('#act-beef').onclick=()=>beef();$('#act-guess').onclick=()=>guessStart();
- const streetApi={estate,pitch,punch,beef,guess:guessStart,buyTea,talk,refresh,
+ const streetApi={estate,thamelProfile:()=>({name,memory:street}),pitch,punch,beef,guess:guessStart,buyTea,talk,refresh,
   setListener(fn){streetListener=typeof fn==='function'?fn:()=>{};},
   setRivals(list){rivals=Array.isArray(list)?list.slice(0,8):[];},
   setPlace(id,list){if(Array.isArray(list))destinations=list;if(id&&id!==placeId){placeId=id;relay(missions.event('place',{id}));}},
