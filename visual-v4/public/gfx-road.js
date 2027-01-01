@@ -236,12 +236,13 @@ void main(){float s=abs(vSide),a=vA*uWet*(1.-smoothstep(45.,75.,vDist))*(1.-smoo
  if(a<.004)discard;gl_FragColor=vec4(.012,.012,.013,a*.8);}`;
 
 // state(): {car, snap, driving, walk:{x,y,z}|null, place, weather:{rain,cloud}, wet, minutes}
-// particles(): the particle system (gfx-particles.js) or null. group: a scene group that stays visible in every world.
-export function createRoadFx({scene,group=scene,camera,quarter=null,state,particles=()=>null,query=''}){
+// particles(): the particle system (gfx-particles.js) or null. group: where the tyre marks go; it has to stay
+// visible in every world.
+export function createRoadFx({group,quarter=null,state,particles=()=>null,query=''}){
  if(!R)return {frame(){},dispose(){}};
  const {T,gfx,renderer,tex,none,shared}=R,asked=new URLSearchParams(query).get('gfxwet'),pinned=asked!==null&&asked!==''&&Number.isFinite(Number(asked))?Math.min(1,Math.max(0,Number(asked))):null;
  let world=null,relief=null,field=null,fieldBytes=null,fieldSize=0,fieldRect=null,gridTex=null,crack=null,crackTex=null,noiseTex=null;
- let last=0,clock=0,reportAt=0,agree=null,fieldMs=0,marksLaid=0,ripple=0,rippleCount=0,failed='';
+ let last=0,clock=0,reportAt=0,agree=null,fieldMs=0,ripple=0,rippleCount=0,failed='';
  const skid=createSkidBuffer(),tracks=[],wheels=[],walkRip={at:0,x:0,z:0},rnd=(()=>{let s=977;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};})(),Rn=(a,b)=>a+(b-a)*rnd();
  if(pinned!==null)R.water.wet=R.water.mud=pinned;
 
@@ -254,12 +255,12 @@ export function createRoadFx({scene,group=scene,camera,quarter=null,state,partic
   // The pure buffer keeps (strength, time) per vertex; the mesh also wants which edge of the tyre each one is.
   const m=i*8,d=i*12;for(let v=0;v<4;v++){markData[d+v*3]=skid.mark[m+v*2];markData[d+v*3+1]=skid.mark[m+v*2+1];markData[d+v*3+2]=v&1?-1:1;}
   posAttr.needsUpdate=markAttr.needsUpdate=true; // whole buffers (150 kB), and only on a frame that laid a mark
-  geo.setDrawRange(0,Math.min(skid.laid,skid.segments)*6);marksLaid++;
+  geo.setDrawRange(0,Math.min(skid.laid,skid.segments)*6);
  }
 
  // What only the full surface reads is made the first time a level asks for it, so low and balanced never
  // pay for it: noise for the wear, stains and dust, the asphalt grain the parallax walks over, the crack
- // lines (a few milliseconds a frame until done) and the world's edge field.
+ // lines and the world's edge field (a fifth to a third of a second, once per world).
  let dressed=false,fieldFor=null;
  function cracked(bytes){if(crackTex||!R)return;crackTex=tex(bytes,ROAD.crack,ROAD.crack,T.RedFormat,T.UnsignedByteType,true,true);shared.roadCrack.value=crackTex;}
  function dressUp(){
