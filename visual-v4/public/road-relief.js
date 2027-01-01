@@ -147,9 +147,12 @@ export function stepWater(state,dt,{rain=0,sun=0,cloud=0,manual=false}={}){
 }
 // Puddles. The reflection shader floods every point whose "hollow rank" (0 lowest .. 1 highest, from its puddle
 // mask) is under a line that rises with the wetness; the relief is added to that rank at `rank` per metre, so
-// a pothole is under the line first and is the last to drain. deep: water this deep costs a tyre all the grip
-// standing water can cost it.
-export const PUDDLE={rank:12,lo:.14,cover:.44,deep:.03,slip:.3,plane:.35};
+// a pothole is under the line first and is the last to drain. Water does not stand on a hill either: the rank
+// also rises with the slope (slopeRank), so by an 8% grade nothing floods. deep: water this deep costs a tyre
+// all the grip standing water can cost it.
+export const PUDDLE={rank:12,lo:.14,cover:.44,deep:.03,slip:.3,plane:.35,slope:300};
+// gx, gz: the ground's gradient (rise over run) east and south.
+export const slopeRank=(gx,gz)=>clamp((1-1/Math.hypot(1,gx,gz))*PUDDLE.slope);
 export const floodLine=(wet,cover=PUDDLE.cover)=>mix(PUDDLE.lo,cover,clamp(wet));
 // Metres of water over a point. rank: the puddle mask there (.5 where it is not known).
 export function waterDepth(wet,relief=0,rank=.5,cover=PUDDLE.cover){
@@ -161,7 +164,7 @@ export function waterDepth(wet,relief=0,rank=.5,cover=PUDDLE.cover){
 // How strongly a tyre is marking the road, 0..1: sliding sideways, or held by the brakes at speed.
 export function skidStrength(wheel,speed=0,brake=0){
  if(!wheel?.contact||speed<2.5)return 0;
- const side=clamp((Math.abs(wheel.slipAngleRad??0)-.13)/.2),spin=clamp((Math.abs(wheel.rollingSlipEstimate??0)-.2)/.5),lock=clamp((brake-.75)/.25)*clamp((speed-5)/6)*.7;
+ const side=clamp((Math.abs(wheel.slipAngleRad??0)-.07)/.12),spin=clamp((Math.abs(wheel.rollingSlipEstimate??0)-.2)/.5),lock=clamp((brake-.75)/.25)*clamp((speed-5)/6)*.7;
  return clamp(Math.max(side,spin,lock))*clamp((wheel.loadN??0)/1200);
 }
 // A ring of quads, 4 vertices each: position xyz and (strength, time laid). The newest overwrites the oldest,

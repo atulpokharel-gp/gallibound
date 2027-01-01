@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {CELL,RELIEF,RELIEF_BODY,cellHeight,buildRelief,junctions,roadGround,WATER,dryRate,stepWater,sunAt,wetTarget,PUDDLE,floodLine,waterDepth,skidStrength,createSkidBuffer,createSkidTrack} from '../public/road-relief.js';
+import {CELL,RELIEF,RELIEF_BODY,cellHeight,buildRelief,junctions,roadGround,WATER,dryRate,stepWater,sunAt,wetTarget,PUDDLE,floodLine,waterDepth,slopeRank,skidStrength,createSkidBuffer,createSkidTrack} from '../public/road-relief.js';
 import {createQuarter} from '../public/asan-city.js';
 import {createVehicleSimulation} from '../public/vehicle-physics.js';
 import {FEATURES,createGfx} from '../public/gfx.js';
@@ -148,6 +148,10 @@ test('puddles: potholes fill first and drain last',()=>{
  assert.ok(waterDepth(soaked,0,.1)>0&&waterDepth(soaked,0,.9)===0,'when soaked, the low ground of the puddle mask floods too');
  assert.ok(waterDepth(soaked,-.05)>waterDepth(damp,-.05),'and the holes are deeper');
  assert.ok(floodLine(1)>floodLine(.2));
+ // Nor does water stand on a hill: the slope is added to the rank.
+ assert.equal(slopeRank(0,0),0);assert.ok(slopeRank(.03,0)<.2&&slopeRank(.08,0)>.9);
+ assert.equal(waterDepth(soaked,0,.1+slopeRank(.09,.02)),0,'a 9% grade holds no puddle');
+ assert.ok(waterDepth(soaked,-.05,.5+slopeRank(.02,0))>0,'a pothole on a gentle slope still fills');
  // Drying: the water in the hole is the last to go.
  let w=1,flatDry=null,holeDry=null;
  for(let t=0;t<2000&&holeDry===null;t++){w=Math.max(0,w-.001);if(flatDry===null&&waterDepth(w,0,.3)===0)flatDry=w;if(waterDepth(w,-.05,.3)===0)holeDry=w;}

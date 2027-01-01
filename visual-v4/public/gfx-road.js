@@ -13,7 +13,7 @@ import {occlusionField,footprintMask} from './gfx-ao.js';
 import {surfaceTextures} from './gfx-surface.js';
 import {setWetnessSource,reflectState,puddleRank} from './gfx-reflect.js';
 import {due} from './gfx-particles.js';
-import {CELL,RELIEF_GLSL,buildRelief,roadGround,stepWater,sunAt,waterDepth,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack} from './road-relief.js';
+import {CELL,RELIEF_GLSL,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack} from './road-relief.js';
 
 export const ROAD={depth:.075,micro:.006,near:14,far:26,edgeReach:1.8,vergeReach:2.4,texel:.4,fieldMax:2048,crack:512,markLife:50,markLift:.055,ripples:8,rippleLife:2.2};
 const FULL=new Set(['detail','cinematic']),f=v=>v.toFixed(4);
@@ -93,7 +93,8 @@ if(roadW.x>.02&&roadH<-.002){float gMk=clamp((${LEVEL})/.02,0.,1.)*smoothstep(0.
 const POOL=`
 if(roadW.x>.02){float gPo=smoothstep(0.,.008,${LEVEL})*smoothstep(0.,.1,roadW.x);
  roughnessFactor=mix(roughnessFactor,.04,gPo);normal=normalize(mix(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz),gPo));}`;
-const wetHook=own=>MURK+(own?POOL:`roadLow=roadH*${f(PUDDLE.rank)};`);
+// dot(viewMatrix[1].xyz, n) is how far a view-space normal points up in the world: the slope, for slopeRank.
+const wetHook=own=>MURK+(own?POOL:`roadLow=roadH*${f(PUDDLE.rank)}+clamp((1.-dot(viewMatrix[1].xyz,nonPerturbedNormal))*${f(PUDDLE.slope)},0.,1.);`);
 // The hole itself: darker and rougher towards the floor, lit by the slope of its wall.
 const HOLE=`
 float gDeep=clamp(-roadH/.03,0.,1.),gHole=smoothstep(.12,.42,gDeep+(roadM-.5)*.4*step(.001,gDeep)),gWall=gHole*(1.-smoothstep(.5,1.,gDeep));
@@ -128,8 +129,8 @@ diffuseColor.rgb*=1.-.7*gCr;roughnessFactor=mix(roughnessFactor,1.,gCr*.8);
 ${HOLE}
 // A pothole is down to the base course: paler, stony, with loose chippings round the rim.
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.066,.05)*(.45+1.1*roadM),gHole*.85)*(1.-.25*gHole)*(1.-.6*gWall);roughnessFactor=mix(roughnessFactor,1.,gHole);
-if(roadC.w<0.){float gRim=(1.-smoothstep(1.,1.3,length(gQ-roadC.xy)/roadC.z))*(1.-gHole);
- diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.25*gRim),vec3(.17,.155,.135),gRim*step(.55,texture2D(roadMicro,gQ*1.9+.3).a)*.85);}
+float gRim=roadC.w<0.?(1.-smoothstep(1.,1.3,length(gQ-roadC.xy)/roadC.z))*(1.-gHole):0.;
+diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.25*gRim),vec3(.17,.155,.135),gRim*step(.55,texture2D(roadMicro,gQ*1.9+.3).a)*.85);
 // Gravel washed to the edges, and the dust that settles there in dry weather.
 float gGr=smoothstep(.6,.95,gEdge+(gN2.a-.5)*.4)*step(.42,texture2D(roadMicro,gQ*1.37+.61).a);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.148,.128)*(.5+roadM),gGr*.8);roughnessFactor=mix(roughnessFactor,1.,gGr);
@@ -137,14 +138,15 @@ float gDust=roadW.w*(.07+.5*smoothstep(.3,.95,gEdge*.9+(gN1.g-.5)*.8));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.168,.125),gDust);roughnessFactor=mix(roughnessFactor,1.,gDust*.6);
 ${wetHook(own)}}`,
  // A footway: grime along the kerb and in the damp corners, slabs chipped where they meet the road, dust.
- pave:()=>`
+ pave:own=>`
 {vec2 gQ=vRoadW.xz;vec4 gN1=texture2D(roadNoise,gQ*.043+vec2(.13,.71)),gN2=texture2D(roadNoise,vec2(gQ.y,-gQ.x)*.117+.37);
 float gNear=sqrt(texture2D(roadEdge,(gQ-roadE.xy)*roadE.zw).g),gM=texture2D(roadMicro,gQ*.9).a;
 float gGrime=smoothstep(.5,.8,gN1.b*.7+gN2.g*.3)*.4+smoothstep(.55,1.,gNear+(gN2.a-.5)*.5)*.3;
 diffuseColor.rgb*=mix(vec3(1.),vec3(.6,.59,.53),gGrime);
 float gChip=smoothstep(.8,.97,gNear*.72+gN2.a*.42+(gM-.5)*.3);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.068,.06)*(.6+.8*gM),gChip*.85);roughnessFactor=mix(roughnessFactor,1.,gChip);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.168,.125),roadW.w*(.05+.22*smoothstep(.4,.9,gN1.g)));}`,
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.168,.125),roadW.w*(.05+.22*smoothstep(.4,.9,gN1.g)));
+${own?'':`roadLow=clamp((1.-dot(viewMatrix[1].xyz,nonPerturbedNormal))*${f(PUDDLE.slope)},0.,1.);`}}`,
  // Bare earth: mud where water stands after rain, and the verge powdered by passing traffic when it is dry.
  ground:(own,rough)=>`
 {vec2 gQ=vRoadW.xz;vec4 gN1=texture2D(roadNoise,gQ*.043+vec2(.13,.71)),gN2=texture2D(roadNoise,vec2(gQ.y,-gQ.x)*.117+.37);
@@ -154,9 +156,9 @@ diffuseColor.rgb*=mix(vec3(1.),vec3(.4,.34,.28),gMud);${rough?'roughnessFactor=m
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.168,.125),roadW.w*gNear*.3);}`,
  // Lane paint: flaked away where tyres run, cracked with the road under it.
  paint:()=>`
-if(vRoadW.y<roadK.x){vec2 gQ=vRoadW.xz;float gA=texture2D(roadNoise,gQ*.37).a,gB=texture2D(roadNoise,vec2(gQ.y,-gQ.x)*1.31+.2).r;
-float gGone=smoothstep(.47,.64,gA*.6+gB*.4)*.8+texture2D(roadCrack,gQ*.137).r*.7;
-diffuseColor.rgb=mix(diffuseColor.rgb*(.84+.3*gB),vec3(.05,.05,.053),clamp(gGone,0.,.92));}`,
+{vec2 gQ=vRoadW.xz;float gA=texture2D(roadNoise,gQ*.37).a,gB=texture2D(roadNoise,vec2(gQ.y,-gQ.x)*1.31+.2).r;
+float gGone=(smoothstep(.47,.64,gA*.6+gB*.4)*.8+texture2D(roadCrack,gQ*.137).r*.7)*step(vRoadW.y,roadK.x);
+diffuseColor.rgb=mix(diffuseColor.rgb*mix(1.,.84+.3*gB,step(vRoadW.y,roadK.x)),vec3(.05,.05,.053),clamp(gGone,0.,.92));}`,
 };
 
 function patch(sh,entry){
@@ -317,7 +319,9 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
  // Water standing at a point of the road, in metres: what the shader floods, asked of the same numbers.
  function depthAt(x,z){
   const wet=R.water.wet;if(!relief||!(wet>.02)||!live()||!onRoad(x,z))return 0;
-  return waterDepth(wet,relief.height(x,z),R.mirror?puddleRank(x,z)??.5:.5);
+  let rank=.5;
+  if(R.mirror){const t=world.terrain;rank=(puddleRank(x,z)??.5)+(t?slopeRank(t.height(x+.5,z)-t.height(x-.5,z),t.height(x,z+.5)-t.height(x,z-.5)):0);}
+  return waterDepth(wet,relief.height(x,z),rank);
  }
  R.depthAt=depthAt;
  // The feature going on or off (level, ?gfx=, a failed shader) takes the ground under the wheels with it.
