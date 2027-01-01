@@ -3,6 +3,7 @@ import {createPolice,serviceSites} from './police.js';
 import {createCinematic} from './cinematic.js';
 import {createGfx} from './gfx.js';
 import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
+import {configureReflect,reflective,renderReflection} from '/gfx-reflect.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
 import {createPoliceView} from './police-view.js';
 import {createAtlas} from './atlas.js';
@@ -25,6 +26,7 @@ const baseline=new URLSearchParams(location.search).get('profile')==='baseline';
 // Optional rendering features report here; see gfx.js. Checks read #scene[data-gfx].
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
 if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
+if(!baseline)configureReflect({T,gfx,renderer}); // planar reflection on wet roads and water (gfx-reflect.js)
 const profiler=new FrameProfiler(renderer);const gameAudio=new VehicleAudio();
 const soundButton=document.querySelector('#sound'),volumeSlider=document.querySelector('#volume'),recordButton=document.querySelector('#record'),clipLink=document.querySelector('#clip'),recordStatus=document.querySelector('#record-status'),saveClip=document.querySelector('#save-clip');
 const recorder=createGameRecorder({canvas:renderer.domElement,audio:gameAudio,onState:(state,url,size,metrics)=>{
@@ -80,6 +82,7 @@ const wallMaterials=[
 // Fine detail where a surface has no normal or roughness map of its own, and large-scale variation on the big
 // surfaces so the 512px tiles and flat colours stop reading as one even sheet (gfx-surface.js).
 vary(road.material,{tone:.13,damp:.7});vary(dress(pavingMat,'concrete',{normal:0}),{tone:.13,damp:.6});vary(dress(floor.material,'soil'),{tone:.14,damp:.4,scale:41});
+reflective(road.material);reflective(pavingMat,{cover:.3,tile:9,damp:.7}); // wet: puddles mirror the street (gfx-reflect.js)
 wallMaterials.forEach((m,i)=>vary(dress(m,i<3?'brickwear':'plaster',{normal:0}),{kind:'wall'}));
 dress(plasterTrim,'plaster',{normal:0});dress(shutter,'metal',{normal:0});dress(trim,'plaster');dress(roof,'concrete');
 for(const m of [curb,gutter])dress(m,'concrete');for(const m of [drain,steel])dress(m,'metal');for(const m of [eave,timber])dress(m,'wood');for(const m of [cloth,red,green])dress(m,'cloth');
@@ -113,7 +116,7 @@ for(const m of wallMaterials)shade(m,{kind:'wall'});for(const m of [road.materia
   });
   return shade(vary(dress(new T.MeshLambertMaterial({map}),'plaster'),{kind:'wall',grimeHeight:2.2}),{kind:'wall',reach:.9});
  });
- buildQuarter(quarter,B,{asphalt:shade(vary(dress(mat(0x47494a),'asphalt'),{tone:.12,damp:.6}),{kind:'ground',field:streetField}),edge:shade(curb,{kind:'ground',field:streetField}),paint:white,grass:shade(vary(dress(mat(0x597344),'grass'),{tone:.2,damp:0}),{kind:'ground',field:streetField}),water:dress(mat(0x326e84),'water'),facades:cityFacades,roof,wood:timber,leaf},obstacles);
+ buildQuarter(quarter,B,{asphalt:shade(vary(dress(reflective(mat(0x47494a)),'asphalt'),{tone:.12,damp:.6}),{kind:'ground',field:streetField}),edge:shade(curb,{kind:'ground',field:streetField}),paint:white,grass:shade(vary(dress(mat(0x597344),'grass'),{tone:.2,damp:0}),{kind:'ground',field:streetField}),water:dress(reflective(mat(0x326e84),{kind:'water',lift:.044,bodies:quarter.water.map(w=>w.p)}),'water'),facades:cityFacades,roof,wood:timber,leaf},obstacles);
 // The builder knows where the facade is recessed or overhung, so on levels without screen-space occlusion it
 // lays thin cards there: black, fading downwards from the overhang (aoUnder), or a soft patch on the ground
 // (aoPatch). They are hidden whenever the screen-space pass is doing the same job.
@@ -662,7 +665,7 @@ const aoHooks={show:new URLSearchParams(location.search).get('gfxao')==='show',w
 // Checks can park the camera for a close look at a surface: ?gfxcam=x,y,z,tx,ty,tz, offsets in metres from
 // the point the camera normally looks at (tools/check-gfx.py --cam).
 const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',').map(Number);
-function present(){if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks});if(cinematic.render(scene,camera))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+function present(){if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks});if(cinematic.render(scene,camera))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=visualMode==='detail'&&day&&cityPressure<8;if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);sunlight.position.set(shadowX-24,26+sy,viewer.z+13);renderer.shadowMap.needsUpdate=true;}if(visualMode==='detail'&&!shadows&&day)$('#visual-status').textContent='Detail · shadows reduced for performance';}
