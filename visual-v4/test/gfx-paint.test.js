@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stepWear,seedOf,finishOf,offRoad,parsePaint,coatBaker,WEAR,FINISHES,PARTS} from '../public/gfx-paint.js';
-import {faceAt,probeWeight,probeLod,PROBE} from '../public/gfx-probe.js';
+import {faceAt,probeBlend,probeWeight,probeLod,PROBE} from '../public/gfx-probe.js';
 import {FEATURES,createGfx} from '../public/gfx.js';
 
 const clean={dust:0,mud:0,wet:0};
@@ -74,9 +74,10 @@ test('off the carriageway is told from the district road list',()=>{
 });
 
 test('the address can leave layers out and set the player vehicle up',()=>{
- const r=parsePaint('-flakes,-beads,-nonsense,finish:pearl,dust:.8,mud:2,wet:x,damage:0.5,mirror');
+ const r=parsePaint('-flakes,-beads,-nonsense,finish:pearl,dust:.8,mud:2,wet:x,damage:0.5,mirror,ab:probe');
  assert.deepEqual([...r.off].sort(),['beads','flakes']);
- assert.deepEqual(r.set,{finish:'pearl',dust:.8,mud:1,damage:.5,mirror:true});
+ assert.deepEqual(r.set,{finish:'pearl',dust:.8,mud:1,damage:.5,mirror:true,ab:'probe'});
+ assert.equal(parsePaint('ab:everything').set.ab,undefined);
  assert.deepEqual(parsePaint(''),{off:new Set(),set:{}});
  assert.deepEqual(parsePaint(null).set,{});
  assert.equal(parsePaint('finish:chrome').set.finish,undefined);
@@ -97,14 +98,16 @@ test('the weathering masks tile, fill their range, and the ranked ones are sprea
  assert.equal(lo,0);assert.equal(hi,255);
 });
 
-test('the probe draws the walls and sky every round and the floor now and then',()=>{
- const seen=new Array(6).fill(0);let rounds=0,step=0,first=[];
- for(;rounds<1;step++){const f=faceAt(step);first.push(f.face);if(f.last)rounds++;}
- assert.deepEqual([...first].sort(),[0,1,2,3,4,5],'the first round fills all six faces');
- for(;rounds<1+PROBE.floorEvery*3;step++){const f=faceAt(step);assert.ok(f.face>=0&&f.face<6);seen[f.face]++;if(f.last)rounds++;}
- for(const f of [0,1,2,4,5])assert.equal(seen[f],PROBE.floorEvery*3,'face '+f);
- assert.equal(seen[3],3,'the floor comes round once every '+PROBE.floorEvery+' rounds');
- assert.deepEqual(faceAt(1e6),faceAt(1e6%(5*PROBE.floorEvery+1)));
+test('the probe draws all six faces every round, one a step',()=>{
+ for(const start of [0,6,600,-6]){
+  const faces=[];for(let i=0;i<6;i++){const f=faceAt(start+i);faces.push(f.face);assert.equal(f.last,i===5);}
+  assert.deepEqual([...faces].sort(),[0,1,2,3,4,5]);
+ }
+});
+
+test('the newest round eases in over the time a round takes',()=>{
+ assert.equal(probeBlend(0,300),0);assert.equal(probeBlend(150,300),.5);assert.equal(probeBlend(300,300),1);assert.equal(probeBlend(9000,300),1);
+ assert.equal(probeBlend(10,0),1,'no round timed yet: show the newest');
 });
 
 test('the probe fades out with distance and rougher surfaces read blurrier mips',()=>{

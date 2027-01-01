@@ -13,7 +13,7 @@
 // No Three.js import: configurePaint is handed it, which keeps the rules below testable in node.
 import {fbm,warp,worley,valueNoise} from './gfx-noise.js';
 import {reflectState} from './gfx-reflect.js';
-import {configureProbe,renderProbe,probeLive,probeUniforms,probeCadence,onProbeChange,PROBE_HEAD,probeSample} from './gfx-probe.js';
+import {configureProbe,renderProbe,probeLive,probeUniforms,probeCadence,onProbeChange,probeHold,PROBE_HEAD,probeSample} from './gfx-probe.js';
 
 export const WEAR=Object.freeze({
  dustPerM:1/900,      // a dry road: fully dusty after about a kilometre (a game's kilometre, not a month's)
@@ -66,6 +66,8 @@ export function offRoad(x,z,roads,margin=1.2){
 // ?gfxpaint=-flakes,-beads,-dirt,-peel   leave a layer out (for measuring what each costs)
 //           finish:pearl,dust:.8,mud:.6,wet:1,damage:.5   start the player's vehicle in this state (wet and damage stay pinned)
 //           mirror                 paint becomes a plain mirror, to check what the probe shows and which way round
+//           ab:probe               switch one thing off and on every 1.5 s (paint, probe, both, or a layer) and report the
+//                                  mean frame time in each state (middle 80%): a cost taken in one page, whatever else the machine is doing
 export const PARTS=Object.freeze(['flakes','beads','dirt','peel']);
 export function parsePaint(query=''){
  const off=new Set(),set={};
@@ -75,6 +77,7 @@ export function parsePaint(query=''){
   const [k,v]=s.split(':');
   if(k==='finish'&&FINISHES.includes(v))set.finish=v;
   else if(s==='mirror')set.mirror=true;
+  else if(k==='ab'&&(['paint','probe','both'].includes(v)||PARTS.includes(v)))set.ab=v;
   else if(['dust','mud','wet','damage'].includes(k)&&Number.isFinite(Number(v))&&v!==''&&v!==undefined)set[k]=clamp01(Number(v));
  }
  return {off,set};
@@ -236,11 +239,11 @@ ${kind==='glass'||kind==='lens'?'material.specularColorBlended=max(material.spec
 // ---- Runtime ----
 let S=null; // everything configurePaint sets up; null means every call here is a no-op
 const coated=new Map(),records=new Map(),instanced=new WeakMap();
-const live=()=>!!S&&!S.broken&&S.gfx.on('paint');
+const live=()=>!!S&&!S.broken&&!S.hold&&S.gfx.on('paint');
 const part=name=>!S.rule.off.has(name);
 function options(entry){
  const body=live(),kind=entry.kind;
- return {body,probe:probeLive()&&kind!=='plain',dirt:body&&part('dirt'),flakes:body&&part('flakes'),beads:body&&part('beads'),peel:body&&part('peel'),see:body&&entry.see,mirror:body&&!!S.rule.set.mirror};
+ return {body,probe:!S.broken&&probeLive()&&kind!=='plain',dirt:body&&part('dirt'),flakes:body&&part('flakes'),beads:body&&part('beads'),peel:body&&part('peel'),see:body&&entry.see,mirror:body&&!!S.rule.set.mirror};
 }
 function patch(sh,entry){
  // Every variant carries the uniforms (see the same note in gfx-surface.js).
@@ -279,7 +282,7 @@ export function coat(material,kind='paint',{see=false}={}){
  material.onBeforeCompile=function(sh,renderer){before.call(this,sh,renderer);try{patch(sh,entry);}catch(err){console.warn('Paint patch skipped',err);}};
  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|'+keyFor(entry);};
  material.addEventListener('dispose',()=>{coated.delete(material);});
- seeThrough(entry);material.needsUpdate=true;return entry;
+ seeThrough(entry);material.needsUpdate=true;return material;
 }
 function refresh(){
  for(const e of coated.values()){seeThrough(e);e.material.needsUpdate=true;}
@@ -290,6 +293,7 @@ function refresh(){
 function fail(why,err){if(S.broken)return;S.broken=why;console.warn('Vehicle paint unavailable: '+why,err??'');refresh();}
 function say(){
  const on=live(),p=records.get(S.player),info={ready:on,materials:coated.size,vehicles:records.size,layers:on?PARTS.filter(part):undefined,
+  ab:S.ab?{part:S.ab.name,onMs:middle(S.ab.on),offMs:middle(S.ab.off),frames:[S.ab.on.length,S.ab.off.length]}:undefined,
   player:p?{finish:finishOf(p.seed),dust:Math.round(p.dust*100)/100,mud:Math.round(p.mud*100)/100,beads:Math.round(p.wet*100)/100,damage:Math.round(p.damage*100)/100,unsealed:S.unsealed||undefined,metres:Math.round(p.metres)}:undefined,why:S.broken||undefined};
  const key=JSON.stringify(info),now=performance.now();
  if(key!==S.said&&(now-S.saidAt>400||info.ready!==S.saidReady)){S.said=key;S.saidAt=now;S.saidReady=info.ready;S.gfx.report('paint',info);}
@@ -299,10 +303,11 @@ export function configurePaint({T,gfx,renderer}){
  if(S)return;
  const neutral=new T.DataTexture(new Uint8Array([255,128,255,255]),1,1,T.RGBAFormat);neutral.needsUpdate=true; // "nothing lands here" until the masks are baked
  let query='';try{query=new URLSearchParams(globalThis.location?.search??'').get('gfxpaint')??'';}catch{}
- S={T,gfx,renderer,broken:'',rule:parsePaint(query),neutral,map:null,baker:null,cars:[],player:'',unsealed:false,roadAt:-1e9,last:0,flow:0,env:{rain:0,wetness:0},said:'',saidAt:-1e9,saidReady:null,swept:0,
+ S={T,gfx,renderer,broken:'',hold:false,ab:null,rule:parsePaint(query),neutral,map:null,baker:null,bytes:null,cars:[],player:'',unsealed:false,roadAt:-1e9,last:0,flow:0,env:{rain:0,wetness:0},said:'',saidAt:-1e9,saidReady:null,swept:0,
   shared:{coatMap:{value:neutral},coatS:{value:new T.Vector4(1/TILE,0,0,0)}}};
  configureProbe({T,gfx,renderer});
  gfx.onLevel(refresh);onProbeChange(refresh);
+ if(S.rule.set.ab)S.ab={name:S.rule.set.ab,out:false,until:0,settle:0,last:0,on:[],off:[]};
  // A patched shader that fails to compile must not leave a vehicle undrawn: compile the patch back out.
  const prior=renderer.debug.onShaderError;
  renderer.debug.onShaderError=(gl,program,vs,fs)=>{
@@ -312,11 +317,24 @@ export function configurePaint({T,gfx,renderer}){
  refresh();
 }
 
+// ?gfxpaint=ab:… (see parsePaint). Frames in the half second after each switch are left out: shaders are being swapped.
+// The mean of the middle 80% of frame times is reported, so a hitch elsewhere on the machine counts for neither side.
+const middle=list=>{if(!list.length)return 0;const s=Float64Array.from(list).sort(),a=Math.floor(s.length*.1),b=Math.max(a+1,Math.ceil(s.length*.9));let sum=0;for(let i=a;i<b;i++)sum+=s[i];return Math.round(sum/(b-a)*100)/100;};
+function abStep(now){
+ const ab=S.ab,dt=now-ab.last;ab.last=now;
+ if(!ab.until){ab.until=now+6000;ab.settle=now+6000;return;} // let the world finish loading first
+ if(now>ab.settle&&dt<100){const list=ab.out?ab.off:ab.on;if(list.length<40000)list.push(dt);}
+ if(now<ab.until)return;
+ ab.out=!ab.out;ab.until=now+1500;ab.settle=now+500;
+ if(PARTS.includes(ab.name)){if(ab.out)S.rule.off.add(ab.name);else S.rule.off.delete(ab.name);}
+ else{S.hold=ab.out&&ab.name!=='probe';probeHold(ab.out&&ab.name!=='paint');}
+ refresh();
+}
 function masks(){
  if(S.map)return true;const T=S.T;
- S.baker??=coatBaker(MAP_SIZE);if(!S.baker.step(3))return false;
- const t=new T.DataTexture(S.baker.bytes,MAP_SIZE,MAP_SIZE,T.RGBAFormat);t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
- S.baker=null;S.map=t;S.shared.coatMap.value=t;return true;
+ if(!S.bytes){S.baker??=coatBaker(MAP_SIZE);if(!S.baker.step(3))return false;S.bytes=S.baker.bytes;S.baker=null;} // the bytes stay, so switching back on needs no second bake
+ const t=new T.DataTexture(S.bytes,MAP_SIZE,MAP_SIZE,T.RGBAFormat);t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
+ S.map=t;S.shared.coatMap.value=t;return true;
 }
 // A vehicle's lasting state. Traffic starts as worn as a city's cars are: a seeded film of dust, a little mud.
 function record(id,player=false){
@@ -335,7 +353,8 @@ function advance(r,now,speed,unsealed){
  const pin=S.rule.set;if(r===records.get(S.player)){if(pin.wet!==undefined)r.wet=pin.wet;if(pin.damage!==undefined)r.damage=pin.damage;}
 }
 function fill(r,ground,speed){
- const o=r.out;o[0]=r.seed;o[1]=r.dust;o[2]=r.mud;o[3]=r.damage;o[4]=r.wet;o[5]=ground;o[6]=clamp01(Math.abs(speed)/18);o[7]=0;return o;
+ // In coarse steps, so a part's numbers change now and then and its buffer is sent again only when they do.
+ const o=r.out,q=v=>Math.round(v*200)/200;o[0]=r.seed;o[1]=q(r.dust);o[2]=q(r.mud);o[3]=q(r.damage);o[4]=q(r.wet);o[5]=Math.round(ground*50)/50;o[6]=Math.round(clamp01(Math.abs(speed)/18)*16)/16;o[7]=0;return o;
 }
 // traffic-render.js, once per vehicle it is about to draw: steps that vehicle's weathering and returns the
 // eight numbers its parts carry, or null when the feature is off (then nothing is written at all).
@@ -362,8 +381,8 @@ export function stamp(mesh,index,w){
  }
  if(index>=st.n)return;
  const j=index*4,a=st.a.array,b=st.b.array;
- a[j]=w[0];a[j+1]=w[1];a[j+2]=w[2];a[j+3]=w[3];b[j]=w[4];b[j+1]=w[5];b[j+2]=w[6];b[j+3]=w[7];
- st.a.needsUpdate=st.b.needsUpdate=true;
+ if(a[j]!==w[0]||a[j+1]!==w[1]||a[j+2]!==w[2]||a[j+3]!==w[3]){a[j]=w[0];a[j+1]=w[1];a[j+2]=w[2];a[j+3]=w[3];st.a.needsUpdate=true;}
+ if(b[j]!==w[4]||b[j+1]!==w[5]||b[j+2]!==w[6]||b[j+3]!==w[7]){b[j]=w[4];b[j+1]=w[5];b[j+2]=w[6];b[j+3]=w[7];st.b.needsUpdate=true;}
 }
 
 // The player's own car when it is a loaded model rather than instanced parts: coat its materials by name.
@@ -372,8 +391,8 @@ function dress(root){
  root.traverse(o=>{
   const m=o.isMesh&&o.material;if(!m||Array.isArray(m)||seen.has(m))return;seen.add(m);
   const name=m.name??'',kind=/^Paint/.test(name)?'paint':/glass|window/i.test(name)?'glass':/^(Headlight|Brakelight|Signallight)$/.test(name)?'lens':/^Rim|^Mirror$|^Hardware$/.test(name)?'chrome':'plain';
-  const c=coated.get(m)??coat(m,kind,{see:kind==='glass'&&!!entry.cabin});
-  if(c?.own)entry.mats.push(c);
+  coat(m,kind,{see:kind==='glass'&&!!entry.cabin});const c=coated.get(m);
+  if(c)entry.mats.push(c);
  });
  return entry;
 }
@@ -383,6 +402,7 @@ function dress(root){
 export function paintFrame(scene,camera,{car=null,id='',speed=0,position=null,condition=100,rain=0,terrain=null,roads=null,hide=[],hdr=false}={}){
  if(!S)return;
  const now=performance.now(),dt=S.last?Math.min(.1,(now-S.last)/1000):0;S.last=now;
+ if(S.ab)abStep(now);
  const wetness=reflectState()?.wetness??(rain>.3?1:0);S.env.rain=rain;S.env.wetness=wetness;S.player=id;
  if(id&&position){
   if(now-S.roadAt>250){S.roadAt=now;S.unsealed=offRoad(position.x,position.z,roads);}
@@ -392,7 +412,7 @@ export function paintFrame(scene,camera,{car=null,id='',speed=0,position=null,co
   if(live()||probeLive()){
    if(live())masks();
    const root=car?.children[0]??null;
-   if(root&&!S.cars.some(c=>c.root===root)){S.cars=S.cars.filter(c=>c.root.parent);S.cars.push(dress(root));}
+   if(root&&!S.cars.some(c=>c.root===root)){S.cars=S.cars.filter(c=>c.root.parent?.parent);S.cars.push(dress(root));}
    const ground=(terrain?.height?.(position.x,position.z)??0);
    for(const c of S.cars){
     if(c.root.parent===car)c.id=id;
@@ -400,7 +420,8 @@ export function paintFrame(scene,camera,{car=null,id='',speed=0,position=null,co
     const o=fill(q,c.root.parent===car?ground:c.ground??ground,c.root.parent===car?speed:0);if(c.root.parent===car)c.ground=ground;
     for(const m of c.mats){m.own.coatA.value.set(o[0],o[1],o[2],o[3]);m.own.coatB.value.set(o[4],o[5],o[6],o[7]);}
     // With glass you can see through, the seats and dashboard have to be there to be seen.
-    if(live()&&c.cabin&&!c.cabin.visible){c.cabin.visible=true;c.cabinShown=true;}
+    // Inside the body they cast no shadow of their own, and a puddle's mirror (gfx-reflect.js) can do without them.
+    if(live()&&c.cabin&&!c.cabin.visible){c.cabin.visible=true;c.cabinShown=true;c.cabin.userData.noReflect=true;c.cabin.traverse(o=>{o.castShadow=false;});}
    }
   }
   // Vehicles that left the world are forgotten a minute later.

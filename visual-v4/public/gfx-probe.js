@@ -4,23 +4,21 @@
 //   renderProbe(scene,{position,hide,camera,hdr}) every frame, before the frame's own scene render
 //   PROBE_HEAD, probeSample(...)                  GLSL the vehicle shaders in gfx-paint.js splice in
 // Faces are drawn into a back buffer and swapped in when a round is complete, so the six never show the street
-// at different moments. Roughness reads a higher mip of a plain mip chain. Three's prefilter (PMREMGenerator) was
+// at different moments; the shaders then ease from the round before to the new one over the time a round takes,
+// so the reflection glides where it would otherwise step a few times a second. Roughness reads a higher mip of a plain mip chain. Three's prefilter (PMREMGenerator) was
 // measured beside it on a 128 px cube: about 1.1 ms a round against 0.6 ms, and its output needs the CubeUV lookup
 // in place of one textureLod; on lacquer and glass, which read the top mips, the two look alike. Away from the
 // probe, or with the feature off, the shaders keep the sky reflection they had.
 // No Three.js import: configureProbe is handed it, which keeps the schedule below testable in node.
-export const PROBE={size:128,near:.3,far:110,height:1.05,radius:18,reach:60,jump:22,floorEvery:4,small:.6,slowMs:2.6,fastMs:1.4,maxEvery:4};
+export const PROBE={size:128,near:.3,far:110,height:1.05,radius:18,reach:60,jump:22,small:.6,slowMs:2.6,fastMs:1.4,maxEvery:4};
 
 // ---- Pure ----
-// Which face to draw next. The four walls and the sky every round; the floor (the road under the car, which
-// only the sills reflect) every `floorEvery` rounds. step counts faces drawn since the probe started.
-// Returns {face, last}: face is the cube face index (+x,-x,+y,-y,+z,-z), last marks the end of a round.
-const ROUND=[0,1,4,5,2],PER=ROUND.length*PROBE.floorEvery+1;
-export function faceAt(step){
- const k=((step%PER)+PER)%PER;
- if(k<=ROUND.length)return k===ROUND.length?{face:3,last:true}:{face:ROUND[k],last:false}; // first round: all six
- const j=(k-ROUND.length-1)%ROUND.length;return {face:ROUND[j],last:j===ROUND.length-1};
-}
+// Which face to draw next: the four walls, then the sky and the road. step counts faces drawn since the probe
+// started. Returns {face, last}: face is the cube face index (+x,-x,+y,-y,+z,-z), last marks the end of a round.
+const ROUND=[0,1,4,5,2,3];
+export function faceAt(step){const k=((step%6)+6)%6;return {face:ROUND[k],last:k===5};}
+// How far the shaders have eased from the round before to the newest one: 0 at the swap, 1 a round's length later.
+export function probeBlend(sinceSwapMs,roundMs){return roundMs>0?Math.max(0,Math.min(1,sinceSwapMs/roundMs)):1;}
 // How strongly a point at `dist` metres from the probe reads it: full near the car, none past the radius.
 export function probeWeight(dist,radius=PROBE.radius){const t=(dist-radius*.55)/(radius*.45);return t<=0?1:t>=1?0:1-t*t*(3-2*t);}
 // The mip a surface of this roughness reads: mirror-smooth reads the faces themselves, matt the last few texels.
@@ -28,8 +26,8 @@ export function probeLod(roughness,topMip){return Math.min(topMip,Math.max(0,rou
 
 // ---- Shader ----
 // prbA = probe centre (world), strength. prbB = top mip, buffer coding (0 scene light, 1 sRGB, 2 sRGB under the
-// ACES curve), 0.6/exposure, radius.
-export const PROBE_HEAD=`uniform samplerCube prbMap;uniform vec4 prbA;uniform vec4 prbB;
+// ACES curve), 0.6/exposure, radius. prbT = how far prbPrev (the round before) has given way to prbMap.
+export const PROBE_HEAD=`uniform samplerCube prbMap;uniform samplerCube prbPrev;uniform vec4 prbA;uniform vec4 prbB;uniform float prbT;
 // From what a frame on the canvas shows back to the light that made it (as rflScene in gfx-reflect.js).
 vec3 prbScene(vec3 c){
  if(prbB.y<.5)return c;
@@ -41,8 +39,8 @@ vec3 prbScene(vec3 c){
  return max(inverse(mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777))*c,0.)*prbB.z;
 }
 vec3 prbRead(vec3 view,vec3 n,float rough){
- vec3 r=normalize(mix(reflect(view,n),n,rough*rough));
- return prbScene(textureLod(prbMap,r,min(prbB.x,max(0.,rough*1.15*prbB.x-.15))).rgb);
+ vec3 r=normalize(mix(reflect(view,n),n,rough*rough));float l=min(prbB.x,max(0.,rough*1.15*prbB.x-.15));
+ return prbScene(mix(textureLod(prbPrev,r,l).rgb,textureLod(prbMap,r,l).rgb,prbT));
 }
 `;
 // Between the sky reflection being looked up and the lighting model weighing it. world: the varying holding the
@@ -59,12 +57,12 @@ if(pK>.003){
 
 // ---- Runtime ----
 let S=null; // everything configureProbe sets up; null means every call here is a no-op
-const live=()=>!!S&&!S.broken&&S.gfx.on('probe');
+const live=()=>!!S&&!S.broken&&!S.hold&&S.gfx.on('probe');
 export const probeLive=live;
 export const probeUniforms=()=>S?.shared??null;
 export const probeState=()=>S?{ready:live()&&S.strength>0,strength:S.strength,every:S.every,ms:S.ms}:null;
 
-function release(){for(const t of S.targets)t?.dispose();S.targets=[null,null];S.shared.prbMap.value=null;S.shared.prbA.value.w=0;S.strength=0;S.filled=false;S.step=0;}
+function release(){for(const t of S.targets)t?.dispose();S.targets=[null,null,null];S.shared.prbMap.value=S.shared.prbPrev.value=null;S.shared.prbA.value.w=0;S.strength=0;S.filled=false;S.step=0;}
 function fail(why,err){if(S.broken)return;S.broken=why;console.warn('Reflection probe unavailable: '+why,err??'');release();for(const fn of S.listeners)fn();say(true);}
 function say(force=false){
  if(!force&&performance.now()-S.saidAt<400)return;
@@ -74,13 +72,15 @@ function say(force=false){
 }
 // fn runs when the probe comes or goes for good (level moved, pass failed), so shaders that splice it in can recompile.
 export function onProbeChange(fn){S?.listeners.add(fn);}
+// For measuring: the probe stands aside (its shader part compiles out) without giving its buffers back.
+export function probeHold(hold){if(S)S.hold=!!hold;}
 
 export function configureProbe({T,gfx,renderer}){
  if(S)return;
  const rig=new T.CubeCamera(PROBE.near,PROBE.far,null);rig.coordinateSystem=renderer.coordinateSystem;rig.updateCoordinateSystem();
- S={T,gfx,renderer,rig,broken:'',targets:[null,null],code:0,step:0,filled:false,strength:0,every:1,base:1,wait:0,ms:0,frames:0,roundMs:0,roundAt:0,calls:0,tris:0,last:0,hidden:[],scanned:-1e9,children:-1,said:'',saidAt:-1e9,saidReady:null,listeners:new Set(),
+ S={T,gfx,renderer,rig,broken:'',hold:false,targets:[null,null,null],swapAt:0,span:0,code:0,step:0,filled:false,strength:0,every:1,base:1,wait:0,ms:0,frames:0,roundMs:0,roundAt:0,calls:0,tris:0,last:0,hidden:[],scanned:-1e9,children:-1,said:'',saidAt:-1e9,saidReady:null,listeners:new Set(),
   at:new T.Vector3(),centre:new T.Vector3(),
-  shared:{prbMap:{value:null},prbA:{value:new T.Vector4()},prbB:{value:new T.Vector4(0,0,1,PROBE.radius)}}};
+  shared:{prbMap:{value:null},prbPrev:{value:null},prbT:{value:1},prbA:{value:new T.Vector4()},prbB:{value:new T.Vector4(0,0,1,PROBE.radius)}}};
  gfx.onLevel(()=>{if(!live())release();say(true);});
  say(true);
 }
@@ -96,7 +96,7 @@ function ensureTargets(code){
  if(S.targets[0]&&S.code===code)return;
  for(const t of S.targets)t?.dispose();S.code=code;S.step=0;S.filled=false;S.strength=0;
  const float=!code&&(r.extensions.has('EXT_color_buffer_float')||r.extensions.has('EXT_color_buffer_half_float'));
- S.targets=[0,1].map(()=>{
+ S.targets=[0,1,2].map(()=>{ // newest, the round before, and the one being drawn
   const t=new T.WebGLCubeRenderTarget(PROBE.size,{type:float?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter,generateMipmaps:true,depthBuffer:true});
   t.texture.mipmapsAutoUpdate=false; // built once a round, after the last face
   if(code){t.isXRRenderTarget=true;t.texture.colorSpace=r.outputColorSpace;}
@@ -105,13 +105,15 @@ function ensureTargets(code){
  S.shared.prbB.value.x=Math.log2(PROBE.size)-1; // the last two mips are one colour per face: no use as a reflection
 }
 // Left out of the faces: rain and other point or line effects, sprites, contact-shade cards, people (skinned, and
-// a few texels tall) and loose meshes too small to read at this size. Looked up now and then, not per frame.
+// a few texels tall), loose meshes too small to read at this size, and the small parts of traffic (trim, lamps,
+// wheels: every one a draw call whichever way the face looks). Looked up now and then, not per frame.
 const SKIP_NAMES=new Set(['contact-shade','walker-contact']);
 function scan(scene,now){
  if(now-S.scanned<1500&&scene.children.length===S.children)return;
  S.scanned=now;S.children=scene.children.length;const list=[];
  const visit=o=>{
   if(SKIP_NAMES.has(o.name)||o.isPoints||o.isLine||o.isSprite||o.isSkinnedMesh||o.userData.noReflect){list.push(o);return;}
+  if(o.isInstancedMesh){const k=o.material?.userData?.coat;if((k&&k!=='paint'&&k!=='glass')||o.material?.isMeshBasicMaterial){list.push(o);return;}}
   if(o.isMesh&&!o.isInstancedMesh&&!o.isBatchedMesh&&!o.children.length){
    const g=o.geometry;if(g&&!g.boundingSphere)g.computeBoundingSphere();
    if(g?.boundingSphere&&g.boundingSphere.radius*o.matrixWorld.getMaxScaleOnAxis()<PROBE.small){list.push(o);return;}
@@ -137,35 +139,38 @@ export function renderProbe(scene,{position=null,hide=[],camera=null,hdr=false}=
   // The vehicle was moved somewhere else (a gate, a respawn, another car taken): what the map shows is stale.
   if(S.filled&&S.centre.distanceTo(S.at)>PROBE.jump){S.filled=false;S.step=0;S.strength=0;}
   A.set(S.centre.x,S.centre.y,S.centre.z,S.filled?(S.strength=Math.min(1,S.strength+dt*2.5)):0);
-  S.shared.prbB.value.set(S.shared.prbB.value.x,code,.6/S.renderer.toneMappingExposure,PROBE.radius);
+  S.shared.prbB.value.set(S.shared.prbB.value.x,code,.6/S.renderer.toneMappingExposure,PROBE.radius);S.shared.prbT.value=probeBlend(now-S.swapAt,S.span);
   if(++S.wait<S.every&&S.filled){say();return;}
   S.wait=0;
-  const r=S.renderer,rig=S.rig,back=S.targets[1],{face,last}=faceAt(S.step);
+  const r=S.renderer,rig=S.rig,back=S.targets[2],{face,last}=faceAt(S.step);
   // One position for the whole round: where the vehicle was when the round began.
   if(faceAt(S.step-1).last||S.step===0){rig.position.copy(S.at);rig.updateMatrixWorld(true);S.roundAt=now;}
   scan(scene,now);
-  const t0=performance.now(),saved={target:r.getRenderTarget(),face:r.getActiveCubeFace(),mip:r.getActiveMipmapLevel(),auto:r.shadowMap.autoUpdate,needs:r.shadowMap.needsUpdate,xr:r.xr.enabled},off=[];
+  const t0=performance.now(),saved={target:r.getRenderTarget(),face:r.getActiveCubeFace(),mip:r.getActiveMipmapLevel(),auto:r.shadowMap.autoUpdate,needs:r.shadowMap.needsUpdate,xr:r.xr.enabled,world:scene.matrixWorldAutoUpdate},off=[];
   for(const o of S.hidden)if(o.visible){o.visible=false;off.push(o);}
   for(const o of hide)if(o?.visible){o.visible=false;off.push(o);}
   try{
    // The shadow maps are this frame's own business: the faces read them as they stand and redraw nothing.
-   r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=false;r.xr.enabled=false;
+   // Nor is the whole scene's placement worked out again: where things stood at the last render is near enough here.
+   r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=false;r.xr.enabled=false;scene.matrixWorldAutoUpdate=false;
    back.texture.mipmapsAutoUpdate=last;
    r.setRenderTarget(back,face);r.render(scene,rig.children[face]);
   }finally{
    back.texture.mipmapsAutoUpdate=false;
-   r.setRenderTarget(saved.target,saved.face,saved.mip);r.shadowMap.autoUpdate=saved.auto;r.shadowMap.needsUpdate=saved.needs;r.xr.enabled=saved.xr;
+   r.setRenderTarget(saved.target,saved.face,saved.mip);r.shadowMap.autoUpdate=saved.auto;r.shadowMap.needsUpdate=saved.needs;r.xr.enabled=saved.xr;scene.matrixWorldAutoUpdate=saved.world;
    for(const o of off)o.visible=true;
   }
   S.calls=r.info.render.calls;S.tris=r.info.render.triangles;S.step++;
   if(last){
-   S.targets.reverse();S.shared.prbMap.value=S.targets[0].texture;S.centre.copy(rig.position);
+   const [cur,prev]=S.targets;S.targets=[back,cur,prev];S.centre.copy(rig.position);
+   S.shared.prbMap.value=back.texture;S.shared.prbPrev.value=S.filled?cur.texture:back.texture; // nothing to ease from the first time
+   S.swapAt=now;S.span=Math.min(1000,now-S.roundAt);S.shared.prbT.value=S.filled?0:1;
    if(!S.filled){S.filled=true;A.set(S.centre.x,S.centre.y,S.centre.z,0);S.saidAt=-1e9;}
    S.roundMs+=(now-S.roundAt-S.roundMs)*(S.frames>12?.2:1);
   }
   // Running mean past the first frames. A face that is dear (a crowded street on a slow machine) is drawn less often.
   if(++S.frames>12){
-   S.ms+=(performance.now()-t0-S.ms)*.05;
+   S.ms+=(Math.min(12,performance.now()-t0)-S.ms)*.05; // capped: a face that had to wait for a shader to compile says nothing about the next
    if(S.frames%60===0)S.every=S.ms>PROBE.slowMs?Math.min(PROBE.maxEvery,S.every+1):S.ms<PROBE.fastMs?Math.max(S.base,S.every-1):S.every;
   }
   say();
