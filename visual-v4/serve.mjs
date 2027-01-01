@@ -161,6 +161,8 @@ const assets=new Map([
 ['/travel-stop.js',['./public/travel-stop.js','text/javascript']],
 ['/world-graph.js',['./public/world-graph.js','text/javascript']],
 ['/vehicle-presets.js',['./public/vehicle-presets.js','text/javascript']],
+['/tyre-model.js',['./public/tyre-model.js','text/javascript']],
+['/powertrain.js',['./public/powertrain.js','text/javascript']],
 ['/vendor/loaders/HDRLoader.js',['./vendor/loaders/HDRLoader.js','text/javascript']],
 ['/vendor/lights/SunLight.js',['./vendor/lights/SunLight.js','text/javascript']],
 ['/vendor/lights/SunLightShadow.js',['./vendor/lights/SunLightShadow.js','text/javascript']],

@@ -123,7 +123,8 @@ export function buildRelief({roads=[],half=250,seed=1,spawn=null,avoid=[]}={}){
 // vehicle-physics.js reads this every fixed step, for every wheel: height(x,z) is added to the ground under the
 // wheel, grip(x,z,speed) scales its tyre friction. gfx-road.js fills it in for the world being shown and empties
 // it when the feature is off, so the car never feels a hole that is not drawn.
-export const roadGround={relief:null,water:null,
+// surface(x,z): 'asphalt' | 'paving' | 'dirt' under a wheel (road-surface.js fills it in), or null for asphalt.
+export const roadGround={relief:null,water:null,surface:null,
  height(x,z){return this.relief?this.relief.height(x,z):0;},
  grip(x,z,speed=0){const d=this.water?this.water(x,z):0;return d>0?1-clamp(d/PUDDLE.deep)*(PUDDLE.slip+PUDDLE.plane*clamp(speed/25)):1;}};
 
@@ -180,10 +181,12 @@ export function crackBaker(size){
 }
 
 // ---- Tyre marks ----
-// How strongly a tyre is marking the road, 0..1: sliding sideways, or held by the brakes at speed.
+// How strongly a tyre is marking the road, 0..1: sliding sideways, spinning under power, or locked by the brakes.
 export function skidStrength(wheel,speed=0,brake=0){
  if(!wheel?.contact||speed<2.5)return 0;
- const side=clamp((Math.abs(wheel.slipAngleRad??0)-.07)/.12),spin=clamp((Math.abs(wheel.rollingSlipEstimate??0)-.2)/.5),lock=clamp((brake-.75)/.25)*clamp((speed-5)/6)*.7;
+ const side=clamp((Math.abs(wheel.slipAngleRad??0)-.07)/.12),spin=clamp((Math.abs(wheel.rollingSlipEstimate??0)-.2)/.5),
+  // A wheel that reports its own slip ratio needs no guess from the pedal: with ABS working it does not lock.
+  lock=wheel.locked===undefined?clamp((brake-.75)/.25)*clamp((speed-5)/6)*.7:0;
  return clamp(Math.max(side,spin,lock))*clamp((wheel.loadN??0)/1200);
 }
 // A ring of quads, 4 vertices each: position xyz and (strength, time laid). The newest overwrites the oldest,
