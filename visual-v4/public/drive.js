@@ -4,6 +4,8 @@ import {createCinematic} from './cinematic.js';
 import {createGfx} from './gfx.js';
 import {configureSurfaces,dress,vary,shade,groundField} from '/gfx-surface.js';
 import {pickAoMode,setAoMode,aoMode,onAoMode,AO} from '/gfx-ao.js';
+import {createSky,skyState} from '/gfx-sky.js';
+import {createSoftShadows,shadowSettings} from '/gfx-shadows.js';
 import {createPoliceView} from './police-view.js';
 import {createAtlas} from './atlas.js';
 import {nearestRoadName} from './places.js';
@@ -25,6 +27,8 @@ const baseline=new URLSearchParams(location.search).get('profile')==='baseline';
 // Optional rendering features report here; see gfx.js. Checks read #scene[data-gfx].
 const gfx=createGfx({query:new URLSearchParams(location.search).get('gfx'),target:$('#scene')});
 if(!baseline)configureSurfaces({gfx,renderer}); // before any material is made; the baseline profile stays untouched
+// A sky or shadow shader that will not compile must cost only that feature: each falls back to the plain path.
+{const prior=renderer.debug.onShaderError;renderer.debug.onShaderError=(gl,program,vs,fs)=>{prior?.(gl,program,vs,fs);const src=gl.getShaderSource(fs)||'';if(/gfxSky\(/.test(src))skySys?.fail('sky shader failed to compile');else if(/gfxSunShadow\(/.test(src)&&!/gfxDetail|gfxMacro|gfxC\b/.test(src))softShadows?.fail('shadow shader failed to compile');};}
 const profiler=new FrameProfiler(renderer);const gameAudio=new VehicleAudio();
 const soundButton=document.querySelector('#sound'),volumeSlider=document.querySelector('#volume'),recordButton=document.querySelector('#record'),clipLink=document.querySelector('#clip'),recordStatus=document.querySelector('#record-status'),saveClip=document.querySelector('#save-clip');
 const recorder=createGameRecorder({canvas:renderer.domElement,audio:gameAudio,onState:(state,url,size,metrics)=>{
@@ -35,7 +39,7 @@ soundButton.onclick=async()=>{if(gameAudio.enabled){if(recorder.active)recorder.
 volumeSlider.oninput=()=>gameAudio.setVolume(Number(volumeSlider.value)/100);
 recordButton.onclick=()=>{try{if(recorder.active)recorder.stop();else recorder.start();}catch(e){recordStatus.textContent=e.message;}};
 saveClip.onclick=async()=>{saveClip.disabled=true;try{const result=await recorder.saveLocal();recordStatus.textContent='Saved locally / '+result.name;recordStatus.dataset.savedRecording=result.name;}catch(e){recordStatus.textContent=e.message;saveClip.disabled=false;}};document.addEventListener('visibilitychange',()=>{gameAudio.applyVisibility();if(document.hidden){Object.keys(keys).forEach(k=>keys[k]=false);if(recorder.active)recorder.stop();}last=performance.now();});
-const camera=new T.PerspectiveCamera(52,innerWidth/innerHeight,.1,220);const hemi=new T.HemisphereLight(0xc8e1f5,0x89745e,1.55);scene.add(hemi);const sunlight=new T.DirectionalLight(0xffce8a,2.8);sunlight.position.set(-24,26,13);scene.add(sunlight,sunlight.target);sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-24,right:24,top:26,bottom:-26,near:.5,far:90});sunlight.shadow.camera.updateProjectionMatrix();sunlight.shadow.bias=-.00016;sunlight.shadow.normalBias=.025;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+const camera=new T.PerspectiveCamera(52,innerWidth/innerHeight,.1,220);const hemi=new T.HemisphereLight(0xc8e1f5,0x89745e,1.55);scene.add(hemi);const sunlight=new T.DirectionalLight(0xffce8a,2.8);sunlight.position.set(-24,26,13);scene.add(sunlight,sunlight.target);sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-24,right:24,top:26,bottom:-26,near:.5,far:90});sunlight.shadow.camera.updateProjectionMatrix();sunlight.shadow.bias=-.00016;sunlight.shadow.normalBias=.025;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
 let seed=757;function r(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
 function texture(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');paint(g,w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
 const sky=texture(1024,512,(g,w,h)=>{let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#6292b4');gr.addColorStop(.45,'#dbe6db');gr.addColorStop(.53,'#f2cfa9');gr.addColorStop(.60,'#afa197');gr.addColorStop(1,'#555d5a');g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#ffe6af';g.beginPath();g.arc(w*.33,h*.38,33,0,Math.PI*2);g.fill();for(let layer=0;layer<2;layer++){g.fillStyle=layer===0?'#b1a99b':'#9c9c8b';g.beginPath();g.moveTo(0,h*.55);for(let x=0;x<=w;x+=8){let ridge=Math.sin(x*.018+layer*6)*.6+Math.sin(x*.039+layer)*.3+Math.sin(x*.07)*.1;g.lineTo(x,h*(.50+layer*.013)-ridge*15);}g.lineTo(w,h*.60);g.lineTo(0,h*.60);g.closePath();g.fill();}});sky.mapping=T.EquirectangularReflectionMapping;scene.background=sky;scene.environment=sky;scene.environmentIntensity=.60;
@@ -662,10 +666,28 @@ const aoHooks={show:new URLSearchParams(location.search).get('gfxao')==='show',w
 // Checks can park the camera for a close look at a surface: ?gfxcam=x,y,z,tx,ty,tz, offsets in metres from
 // the point the camera normally looks at (tools/check-gfx.py --cam).
 const gfxCam=(new URLSearchParams(location.search).get('gfxcam')||'').split(',').map(Number);
+const skySys=baseline?null:createSky({T,renderer,scene,report:info=>gfx.report('sky',info)}),softShadows=baseline?null:createSoftShadows({T,renderer,scene,camera,sunlight,plain:new URLSearchParams(location.search).get('gfxshadow')==='plain',report:info=>gfx.report('shadows',info)}),sunOffset=new T.Vector3(-24,26,13);let skyLit=false,softOn=false;
 function present(){if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks});if(cinematic.render(scene,camera))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR bloom, film grade, shadows':visualMode==='detail'?'PBR + static shadows · adaptive':visualMode==='low'?'PBR low · lower render resolution':'PBR street · adaptive';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
- function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=visualMode==='detail'&&day&&cityPressure<8;if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);sunlight.position.set(shadowX-24,26+sy,viewer.z+13);renderer.shadowMap.needsUpdate=true;}if(visualMode==='detail'&&!shadows&&day)$('#visual-status').textContent='Detail · shadows reduced for performance';}
+ // Where the light stands: the sky's sun or moon while that feature runs, otherwise the fixed afternoon sun.
+ function visualLighting(viewer){const hour=Math.floor(clockMinutes/60),day=hour>=6&&hour<20,shadows=!softOn&&visualMode==='detail'&&day&&cityPressure<8;
+  if(skyLit){const d=skySys.state.lightDir;sunOffset.set(d[0],d[1],d[2]).multiplyScalar(37.7);}else sunOffset.set(-24,26,13);
+  if(softOn){sunlight.target.position.set(viewer.x,0,viewer.z);sunlight.position.copy(sunlight.target.position).add(sunOffset);return;} // the cascades follow the camera themselves
+  if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;sunlight.castShadow=shadows;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;}if(shadows&&(Math.abs(viewer.z-shadowZ)>14||(placeMode?.active&&Math.abs(viewer.x-shadowX)>14))){shadowZ=viewer.z;shadowX=placeMode?.active?viewer.x:0;const sy=placeMode?.terrain?.height(viewer.x,viewer.z)??0;sunlight.target.position.set(shadowX,sy,viewer.z);renderer.shadowMap.needsUpdate=true;}sunlight.position.copy(sunlight.target.position).add(sunOffset);if(visualMode==='detail'&&!shadows&&day&&cityPressure>=8)$('#visual-status').textContent='Detail · shadows reduced for performance';}
+ // Sky (gfx-sky.js): while its feature is on it owns the dome, the environment, the fog colour and the colour and
+ // strength of both lights. Off, or in a room below ground, cityTime's fixed values come back.
+ function skyFrame(dt){
+  const want=!!skySys&&!skySys.failed&&gfx.on('sky')&&camera.position.y>-20,s=want?skySys.frame(clockMinutes,weatherFx?.cur,{dt,busy:dt>.024}):null;
+  if(s){skyLit=true;hemi.color.setRGB(...s.hemiColor);hemi.intensity=s.hemiIntensity;sunlight.color.setRGB(...s.lightColor);sunlight.intensity=s.lightIntensity;renderer.toneMappingExposure=s.exposure;}
+  else{if(skyLit){skyLit=false;skySys.off();cityTime(clockMinutes,true);}const plain=placeMode?.active&&placeMode.environment||sky;if(scene.environment!==plain)scene.environment=plain;}
+ }
+ // Soft shadows (gfx-shadows.js), once the lights have this frame's values.
+ function shadowFrame(dt,now){
+  const s=skyLit?skySys.state:skyState(720,weatherFx?.cur.cloud,weatherFx?.cur.rain),hour=Math.floor(clockMinutes/60); // sky off: only the weather's softening applies
+  softOn=!!softShadows?.frame({want:visualMode==='detail'&&gfx.on('shadows')&&camera.position.y>-20&&(skyLit?s.shadowStrength>.12:hour>=6&&hour<20),settings:shadowSettings({strength:s.shadowStrength,softness:s.shadowSoftness}),roots:[car,vehicleArt,streetActors,mpGroup,placeMode?.actors],statics:[placeMode?.root],pressure:cityPressure,now,dt});
+  shadow.material.opacity=softOn&&softShadows.every===1?.5:1; // the painted patch under the car: with a real shadow drawn every frame it only has to suggest the dark underside
+ }
  function animate(now){requestAnimationFrame(animate);if(thamelActive||law.outcome||atlas.active){last=now;return;}if(doorTransition){try{renderDoorTransition(now);}catch(err){console.error('Door presentation failed',err);endDoorTransition(false);}return;}if(!sim||!carLoaded||changingPreset)return;let rawDt=last?(now-last)/1000:.016,dt=Math.min(rawDt,.1);last=now;if(document.hidden)return;
  if(document.hasFocus()){cityPressure=Math.max(0,Math.min(16,cityPressure+(rawDt>.12?1:-1)));if(cityPressure>=8)cityBudget=2;else if(cityPressure===0)cityBudget=4;}
  if(walkingPending)return;
@@ -780,7 +802,8 @@ function gateFrame(dt,now){
 }
 const mpGroup=new T.Group();scene.add(mpGroup);let mp=null;
 const wxGroup=new T.Group();scene.add(wxGroup);let weatherFx=null,weatherMod=null,weatherMode=new URLSearchParams(location.search).get('weather')||'auto',weatherLabelAt=0,weatherDay=0,lastClockSeen=-1;
-function weatherFrame(dt,now){if(!weatherFx)return;if(lastClockSeen>=0&&clockMinutes<lastClockSeen-720)weatherDay++;lastClockSeen=clockMinutes;const room=placeMode?.active?placeMode.place.id:'street',w=weatherMode==='auto'?weatherMod.weatherAt(weatherMod.seedOf(room),weatherDay*1440+clockMinutes):(weatherMod.PRESETS[weatherMode]||weatherMod.PRESETS.clear),cur=weatherFx.frame(dt,w,(snap?.position?.y??.9)-.88);if(weatherMod.wetFrom(cur.rain)!==(surface==='wet')&&!doorTransition)toggleWet();if(now-weatherLabelAt>500){weatherLabelAt=now;$('#weather').textContent=weatherMod.label(clockMinutes/60,cur);}}
+function weatherFrame(dt,now){skyFrame(dt);weatherStep(dt,now);shadowFrame(dt,now);}
+function weatherStep(dt,now){if(!weatherFx)return;if(lastClockSeen>=0&&clockMinutes<lastClockSeen-720)weatherDay++;lastClockSeen=clockMinutes;const room=placeMode?.active?placeMode.place.id:'street',w=weatherMode==='auto'?weatherMod.weatherAt(weatherMod.seedOf(room),weatherDay*1440+clockMinutes):(weatherMod.PRESETS[weatherMode]||weatherMod.PRESETS.clear),cur=weatherFx.frame(dt,w,(snap?.position?.y??.9)-.88);if(weatherMod.wetFrom(cur.rain)!==(surface==='wet')&&!doorTransition)toggleWet();if(now-weatherLabelAt>500){weatherLabelAt=now;$('#weather').textContent=weatherMod.label(clockMinutes/60,cur);}}
 async function placeController(){if(placeMode)return placeMode;const mod=await import('/place-mode.js');placeMode=mod.createPlaceMode({scene,renderer,camera,keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup,stopLayer]),obstacles,respawn:respawnVehicle,getClock:()=>clockMinutes});return placeMode;}
 async function choosePlace(id,opts={}){
  const select=$('#place'),status=$('#place-status'),respawn=$('#place-respawn'),credit=$('#osm-credit');
@@ -794,7 +817,7 @@ async function choosePlace(id,opts={}){
  finally{gateLast=null;travelStop?.setMap(placeMode,opts.from);select.disabled=false;focusGame();}
 }
 loadWorld().then(refreshExits).catch(err=>console.warn('World graph unavailable',err));
-(async()=>{const sel=$('#weather-mode');try{weatherMod=await import('/weather.js');weatherFx=weatherMod.createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group:wxGroup,audio:()=>gameAudio});}catch(err){console.warn('Weather unavailable',err);if(sel)sel.disabled=true;return;}
+(async()=>{const sel=$('#weather-mode');try{weatherMod=await import('/weather.js');weatherFx=weatherMod.createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group:wxGroup,audio:()=>gameAudio,lit:()=>!skyLit});}catch(err){console.warn('Weather unavailable',err);if(sel)sel.disabled=true;return;}
  if(sel){if([...sel.options].some(o=>o.value===weatherMode))sel.value=weatherMode;else weatherMode='auto';sel.onchange=()=>{weatherMode=sel.value;mp?.setWeather(weatherMode);focusGame();};}})();
 (async()=>{const tgl=$('#mp-toggle');if(!tgl)return;
  const bar=$('#mp-bar'),log=$('#mp-log'),say=$('#mp-say'),stat=$('#mp-status');

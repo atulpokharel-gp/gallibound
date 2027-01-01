@@ -1,7 +1,7 @@
 """Load the game at a graphics level, report which rendering features are on, the frame rate, and save screenshots.
 
   python tools/check-gfx.py <shots-dir> [--place kathmandu-thamel] [--level cinematic] [--gfx only:shafts]
-                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--cam 4,1.5,2,8,1,6] [--uncapped] [--query gfxao=show] [--resize 960x540] [--name tag]
+                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--cam 4,1.5,2,8,1,6] [--uncapped] [--query gfxao=show] [--resize 960x540] [--eval JS] [--name tag]
 
 Prints one JSON line: {"gfx": {...}, "fps": n, "errors": [...]}. Exit code 1 on page errors.
 """
@@ -31,6 +31,7 @@ ap.add_argument("--cam", default="", help="park the camera: x,y,z,tx,ty,tz in me
 ap.add_argument("--query", default="", help="extra address parameters, e.g. gfxao=show (the bare occlusion buffer)")
 ap.add_argument("--resize", default="", help="change the window to WxH once the level is set, e.g. 960x540 (render targets must follow)")
 ap.add_argument("--uncapped", action="store_true", help="lift the display-rate cap so fps shows the real frame cost")
+ap.add_argument("--eval", default="", help="JavaScript to run in the page before the screenshot; its value is printed under \"eval\"")
 ap.add_argument("--name", default="")
 args = ap.parse_args()
 shots = Path(args.shots)
@@ -97,7 +98,8 @@ try:
         fps = page.evaluate("""() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = t => { n++; if (t - t0 > 3000) done(Math.round(n / ((t - t0) / 1000))); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })""")
         page.screenshot(path=str(shots / f"{tag}.png"))
         gfx = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'"))
-        print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "fps": fps, "errors": errors}))
+        extra = {"eval": page.evaluate(args.eval)} if args.eval else {}
+        print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "fps": fps, "errors": errors, **extra}))
         browser.close()
         sys.exit(1 if errors else 0)
 finally:
