@@ -31,6 +31,7 @@ ap.add_argument("--cam", default="", help="park the camera: x,y,z,tx,ty,tz in me
 ap.add_argument("--query", default="", help="extra address parameters, e.g. gfxao=show (the bare occlusion buffer)")
 ap.add_argument("--resize", default="", help="change the window to WxH once the level is set, e.g. 960x540 (render targets must follow)")
 ap.add_argument("--uncapped", action="store_true", help="lift the display-rate cap so fps shows the real frame cost")
+ap.add_argument("--snap", action="store_true", help="also save <tag>-<key>.png at the end of each --keys hold, before the key is released")
 ap.add_argument("--name", default="")
 args = ap.parse_args()
 shots = Path(args.shots)
@@ -92,6 +93,8 @@ try:
             key, _, seconds = step.partition(":")
             page.keyboard.down(key)
             page.wait_for_timeout(int(float(seconds or 1) * 1000))
+            if args.snap:
+                page.screenshot(path=str(shots / f"{tag}-{key.lower()}.png"))
             page.keyboard.up(key)
         page.wait_for_timeout(2500)
         fps = page.evaluate("""() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = t => { n++; if (t - t0 > 3000) done(Math.round(n / ((t - t0) / 1000))); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })""")
