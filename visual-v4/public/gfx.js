@@ -19,6 +19,8 @@ export const FEATURES={
  blur:     {level:'cinematic',label:'Motion blur'},
  grade:    {level:'cinematic',label:'Colour grade'},
  road:     {level:'low',      label:'Road surface and water'},
+ paint:    {level:'detail',   label:'Vehicle paint'},
+ probe:    {level:'detail',   label:'Reflection probe'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

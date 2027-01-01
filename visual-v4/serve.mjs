@@ -74,6 +74,8 @@ const assets=new Map([
 ['/gfx-shadows.js',['./public/gfx-shadows.js','text/javascript']],
 ['/gfx-profiler.js',['./public/gfx-profiler.js','text/javascript']],
 ['/gfx-profiler.css',['./public/gfx-profiler.css','text/css']],
+['/gfx-paint.js',['./public/gfx-paint.js','text/javascript']],
+['/gfx-probe.js',['./public/gfx-probe.js','text/javascript']],
 ['/estate.css',['./public/estate.css','text/css']],
 ['/rigged.js',['../visual-v3/public/rigged.js','text/javascript']],
 ['/assets/andre_casual.glb',['../visual-v3/public/assets/andre_casual.glb','model/gltf-binary']],
