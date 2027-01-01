@@ -6,6 +6,7 @@
 // each wholly inside its cell, so a lookup is one cell read: reliefAt() here for the wheels, RELIEF_GLSL in the
 // shader for the picture, both from the same Float32Array.
 import {hash2,fbm,worley,warp} from './gfx-noise.js';
+import {occlusionField,footprintMask} from './gfx-ao.js';
 
 export const CELL=4;
 // Depths in metres. Gentle on purpose: a raycast wheel takes these without bottoming out (travel is .19 m).
@@ -218,4 +219,23 @@ export function createSkidTrack(buffer,{width=.19,minStep=.12,maxStep=2.2}={}){
    last={x,y,z,s:strength,edge:b};return buffer.add(a,b,time);
   },
   lift(){last=null;}};
+}
+
+// Inside a road and how near its edge (first byte), and how near a road from outside it (second): one top-down
+// map of the world, two bytes a texel. roads: [{w,h,p:[[x,z],…]}], half: the world's half-width in metres.
+// A fifth to a third of a second for a district, which is why gfx-road-worker.js runs it.
+export function bakeRoadField(roads,half,{texel=.4,fieldMax=2048,edgeReach=1.8,vergeReach=2.4}={}){
+ const span=2*half,size=Math.min(fieldMax,Math.max(64,Math.ceil(span/texel))),rect={minX:-half,minZ:-half,maxX:half,maxZ:half},polys=[];
+ for(const r of roads){
+  if(!(r.w>0)||r.h==='pedestrian'||r.h==='track')continue;
+  for(let i=1;i<r.p.length;i++){
+   const [ax,az]=r.p[i-1],[bx,bz]=r.p[i],l=Math.hypot(bx-ax,bz-az);if(!l)continue;
+   const dx=(bx-ax)/l,dz=(bz-az)/l,e=r.w*.25,h=r.w/2,x0=ax-dx*e,z0=az-dz*e,x1=bx+dx*e,z1=bz+dz*e;
+   polys.push([[x0-dz*h,z0+dx*h],[x1-dz*h,z1+dx*h],[x1+dz*h,z1-dx*h],[x0+dz*h,z0-dx*h]]);
+  }
+ }
+ const mask=footprintMask(polys,rect,size,size),inv=new Uint8Array(mask.length);for(let i=0;i<mask.length;i++)inv[i]=mask[i]?0:1;
+ const px=size/span,edge=occlusionField(inv,size,size,edgeReach*px),verge=occlusionField(mask,size,size,vergeReach*px),bytes=new Uint8Array(size*size*2);
+ for(let i=0;i<mask.length;i++){bytes[i*2]=edge[i];bytes[i*2+1]=verge[i];}
+ return {bytes,size,rect,span};
 }

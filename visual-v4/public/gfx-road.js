@@ -9,12 +9,11 @@
 // the shader and vehicle-physics.js read the same grid, and if this feature is off both go flat together.
 // Shader patches are chained like those in gfx-surface.js and gfx-reflect.js, and compiled out when off.
 import {bakeMacro} from './gfx-noise.js';
-import {occlusionField,footprintMask} from './gfx-ao.js';
 import {surfaceTextures} from './gfx-surface.js';
 import {setWetnessSource,reflectState,puddleRank} from './gfx-reflect.js';
 import {due} from './gfx-particles.js';
 import {kantiJunction} from './kanti-path.js';
-import {CELL,RELIEF_GLSL,crackBaker,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack} from './road-relief.js';
+import {CELL,RELIEF_GLSL,crackBaker,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack,bakeRoadField} from './road-relief.js';
 
 export const ROAD={depth:.075,micro:.006,near:14,far:26,edgeReach:1.8,vergeReach:2.4,texel:.4,fieldMax:2048,crack:512,markLife:50,markLift:.055,ripples:8,rippleLife:2.2};
 const FULL=new Set(['detail','cinematic']),f=v=>v.toFixed(4);
@@ -242,7 +241,7 @@ export function createRoadFx({group,quarter=null,state,particles=()=>null,query=
  if(!R)return {frame(){},dispose(){}};
  const {T,gfx,renderer,tex,none,shared}=R,asked=new URLSearchParams(query).get('gfxwet'),pinned=asked!==null&&asked!==''&&Number.isFinite(Number(asked))?Math.min(1,Math.max(0,Number(asked))):null;
  let world=null,relief=null,field=null,fieldBytes=null,fieldSize=0,fieldRect=null,gridTex=null,crack=null,crackTex=null,noiseTex=null;
- let last=0,clock=0,reportAt=0,agree=null,fieldMs=0,ripple=0,rippleCount=0,failed='';
+ let last=0,clock=0,reportAt=0,agree=null,fieldMs=0,fieldBakeMs=0,fieldWorker=false,ripple=0,rippleCount=0,failed='';
  const skid=createSkidBuffer(),tracks=[],wheels=[],walkRip={at:0,x:0,z:0},rnd=(()=>{let s=977;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};})(),Rn=(a,b)=>a+(b-a)*rnd();
  if(pinned!==null)R.water.wet=R.water.mud=pinned;
 
@@ -301,20 +300,23 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
 
  // Inside a road and how near its edge (R), and how near a road from outside it (G): one top-down texture.
  function bakeField(w){
-  const t0=performance.now(),span=2*w.half,size=Math.min(ROAD.fieldMax,Math.max(64,Math.ceil(span/ROAD.texel))),rect={minX:-w.half,minZ:-w.half,maxX:w.half,maxZ:w.half},polys=[];
-  for(const r of w.roads){
-   if(!(r.w>0)||r.h==='pedestrian'||r.h==='track')continue;
-   for(let i=1;i<r.p.length;i++){
-    const [ax,az]=r.p[i-1],[bx,bz]=r.p[i],l=Math.hypot(bx-ax,bz-az);if(!l)continue;
-    const dx=(bx-ax)/l,dz=(bz-az)/l,e=r.w*.25,h=r.w/2,x0=ax-dx*e,z0=az-dz*e,x1=bx+dx*e,z1=bz+dz*e;
-    polys.push([[x0-dz*h,z0+dx*h],[x1-dz*h,z1+dx*h],[x1+dz*h,z1-dx*h],[x0+dz*h,z0-dx*h]]);
-   }
-  }
-  const mask=footprintMask(polys,rect,size,size),inv=new Uint8Array(mask.length);for(let i=0;i<mask.length;i++)inv[i]=mask[i]?0:1;
-  const px=size/span,edge=occlusionField(inv,size,size,ROAD.edgeReach*px),verge=occlusionField(mask,size,size,ROAD.vergeReach*px),bytes=new Uint8Array(size*size*2);
-  for(let i=0;i<mask.length;i++){bytes[i*2]=edge[i];bytes[i*2+1]=verge[i];}
-  field?.dispose();field=tex(bytes,size,size,T.RGFormat);fieldBytes=bytes;fieldSize=size;fieldRect=rect;
-  shared.roadEdge.value=field;shared.roadE.value.set(rect.minX,rect.minZ,1/span,1/span);fieldMs=Math.round(performance.now()-t0);
+  // A worker works it out (it froze a frame for a fifth to a third of a second here); the road is drawn
+  // without its edge wear for the moment that takes. Without workers, this thread does it as before.
+  const t0=performance.now(),opts={texel:ROAD.texel,fieldMax:ROAD.fieldMax,edgeReach:ROAD.edgeReach,vergeReach:ROAD.vergeReach},roads=w.roads.map(r=>({w:r.w,h:r.h,p:r.p}));
+  const use=({bytes,size,rect,span,ms},off)=>{
+   if(!R||world?.id!==w.id||fieldFor!==w.id)return;   // the player has left for another map meanwhile
+   const t1=performance.now();
+   field?.dispose();field=tex(bytes,size,size,T.RGFormat);fieldBytes=bytes;fieldSize=size;fieldRect=rect;
+   shared.roadEdge.value=field;shared.roadE.value.set(rect.minX,rect.minZ,1/span,1/span);
+   fieldWorker=off;fieldBakeMs=Math.round(ms);fieldMs=Math.round(fieldMs+performance.now()-t1);
+  };
+  const here=()=>{const t=performance.now(),out=bakeRoadField(roads,w.half,opts);use({...out,ms:performance.now()-t},false);};
+  try{
+   const wk=new Worker('/gfx-road-worker.js',{type:'module'});
+   wk.onmessage=({data})=>{wk.terminate();use(data,true);};wk.onerror=()=>{wk.terminate();here();};
+   wk.postMessage({field:{id:w.id,roads,half:w.half,opts}});
+  }catch{here();}
+  fieldMs=Math.round(performance.now()-t0);
  }
  const onRoad=(x,z)=>{if(!fieldBytes)return false;const i=Math.floor((x-fieldRect.minX)/(fieldRect.maxX-fieldRect.minX)*fieldSize),j=Math.floor((z-fieldRect.minZ)/(fieldRect.maxZ-fieldRect.minZ)*fieldSize);return i>=0&&j>=0&&i<fieldSize&&j<fieldSize&&fieldBytes[(j*fieldSize+i)*2]<255;};
  // Water standing at a point of the road, in metres: what the shader floods, asked of the same numbers.
@@ -400,7 +402,7 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
     // The nearest pothole to the car, as [east, south] metres from it: where a check should point its camera.
     let near;if(at&&relief){let best=1e9;for(const q of relief.features)if(q.kind==='pothole'){const d=Math.hypot(q.x-at.x,q.z-at.z);if(d<best){best=d;near=[Math.round((q.x-at.x)*10)/10,Math.round((q.z-at.z)*10)/10];}}}
     gfx.report('road',{ready:on,tier:on?tier():undefined,world:world?.id,near,potholes:c.pothole,heaves:c.heave,patches:c.patch,stains:c.oil,agreeMm:agree??undefined,puddles:on?(R.mirror?'reflect':'own'):undefined,
-     wet:Math.round(wet*100)/100,mud:Math.round(R.water.mud*100)/100,underCarMm:at?Math.round(depthAt(at.x,at.z)*1000):undefined,marks:Math.min(skid.laid,skid.segments),ripples:rippleCount,fieldMs,cracks:!!crackTex,why:R.broken||undefined});
+     wet:Math.round(wet*100)/100,mud:Math.round(R.water.mud*100)/100,underCarMm:at?Math.round(depthAt(at.x,at.z)*1000):undefined,marks:Math.min(skid.laid,skid.segments),ripples:rippleCount,fieldMs,fieldBakeMs,fieldWorker,cracks:!!crackTex,why:R.broken||undefined});
    }
   }catch(err){
    // Never let a bad frame here stop the game drawing: go flat and say why.
