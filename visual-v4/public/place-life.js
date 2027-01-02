@@ -4,6 +4,7 @@ import {gatesFor,circuitStop} from './road-network.js';
 import {assignResidents,residentProfile} from './residents.js';
 import {TRAFFIC_TYPES} from './traffic-sim.js';
 import {PASS,HORN,passDecision,roomRight,offsetToPass,crossingAhead} from './traffic-passing.js';
+import {stallKeepers} from './street-block.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const delta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -120,6 +121,7 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
   vehicles.some(v=>inside(p,v,.43));
  for(const a of people){
   if(talking(a,player))continue;
+  if(a.keeper){a.heading+=clamp(delta(a.keeper.heading,a.heading),-dt*3,dt*3);continue;} // a vendor stays at the stall
   a.wait=Math.max(0,a.wait-dt);
   const front=pose(a.route,a.s+a.dir*.74,a.dir);
   const rider=moving.find(v=>{
@@ -181,6 +183,9 @@ export function createPlaceLife(place,boxes,terrain){
  let vehicles=[],people=[],serial=0,seed=731,time=0,refresh=0,playerSpeed=0,seenAt=null;
  for(const c of place.id)seed=(seed*31+c.charCodeAt(0))>>>0;
  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+ // Vendors standing at their stalls (street-block.js): residents with the vendor's trade, so they keep their memory and talk.
+ const vendorIds=[];for(let n=0;n<42&&vendorIds.length<8;n++){const id='resident-'+place.id+'-'+n;if(residentProfile(id)?.role==='vendor')vendorIds.push(id);}
+ const keepers=stallKeepers(place).slice(0,vendorIds.length).map((k,i)=>({id:'stall-'+k.stall,x:k.x,z:k.z,heading:k.heading,keeper:k,profile:residentProfile(vendorIds[i]),route:{points:[{x:k.x,z:k.z,h:k.heading,s:0},{x:k.x,z:k.z,h:k.heading,s:.01}],length:.01,side:0},s:0,dir:1,speed:0,cruise:0,wait:0,travel:0,colorIndex:i*5+2,occupied:true,activity:'vend',look:0,offset:0,stuck:0,nextStop:Infinity}));
  function populate(player,initial,night,inView){
   function fill(routes,list,count,walking){
    if(list.length>=count)return;
@@ -231,6 +236,7 @@ export function createPlaceLife(place,boxes,terrain){
   const missing=contact?.placeId===place.id&&!people.some(a=>a.profile===contact);
   const count=bazaar?(night?42:36):night?10:28;
   const capacity=bazaar?42:28;
+  for(const k of keepers)if(!people.includes(k)&&distance(k,player)<140)people.push(k);
   fill(walks,people,missing?Math.min(capacity,Math.max(count,people.length+1)):count,true);
   assignResidents(place.id,people,contact);
  }
@@ -256,7 +262,7 @@ export function createPlaceLife(place,boxes,terrain){
   }
   if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time);
   else for(const a of people){
-   if(talking(a,player))continue;
+   if(talking(a,player)||a.keeper)continue;
    a.wait=Math.max(0,a.wait-dt);
    const next=a.s+dt*a.cruise*a.dir;
    if(next<0||next>a.route.length){a.dir*=-1;a.wait=.6+random()*1.4;}

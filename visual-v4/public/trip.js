@@ -7,10 +7,14 @@ const el=(tag,text='',id='')=>{const n=document.createElement(tag);if(text)n.tex
 const clockText=m=>{const t=Math.floor(((m%1440)+1440)%1440);return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
 
 // A timber doorway with the shop's board over it, bolts of cloth on a rail and a gold ring to stand on.
-function buildGate(T,def,height){
- const g=new T.Group(),gate=def.gate,y=height(gate.x,gate.z),made=[];
+// `fixed`: the street already has the doorway built into a house front (place-block.js); then only the ring is added, before that door.
+function buildGate(T,def,height,fixed=null){
+ const g=new T.Group(),gate=fixed?{x:fixed.x+fixed.nx*.8,z:fixed.z+fixed.nz*.8,face:Math.atan2(fixed.nx,fixed.nz)}:def.gate,y=height(gate.x,gate.z),made=[];
  const keep=o=>{made.push(o);return o;};
  g.name='trip-gate';g.position.set(gate.x,y,gate.z);g.rotation.y=gate.face; // local +z looks at the road
+ const ringMat=keep(new T.MeshBasicMaterial({color:0xffc161,transparent:true,opacity:.8,depthWrite:false,side:T.DoubleSide}));
+ const ring=new T.Mesh(keep(new T.RingGeometry(.62,.8,40)),ringMat);ring.rotation.x=-Math.PI/2;ring.position.y=.05;ring.renderOrder=2;g.add(ring);
+ if(fixed)return {group:g,light(lamps,seconds){ringMat.opacity=.55+.3*Math.sin(seconds*3);},dispose(){g.removeFromParent();for(const o of made)o.dispose();}};
  const wood=keep(new T.MeshStandardMaterial({color:0x4a2c1c,roughness:.78})),box=keep(new T.BoxGeometry(1,1,1));
  const part=(w,h,d,x,py,z,mat=wood)=>{const m=new T.Mesh(box,mat);m.scale.set(w,h,d);m.position.set(x,py,z);m.castShadow=true;g.add(m);return m;};
  part(.2,2.7,.2,-1.35,1.35,-.75);part(.2,2.7,.2,1.35,1.35,-.75);part(3.2,.22,.3,0,2.78,-.75);part(3.5,.1,.5,0,2.94,-.75);
@@ -29,8 +33,6 @@ function buildGate(T,def,height){
  });
  const bulb=keep(new T.MeshStandardMaterial({color:0xffe2ad,emissive:0xffc877,emissiveIntensity:.2}));
  for(const x of [-1.05,1.05]){const b=new T.Mesh(keep(new T.SphereGeometry(.07,10,8)),bulb);b.position.set(x,2.74,-.5);g.add(b);}
- const ringMat=keep(new T.MeshBasicMaterial({color:0xffc161,transparent:true,opacity:.8,depthWrite:false,side:T.DoubleSide}));
- const ring=new T.Mesh(keep(new T.RingGeometry(.62,.8,40)),ringMat);ring.rotation.x=-Math.PI/2;ring.position.y=.05;ring.renderOrder=2;g.add(ring);
  return {group:g,
   light(lamps,seconds){lit.emissiveIntensity=.25+lamps*.95;bulb.emissiveIntensity=.2+lamps*3.4;ringMat.opacity=.55+.3*Math.sin(seconds*3);},
   dispose(){g.removeFromParent();for(const o of made)o.dispose();}};
@@ -90,7 +92,7 @@ export function createTrip(def,game){
   gate?.dispose();gate=null;gateRoot=root;
   if(!root)return;
   const terrain=game.place().terrain;
-  gate=buildGate(T,def,(x,z)=>terrain?.height(x,z)??0);root.add(gate.group);
+  gate=buildGate(T,def,(x,z)=>terrain?.height(x,z)??0,root.userData.loom);root.add(gate.group);
  }
 
  function tally(car){

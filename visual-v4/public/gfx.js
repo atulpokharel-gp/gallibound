@@ -21,6 +21,7 @@ export const FEATURES={
  road:     {level:'low',      label:'Road surface and water'},
  paint:    {level:'detail',   label:'Vehicle paint'},
  probe:    {level:'detail',   label:'Reflection probe'},
+ block:    {level:'low',      label:'Street block detail'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 
