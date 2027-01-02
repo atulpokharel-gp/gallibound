@@ -15,7 +15,12 @@ export const PASS={
  lookahead:110,     // metres searched for oncoming traffic
  maxLength:30,      // metres: the longest queue worth passing
  lateral:1.3,       // m/s sideways, pulling out and back
- abreast:2.75       // metres left beside a passing vehicle for oncoming traffic to carry on through
+ abreast:2.75,      // metres left beside a passing vehicle for oncoming traffic to carry on through
+ beside:.12,        // metres: a vehicle never moves sideways to within this of another body
+ standoff:4.5,      // metres kept from a vehicle met nose to nose while it is out passing; closer than this, back away
+ standoffFar:14,    // metres to back away to when that vehicle is standing with no way on
+ standoffWait:1.2,  // seconds stopped before backing away
+ retreat:1.2        // m/s in reverse
 };
 export const HORN={patience:2.2,gap:5.5};
 // How far right of its lane line a vehicle's centre can go. twoWay: the lane is one half of the road (its line a

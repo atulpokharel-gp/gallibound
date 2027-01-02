@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PASS,HORN,passDecision,roomRight,offsetToPass,oncomingClear,crossingAhead} from '../public/traffic-passing.js';
-import {createPlaceLife} from '../public/place-life.js';
+import {createPlaceLife,touching} from '../public/place-life.js';
 
 const car={width:1.8},stoppedPlayer={kind:'player',speed:0,width:1.8,lateral:0};
 const ask=o=>passDecision({waited:3,blocker:stoppedPlayer,own:car,room:roomRight(8,1.8,true),passLength:12,reentry:true,...o});
@@ -138,5 +138,41 @@ test('a car left askew at the kerb while its driver is away is never touched by 
   }
   // Askew, it takes up so much of a narrow street that a bus at the head of the queue may have to wait for a gap that never comes.
   if(!heading||width>=10)assert.ok(through.size>=1,'traffic still gets past on a '+width+' m road (car at '+heading+' rad): '+through.size);
+ }
+});
+
+test('touching: two bodies within a margin of each other, whatever way they face',()=>{
+ const car={x:0,z:0,heading:0,width:1.8,length:4.5},bike=(x,z,heading=0)=>({x,z,heading,width:.8,length:2.1});
+ assert.equal(touching(car,bike(1.25,0)),true);assert.equal(touching(car,bike(1.35,0)),false);
+ assert.equal(touching(car,bike(1.35,0),.12),true,'inside the margin');
+ assert.equal(touching(car,bike(0,3.25)),true);assert.equal(touching(car,bike(0,3.35)),false);
+ assert.equal(touching(car,bike(1.9,0,Math.PI/2)),true,'turned across, its length reaches');
+ assert.equal(touching(car,bike(1.6,3.2,Math.PI/4)),false,'off the corner');
+});
+
+// A narrow street that bends, as mapped streets do, with the player's car left in the northbound lane: whoever
+// goes round it needs the other lane. Before: a driver judged oncoming traffic on a straight line from where it
+// stood, pulled out into it round the bend, and the two stood nose to nose for good; a motorcycle meeting someone
+// out passing went round them on the kerb side, sideways into the parked car.
+test('round a car left on a narrow bending street: nobody touches it, nobody is left nose to nose, both ways keep moving',()=>{
+ for(const [width,seated] of [[5,false],[5,true],[5.5,false],[5.5,true],[6,false],[7,true]]){
+  const pts=[];for(let z=-130;z<=130;z+=10)pts.push([12*Math.sin(z/40),z]);
+  const p={id:'narrow'+width+seated+12,half:150,buildings:[],roads:[{w:width,p:pts}],paths:[]};
+  const life=createPlaceLife(p),parked={x:width/4+.2,z:0,heading:Math.atan2(.3,1),width:1.82,length:4.5};
+  const player=seated?parked:{x:width/2+6,z:3,heading:0,width:.6,length:.6,parked};
+  life.reset(player,720);
+  const north=new Set(),south=new Set(),from=new Map(),where=width+' m, driver '+(seated?'in the seat':'away');let f;
+  for(let i=0;i<4000;i++){
+   f=life.step(.05,player,720,false,()=>true);
+   for(const v of f.vehicles){
+    if(!from.has(v.id))from.set(v.id,v.z);
+    assert.ok(!overlap(v,parked),v.type+' struck the standing car after '+(i*.05).toFixed(1)+' s ('+where+')');
+    if(from.get(v.id)<-6&&Math.cos(v.heading)>0&&v.z>8)north.add(v.id);
+    if(from.get(v.id)>6&&Math.cos(v.heading)<0&&v.z<-8)south.add(v.id);
+   }
+  }
+  const stuck=f.vehicles.filter(v=>Math.abs(v.z)<25&&v.wait>60).map(v=>v.type+' at '+v.z.toFixed(0)+' ('+v.held+')');
+  assert.deepEqual(stuck,[],'standing for over a minute ('+where+')');
+  assert.ok(north.size>=4&&south.size>=4,'through in 200 s: '+north.size+' north, '+south.size+' south ('+where+')');
  }
 });

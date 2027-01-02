@@ -108,9 +108,21 @@ function pose(route,s,dir=1){
 // A lane pose moved `o` metres to the right of its line (this country keeps left, so that is the passing side).
 const shifted=(p,o)=>o?{x:p.x-Math.cos(p.heading)*o,z:p.z+Math.sin(p.heading)*o,heading:p.heading}:p;
 
+// Out of its lane to the right: passing, or left there part way.
+const out=v=>!!v.pass||(v.offset??0)>.5;
+const facing=(a,b)=>Math.cos(a.heading-b.heading)<-.3;
 function inside(p,body,margin){
  const x=p.x-body.x,z=p.z-body.z,h=body.heading??0,s=Math.sin(h),c=Math.cos(h);
  return Math.abs(x*c-z*s)<(body.width??1.9)/2+margin&&Math.abs(x*s+z*c)<(body.length??4.5)/2+margin;
+}
+
+// Do two bodies {x,z,heading,width,length} come within `margin` of each other? (separating axes)
+export function touching(a,b,margin=0){
+ for(const h of [a.heading??0,(a.heading??0)+Math.PI/2,b.heading??0,(b.heading??0)+Math.PI/2]){
+  const ux=Math.sin(h),uz=Math.cos(h),r=o=>Math.abs(Math.sin((o.heading??0)-h))*(o.width??1.9)/2+Math.abs(Math.cos((o.heading??0)-h))*(o.length??4.5)/2;
+  if(Math.abs((b.x-a.x)*ux+(b.z-a.z)*uz)>=r(a)+r(b)+margin)return false;
+ }
+ return true;
 }
 
 // Thamel's shops stay busy after dark. A short conversation is interrupted
@@ -295,8 +307,10 @@ export function createPlaceLife(place,boxes,terrain){
       points.push({x:v.x+r*(Math.cos(h)-sideX),z:v.z+r*(-Math.sin(h)-sideZ),h,s:r*a});
      }
      for(const p of best.other.points)if(p.s>best.p.s+.5)points.push({...p,s:r*Math.PI+p.s-best.p.s});
-     v.route={points,length:points.at(-1).s,width:best.other.width,turn:true};
-     v.s=0;end=v.route.length-v.length/2;
+     // Wait at the end of the lane while anything stands where the turn would go: a vehicle half way round blocks both lanes.
+     const m=v.width/2+.3,taken=points.some((q,i)=>i>1&&q.s<r*Math.PI+v.length+1&&(inside(q,player,m)||(player.parked&&inside(q,player.parked,m))||vehicles.some(o=>o!==v&&inside(q,o,m))));
+     if(taken)v.held='turn';
+     else{v.route={points,length:points.at(-1).s,width:best.other.width,turn:true};v.s=0;end=v.route.length-v.length/2;}
     }else v.noTurn=true;
    }
    if(v.route.turn&&v.s>8)v.route.turn=false;
@@ -321,9 +335,24 @@ export function createPlaceLife(place,boxes,terrain){
     const i=crossingAhead(a,lane,reach);
     if(i>=0&&i*.9<gap){gap=i*.9;blocker={kind:'walker',body:a,speed:a.speed??0};}
    }
-   if(v.pass){
+   // Nose to nose with someone who is out of their lane passing, on a street too narrow to tuck in beside them (found
+   // below): stay back, and back away while there is room, until they are through; further if they stand there
+   // with no way on. Whoever is behind a vehicle doing that leaves it the room, and backs away too if already close.
+   let hold=false,backOff=false;
+   if(!v.pass&&blocker?.kind==='vehicle'){
+    const b=blocker.body,same=Math.cos(b.heading-v.heading);
+    if(same<-.3&&out(b)&&v.standoff===b.id){hold=true;backOff=gap<(b.speed<.1&&b.wait>PASS.standoffWait?PASS.standoffFar:PASS.standoff);}
+    else if(same>.3&&b.facing){hold=gap<PASS.standoff+1.5;backOff=gap<PASS.standoff;}
+   }
+   v.facing=hold;
+   if(!hold)v.standoff=null;
+   if(hold){v.held=facing(blocker.body,v)?'oncoming':'queue';}
+   else if(v.pass){
     // Back to the lane once past, if there is a space there (or after a while regardless: better to merge slowly than to stay out).
-    if(v.s>v.pass.until){let home=true;for(let d=-v.length/2-.6;home&&d<=v.length/2+1;d+=.8){const q=pose(v.route,v.s+d);home=!(inside(q,player,reach)||(player.parked&&inside(q,player.parked,reach))||nearby.some(o=>inside(q,o,reach)));}if(home)v.pass=null;}
+    if(v.s>v.pass.until){let home=true;for(let d=-v.length/2-.6;home&&d<=v.length/2+1;d+=.8){const q=pose(v.route,v.s+d);home=!(inside(q,player,reach)||(player.parked&&inside(q,player.parked,reach))||nearby.some(o=>inside(q,o,reach)));}
+     // Not back in only to stop behind the next thing standing in the lane: carry on past it while this line is clear.
+     if(home&&gap>7)for(let d=v.length/2+1.8;home&&d<=v.length/2+7;d+=.8){const q=pose(v.route,v.s+d);home=!((playerSpeed<PASS.stopped&&inside(q,player,reach))||(player.parked&&inside(q,player.parked,reach))||nearby.some(o=>o.speed<PASS.stopped&&inside(q,o,reach)));}
+     if(home)v.pass=null;}
    }else if(blocker?.kind==='vehicle'&&(blocker.body.held==='pedestrian'||blocker.body.held==='waiting')){
     v.held='queue'; // the one in front is letting someone cross, or is about to go round: wait behind it
    }else if(blocker&&gap<3.6&&v.speed<(bike?3.2:.4)&&!v.route.turn){
@@ -337,9 +366,11 @@ export function createPlaceLife(place,boxes,terrain){
     for(let k=0;k<14;k++){let hit=false;for(let d=0;!hit&&d<=gap+v.length+along+2;d+=.3)hit=inside(shifted(pose(v.route,v.s+d),offset),body,reach+.1);if(!hit)break;offset+=.15;}
     const beside=(o,from,to)=>{for(let d=from;d<=to;d+=.8){const q=shifted(pose(v.route,v.s+d),o);if(index.clearance(q.x,q.z,2)<v.width/2+.2||inside(q,player,reach)||(player.parked&&inside(q,player.parked,reach))||nearby.some(n=>inside(q,n,reach)))return false;}return true;};
     // Nose to nose with someone who is out passing: tuck in towards the kerb as far as it takes, if the road has it.
+    const passer=blocker.kind==='vehicle'&&out(body)&&Math.cos(body.heading-here.heading)<-.3;
     if(blocker.kind==='vehicle'&&Math.cos(body.heading-here.heading)<-.3){
      const need=(v.width+body.width)/2+.35-Math.abs(right(body)),kerb=(twoWay?.25:.5)*v.route.width-v.width/2-.1;
      if(need>0&&need<=kerb&&beside(-need,-v.length/2,v.length/2+2)){v.give=-need;v.giveUntil=time+5;}
+     else if(need>0&&passer)v.standoff=body.id;
     }
     // Where the vehicle could be back in its lane: past the obstacle, and past any queue standing in front of it.
     const past=gap+v.length+along+1.5;let length=past+v.length/2+1,reentry=false;
@@ -349,30 +380,48 @@ export function createPlaceLife(place,boxes,terrain){
     }
     // The space to the right has to be road, not a wall or people, all the way along.
     let open=true;
-    for(let d=0;open&&d<=Math.min(length,PASS.maxLength);d+=1.5){const q=shifted(pose(v.route,v.s+d),offset);open=index.clearance(q.x,q.z,2)>=v.width/2+.2&&!walkers.some(a=>distance(a,q)<v.width/2+.7);}
+    for(let d=0;open&&d<=Math.min(length,PASS.maxLength);d+=1.5){const q=shifted(pose(v.route,v.s+d),offset);open=index.clearance(q.x,q.z,2)>=v.width/2+.2&&!walkers.some(a=>distance(a,q)<v.width/2+.7)&&
+      !(body!==player&&inside(q,player,reach))&&!(player.parked&&body!==player.parked&&inside(q,player.parked,reach))&&!nearby.some(o=>o!==body&&o.speed<PASS.stopped&&inside(q,o,reach));}
     // Whoever is in that space or coming down it: the one who would arrive soonest.
     let oncoming=null;const abreast=(twoWay?.75:.5)*v.route.width-offset-v.width/2>=PASS.abreast;
     for(const o of [...nearby,...vehicles.filter(o=>!nearby.includes(o)&&o!==v),player]){
      if(o===body||o===v)continue;
      const along=ahead(o),speed=o===player?playerSpeed:o.speed??0;
-     if(along<-2||along>PASS.lookahead||Math.abs(right(o)-offset)>((o.width??1.8)+v.width)/2+.4)continue;
+     if(along<-2||along>PASS.lookahead)continue;
+     // How far to the side it is, measured from the lane where it is: the street bends, so a straight line from here misplaces it.
+     const at=pose(v.route,v.s+Math.max(0,along)),side=-((o.x-at.x)*Math.cos(at.heading)-(o.z-at.z)*Math.sin(at.heading));
+     if(Math.abs(side-offset)>((o.width??1.8)+v.width)/2+.4)continue;
      const towards=Math.cos((o.heading??0)-here.heading)<-.3;
+     if(towards&&o.facing&&o.standoff===v.id&&along>length)continue; // it is holding back to let this vehicle through
      if(towards&&abreast&&along>length)continue; // wide enough for it to come through beside the pass
      const item={distance:Math.max(0,along-(o.length??4)/2-v.length/2),speed:towards?Math.max(speed,(o.cruise??6)*.8):0}; // one that is pulling away will be at speed when it gets here
      if(!oncoming||item.distance/(item.speed+1)<oncoming.distance/(oncoming.speed+1))oncoming=item;
     }
-    const choice=passDecision({waited:v.wait,bike,blocker:{kind:blocker.kind,speed:blocker.speed,width:across,lateral:right(body)},own:v,
+    // Someone out passing is let through, never driven round: that way lies the kerb they are passing along.
+    const choice=passer?{go:false,reason:'oncoming',horn:false}:passDecision({waited:v.wait,bike,blocker:{kind:blocker.kind,speed:blocker.speed,width:across,lateral:right(body)},own:v,
      room:open?roomRight(v.route.width,v.width,twoWay):0,passLength:length,oncoming,reentry,bend:bend>.5,offset});
     if(choice.go)v.pass={offset:choice.offset,until:v.s+past,speed:choice.speed,reason:choice.reason};
     else if(choice.horn&&time-(v.honked??-9)>HORN.gap)v.honked=v.honk=time;
     v.held=choice.reason;
    }else if(!blocker)v.held='';
    v.offset=off+clamp((v.pass?v.pass.offset:time<v.giveUntil?v.give:0)-off,-PASS.lateral*dt,PASS.lateral*dt);
-   const target=Math.min(limit,Math.sqrt(Math.max(0,gap-.8)*(wet?5:8)));
+   // Sideways only into open road: never into the player's car, parked or not, or another vehicle standing beside this one.
+   if(v.offset!==off){
+    const now={...shifted(pose(v.route,v.s),off),width:v.width,length:v.length},next={...shifted(pose(v.route,v.s),v.offset),width:v.width,length:v.length};
+    const struck=o=>o&&touching(next,o,PASS.beside)&&!touching(now,o,PASS.beside);
+    if(struck(player)||struck(player.parked)||nearby.some(struck))v.offset=off;
+   }
+   const target=hold?0:Math.min(limit,Math.sqrt(Math.max(0,gap-.8)*(wet?5:8)));
    v.braking=v.speed>target+.2;
    v.speed=clamp(target,v.speed-5*dt,v.speed+2.1*dt);
-   const advance=Math.min(v.speed*dt,Math.max(0,gap-.55));
+   let advance=Math.min(v.speed*dt,Math.max(0,gap-.55));
    if(advance===0)v.speed=0;
+   if(backOff&&v.speed===0&&v.wait>PASS.standoffWait&&v.s>v.length){
+    let room=true;
+    for(let d=v.length/2+.4;room&&d<=v.length/2+1.6;d+=.4){const q=shifted(pose(v.route,v.s-d),off);room=!(inside(q,player,reach)||(player.parked&&inside(q,player.parked,reach))||nearby.some(o=>inside(q,o,reach))||walkers.some(a=>distance(a,q)<reach+.4));}
+    if(room)advance=-PASS.retreat*dt;
+   }
+   v.reversing=advance<0;
    v.s+=advance;v.travel+=advance;
    Object.assign(v,shifted(pose(v.route,v.s),v.offset));
    // Nose out a little while pulling across, and back in while returning: only when rolling, and never enough to swing a long body's corner into what it is passing.
