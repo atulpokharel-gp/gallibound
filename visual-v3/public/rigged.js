@@ -5,7 +5,7 @@ const loader=new GLTFLoader(),paths={male:'/assets/andre_casual.glb',female:'/as
 const status={male:'loading',female:'loading',run:'loading'};
 for(let kind of Object.keys(paths)){templates[kind]=loader.loadAsync(paths[kind]).then(x=>{if(!x.animations.some(c=>c.name==='Idle')||!x.animations.some(c=>c.name==='Walk'))throw Error('Missing locomotion');return x;}).then(async x=>{
  // visual-v4 sizes the texture maps to the graphics level before anything is cloned or uploaded (rig-textures.js).
- try{await globalThis.gbRigTextures?.prepare(x,kind,()=>new GLTFLoader().loadAsync(paths[kind]));}catch(e){console.warn('Avatar textures kept at file size:',e.message);}
+ try{await globalThis.gbRigTextures?.prepare(x,kind,paths[kind]);}catch(e){console.warn('Avatar textures kept at file size:',e.message);}
  status[kind]='ready';return x;}).catch(e=>{status[kind]='failed';console.warn('Local '+kind+' avatar failed:',e.message);return null;});}
 const runTemplate=loader.loadAsync('/assets/run-male.glb').then(x=>{status.run='loaded';return x;}).catch(e=>{status.run='failed';console.warn('Local run clip failed:',e.message);return null;});
 const bare=n=>n.replace(/^mixamorig[:_]?/,'').replaceAll(' ','').replaceAll('_','');

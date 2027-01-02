@@ -4,10 +4,11 @@
 // pixels of a 720p frame at its closest, so most of that is never sampled. Here each map is scaled down when
 // its model loads, before anything is uploaded, and the 2048 px bitmap is freed:
 //   Low 512 · Balanced and Detail 1024 · Cinematic 1024, with heads and hair kept at 2048.
-// Going down a level shrinks what is held. Going up needs the pixels back, so the model file is read again
-// (the maps only; nothing else of it is kept) a moment after the level has settled.
+// Going down a level shrinks what is held. Going up needs the pixels back, so the model file is fetched again
+// a moment after the level has settled and just the maps that must grow are decoded from it, off this thread
+// (glbImages: no second parse of the model).
 //   configureRigTextures({level,onLevel,report})   once, from drive.js
-//   globalThis.gbRigTextures.prepare(gltf,kind,reload)   called by rigged.js when a body has loaded
+//   globalThis.gbRigTextures.prepare(gltf,kind,url)   called by rigged.js when a body has loaded
 // No Three.js import, so the sizes run under node:test.
 export const RIG_TEX={limit:{low:512,balanced:1024,detail:1024,cinematic:1024},close:{cinematic:2048},settleMs:1500};
 const MAPS=['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap','alphaMap'];
@@ -38,6 +39,17 @@ export function collectMaps(root){
   }
  });
  return [...bySource.values()];
+}
+
+// The images packed in a binary glTF file, without reading anything else of it: [{name,mimeType,bytes}], bytes a
+// view into `buffer`. Empty if the file is not laid out as a .glb with one binary chunk.
+export function glbImages(buffer){
+ try{
+  const v=new DataView(buffer);if(v.getUint32(0,true)!==0x46546C67)return [];
+  const jsonLen=v.getUint32(12,true),json=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,jsonLen))),bin=20+jsonLen+8;
+  if(v.getUint32(20+jsonLen+4,true)!==0x004E4942)return [];
+  return (json.images??[]).map(im=>{const bv=json.bufferViews?.[im.bufferView];return bv?{name:im.name??'',mimeType:im.mimeType??'',bytes:new Uint8Array(buffer,bin+(bv.byteOffset??0),bv.byteLength)}:null;}).filter(Boolean);
+ }catch{return [];}
 }
 
 // ---- Runtime ----
@@ -72,16 +84,14 @@ export function configureRigTextures({level,onLevel,report=()=>{}}){
    swap(e,await shrink([...e.textures][0].image,want));if(live)await nextFrame();
   }
   if(grow.length&&level()===lv){
-   // The pixels were given up: read the file again, take what is needed, and let the rest of it go.
-   const fresh=await k.reload(),again=collectMaps(fresh.scene),kept=new Set();
+   // The pixels were given up: fetch the file again and decode only the maps that must grow.
+   const images=glbImages(await (await fetch(k.url)).arrayBuffer());
    for(const e of grow){
-    const src=again[k.list.indexOf(e)]?.textures.values().next().value?.image;if(!src||level()!==lv)continue;
-    const want=scaledSize(e.full,rigTextureLimit(lv,e.name));
-    if(want[0]===src.width&&want[1]===src.height){kept.add(src);swap(e,src);}else swap(e,await shrink(src,want));
+    const im=images.find(i=>i.name===e.name);if(!im||level()!==lv)continue;
+    const want=scaledSize(e.full,rigTextureLimit(lv,e.name)),whole=want[0]===e.full[0]&&want[1]===e.full[1];
+    swap(e,await createImageBitmap(new Blob([im.bytes],{type:im.mimeType}),whole?{premultiplyAlpha:OPTS.premultiplyAlpha,colorSpaceConversion:OPTS.colorSpaceConversion}:{...OPTS,resizeWidth:want[0],resizeHeight:want[1]}));
     if(live)await nextFrame();
    }
-   for(const e of again)for(const t of e.textures){if(!kept.has(t.image))t.image?.close?.();t.dispose();}
-   fresh.scene.traverse(o=>{o.geometry?.dispose?.();});
   }
  }
  // One fit at a time per body; a level that moved meanwhile is fitted again after.
@@ -93,9 +103,9 @@ export function configureRigTextures({level,onLevel,report=()=>{}}){
  }
  onLevel(()=>{clearTimeout(timer);timer=setTimeout(()=>{for(const kind of kinds.keys())queue(kind,true);},RIG_TEX.settleMs);});   // a level being rehearsed (gfx-warm.js) comes and goes within a few frames
  const api={
-  // gltf: the loaded model, before anything has been cloned from it. reload(): reads the same file again.
-  async prepare(gltf,kind,reload){
-   kinds.set(kind,{list:collectMaps(gltf.scene),reload,chain:Promise.resolve(),busy:false});
+  // gltf: the loaded model, before anything has been cloned from it. url: the .glb it came from.
+  async prepare(gltf,kind,url){
+   kinds.set(kind,{list:collectMaps(gltf.scene),url,chain:Promise.resolve(),busy:false});
    await queue(kind,false);
   },
  };

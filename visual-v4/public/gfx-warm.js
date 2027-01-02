@@ -113,7 +113,7 @@ export function depthKind(o,m){
 // now in force. notice(text|null): show or clear the on-screen line. report(info): what happened, for checks.
 export function createLevelWarm({T=null,renderer,scene,camera=null,apply,level,enabled=true,notice=()=>{},report=()=>{},clock=()=>performance.now()}){
  let phase='idle',from='',to='',passing=false,dryLeft=0,real=null,realClear=null,kept=null,keptClear=null,prime=false,startedAt=0,backAt=0,polledAt=0,pending=[],next=null,last=null,compiled=0,dryWorst=0,dryAt=0,drew=false,compileMs=0,lastCall=0,watch=null,missed=0,depthDone=false,depthKinds=0;
- const touched=new WeakSet();let queue=null,builds=0,saidAt=0;
+ const touched=new WeakSet();let queue=null,builds=0,saidAt=0,firstMs=0,backMs=0,toMs=0;
  const flyLimit=()=>Math.max(2,Math.min(8,WARM.flying,Math.floor((globalThis.navigator?.hardwareConcurrency??4)/2)));
  const can=()=>{try{return enabled&&typeof renderer.compile==='function'&&!!renderer.extensions?.has?.('KHR_parallel_shader_compile');}catch{return false;}};
  const programs=()=>renderer.info?.programs??[];
@@ -174,7 +174,7 @@ export function createLevelWarm({T=null,renderer,scene,camera=null,apply,level,e
  function set(mode){passing=true;try{apply(mode);}finally{passing=false;prime=true;}}
  function finish(how){
   letGo();queue?.hold(false);const now=clock();
-  last={to,from,how,ms:Math.round(now-startedAt),waitedMs:how==='switch'?Math.round(now-backAt):0,compiled,builds,depthKinds,compileMs:Math.round(compileMs),programs:programs().length,dryWorstMs:Math.round(dryWorst)};
+  last={to,from,how,ms:Math.round(now-startedAt),waitedMs:how==='switch'?Math.round(now-backAt):0,compiled,builds,applyMs:[Math.round(firstMs),Math.round(backMs),Math.round(toMs)],depthKinds,compileMs:Math.round(compileMs),programs:programs().length,dryWorstMs:Math.round(dryWorst)};
   phase='idle';pending=[];notice(null);say();
   const queued=next;next=null;if(queued&&queued!==level())take(queued)||set(queued);
  }
@@ -183,7 +183,7 @@ export function createLevelWarm({T=null,renderer,scene,camera=null,apply,level,e
   warmDepth(camera);   // the level being left is drawn again while the new one builds: its shadow shaders too, for the lights as they stand
 compiled=0;dryWorst=0;drew=false;missed=0;compileMs=0;lastCall=startedAt;dryLeft=WARM.dryFrames;phase='dry';
   try{queue??=createBuildQueue(renderer.getContext());queue.hold(true);}catch(err){queue=null;}   // without it the builds simply all start at once
-  set(to);hold();notice(to);say();
+  {const t=clock();set(to);firstMs=clock()-t;backMs=toMs=0;}hold();notice(to);say();
   // The renderer is held only while frames keep coming. If the game stops drawing (a menu, a door, another
   // map) the rehearsal is called off and the new level simply stays, as it would have without this.
   const timer=globalThis.setInterval;
@@ -224,7 +224,7 @@ compiled=0;dryWorst=0;drew=false;missed=0;compileMs=0;lastCall=startedAt;dryLeft
    pending=programs().filter(p=>!p.isReady());
    const step=warmNext('dry',{dryLeft:0,pending:pending.length+touch(now,WARM.touchMs*2)});
    if(step==='stay'||next){finish('stay');return;}
-   letGo();set(from);phase='wait';backAt=polledAt=now;notice(to);say();return;
+   letGo();{const t=clock();set(from);backMs=clock()-t;}phase='wait';backAt=polledAt=now;notice(to);say();return;
   }
   if(phase==='wait'){
    const building=queue?queue.step(flyLimit()):0;
@@ -233,7 +233,7 @@ compiled=0;dryWorst=0;drew=false;missed=0;compileMs=0;lastCall=startedAt;dryLeft
    if(now-saidAt>250){saidAt=now;say();}
    const untouched=building||pending.length?1:touch(now,WARM.touchMs);
    if(warmNext('wait',{pending:pending.length,untouched,waitedMs:now-backAt})!=='switch')return;
-   set(to);finish('switch');
+   {const t=clock();set(to);toMs=clock()-t;}finish('switch');
   }
  }
  // Once a frame, after the frame's lights are set and before anything is drawn. The renderer draws the shadow

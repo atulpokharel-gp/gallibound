@@ -388,7 +388,8 @@ export function createPost(T,renderer,pass,hooks,chunks={}){
   const t=performance.now()/1000;dt=now?Math.min(.5,Math.max(1/1000,t-now)):1/60;now=t;smoothDt+=(Math.min(.1,dt)-smoothDt)*.15;
   try{state=hooks.state?.()??{};}catch{state={};}
  }
- function dispose(){target?.dispose();target=null;front?.dispose();back?.dispose();front=back=null;liveKey='';fade=-1;forget();for(const k in said)delete said[k];}
+ // Nothing is drawn through this after a dispose (the level left Cinematic), so the report must not go on saying ready.
+ function dispose(){target?.dispose();target=null;front?.dispose();back?.dispose();front=back=null;liveKey='';fade=-1;forget();for(const k in said)delete said[k];hooks.report?.('blur',{ready:false});hooks.report?.('grade',{ready:false});}
  function destroy(){dispose();motion?.dispose();motionAo?.dispose();}
  return {frame,blur,grade,checkGrade,dispose,destroy,needsDepth:blurWanted,gradeUniforms:gu};
 }
