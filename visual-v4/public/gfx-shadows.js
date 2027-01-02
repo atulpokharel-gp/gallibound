@@ -19,6 +19,8 @@ export const SHADOW=Object.freeze({
  slow:17.6,ok:17.2, // ms a frame, smoothed: above `slow` the map is redrawn less often, and tried again at full rate once frames hold `ok`
  small:.18,         // metres: moving parts smaller than this (mirrors, lamps, handles) receive but do not cast
  big:.8,near:30,    // metres: people and parts under `big` cast only within `near` of the camera, where the fine cascade can show them
+ batch:.3,          // metres: an instanced batch (traffic's parts) casts when its largest copy is at least this big
+ shade:.12,lowShade:.4, // share of the sky's light lost in the sun's shadow: always, and more under a low sun
  cell:80,           // metres: the merged scenery is cut into squares this size, so a cascade draws the ones it covers and not the district
 });
 // Which square of the ground a point belongs to, as one key.
@@ -46,6 +48,9 @@ export function shadowSettings({strength=1,softness=1}={}){
 
 const SAMPLER=`
 		#if defined( SHADOWMAP_TYPE_PCF ) && ! defined( USE_REVERSED_DEPTH_BUFFER )
+		// How much of the sky's light goes with the sun's (SHADE_END): 0 in the open.
+		#define GFX_SUN_SHADE
+		float gfxSunShade = 0.0;
 		// m takes a world position to the atlas; its rows give metres-to-texels and metres-to-depth for this cascade.
 		float gfxSunShadow( sampler2DShadow map, SunLightShadow s, mat4 m, float tile, vec3 wp, vec3 wn, vec3 wdx, vec3 wdy ) {
 			float uvm = length( vec3( m[0][0], m[1][0], m[2][0] ) ), dm = length( vec3( m[0][2], m[1][2], m[2][2] ) );
@@ -92,9 +97,23 @@ const SAMPLER=`
 					shadow = mix( cascadeShadow, shadow, smoothstep( cascade.z, cascade.y, viewDepth ) );
 				}
 			}
+			// A low sun has the brightest sky round it, so what hides the sun hides that too. The third row of the
+			// matrix is the way the light travels; its height is the sine of the sun's elevation.
+			mat4 m0 = sunShadowMatrix[ cascadeOffset ];
+			float up = abs( m0[1][2] ) / length( vec3( m0[0][2], m0[1][2], m0[2][2] ) );
+			gfxSunShade = max( gfxSunShade, ( 1.0 - shadow ) * ( ${SHADOW.shade.toFixed(3)} + ${SHADOW.lowShade.toFixed(3)} * ( 1.0 - smoothstep( 0.3, 0.8, up ) ) ) );
 			return shadow;
 		}
 		#else
+`;
+// Ambient light was the same in the sun's shadow as out of it, so on dark asphalt under a low morning or evening
+// sun (little direct light per square metre) a shadow was a few percent darker than the road and did not read.
+export const SHADE_END=`
+#ifdef GFX_SUN_SHADE
+	#if defined( RE_IndirectDiffuse )
+	irradiance *= 1.0 - gfxSunShade;
+	#endif
+#endif
 `;
 // Swap Three's getSunShadow for ours, keeping the original for any mode ours does not cover. Returns null when
 // the chunk is not laid out as expected, and the built-in five-tap filter is used instead.
@@ -127,7 +146,7 @@ export const nearOnly=(depth,reach,fadeStart)=>depth+reach<fadeStart;
 export function farShadowReach(radius,sunY){const y=Math.min(1,Math.max(.05,sunY));return radius+3*radius*Math.sqrt(1-y*y)/y+2;}
 // plain: keep Three's own five-tap filter (for comparing the two).
 export function createSoftShadows({T,renderer,scene,camera,sunlight,plain=false,report=()=>{}}){
- const original=T.ShaderChunk.shadowmap_pars_fragment,marked=new Map(),proxies=new Map(),dir=new T.Vector3(),scale=new T.Vector3(),at=new T.Vector3();
+ const original=T.ShaderChunk.shadowmap_pars_fragment,originalEnd=T.ShaderChunk.lights_fragment_end,marked=new Map(),proxies=new Map(),dir=new T.Vector3(),scale=new T.Vector3(),at=new T.Vector3();
  const cadence=createCadence(),sideMats={},moving=new WeakSet(),one=new T.Matrix4();let Sun=null,sun=null,failed='',active=false,drawing=false,patched=false,sweepAt=-1,tick=0,said='',every=1,casters=0;
  import('/vendor/lights/SunLight.js').then(m=>{Sun=m.SunLight;},err=>{failed='sun light unavailable';console.warn('Soft shadows unavailable',err);});
  function say(extra={}){
@@ -141,13 +160,19 @@ export function createSoftShadows({T,renderer,scene,camera,sunlight,plain=false,
  let heldGeo=null,heldCount=0,spared=0,sparedLast=0;const both=/[?&]gfxshadow=both\b/.test(globalThis.location?.search??'');   // ?gfxshadow=both: every caster into both maps, for comparing
  function beforeShadow(r,o,cam,shadowCam,geo){
   if(!sun||both||shadowCam!==sun.shadow.getCamera(1))return;
-  const mark=marked.get(o);if(!mark)return;
+  const mark=marked.get(o);if(!mark||mark.batch)return;   // a batch is spread over the street: its origin says nothing of where its copies are
   if(mark.centre)at.copy(mark.centre).applyMatrix4(o.matrixWorld);else at.setFromMatrixPosition(o.matrixWorld);
   const e=camera.matrixWorld.elements,depth=-((at.x-e[12])*e[8]+(at.y-e[13])*e[9]+(at.z-e[14])*e[10]);
   if(!nearOnly(depth,farShadowReach(mark.reach,sun.position.y),sun.shadow._cascadeData[0].z))return;
   heldGeo=geo;heldCount=geo.drawRange.count;geo.drawRange.count=-1;spared++;
  }
  function afterShadow(r,o,cam,shadowCam,geo){if(heldGeo===geo){geo.drawRange.count=heldCount;heldGeo=null;}}
+ // The scale of the largest of an instanced mesh's copies (of the first hundred; they are laid out afresh each frame).
+ function largestCopy(o){
+  const a=o.instanceMatrix.array,n=Math.min(o.count,100);let best=0;
+  for(let i=0;i<n;i++){const k=i*16;best=Math.max(best,a[k]*a[k]+a[k+1]*a[k+1]+a[k+2]*a[k+2],a[k+4]*a[k+4]+a[k+5]*a[k+5]+a[k+6]*a[k+6],a[k+8]*a[k+8]+a[k+9]*a[k+9]+a[k+10]*a[k+10]);}
+  return Math.sqrt(best);
+ }
  // Moving things were never shadow casters (the old map was only redrawn every 14 m). Mark the solid meshes under
  // the given roots; remembered, so the marks come off again with the feature.
  function sweep(roots){
@@ -156,12 +181,15 @@ export function createSoftShadows({T,renderer,scene,camera,sunlight,plain=false,
    const m=o.material;if(!m||Array.isArray(m)||m.transparent||m.depthWrite===false||m.isMeshBasicMaterial||m.isShaderMaterial||m.isPointsMaterial)return;
    o.geometry.boundingSphere??o.geometry.computeBoundingSphere();o.getWorldScale(scale);
    const size=o.isSkinnedMesh?SHADOW.small:o.geometry.boundingSphere.radius*Math.max(scale.x,scale.y,scale.z);
-   marked.set(o,{cast:o.castShadow,receive:o.receiveShadow,size,reach:o.isSkinnedMesh?1:size,centre:o.isSkinnedMesh?null:o.geometry.boundingSphere.center,before:Object.hasOwn(o,'onBeforeShadow')?o.onBeforeShadow:undefined,after:Object.hasOwn(o,'onAfterShadow')?o.onAfterShadow:undefined});o.receiveShadow=true;
+   marked.set(o,{batch:!!o.isInstancedMesh,cast:o.castShadow,receive:o.receiveShadow,size,reach:o.isSkinnedMesh?1:size,centre:o.isSkinnedMesh?null:o.geometry.boundingSphere.center,before:Object.hasOwn(o,'onBeforeShadow')?o.onBeforeShadow:undefined,after:Object.hasOwn(o,'onAfterShadow')?o.onAfterShadow:undefined});o.receiveShadow=true;
    if(!Object.hasOwn(o,'onBeforeShadow')&&!Object.hasOwn(o,'onAfterShadow')){o.onBeforeShadow=beforeShadow;o.onAfterShadow=afterShadow;}
   });
   let n=0;const near=SHADOW.near*SHADOW.near;
   for(const [o,mark] of marked){
    if(!o.parent){marked.delete(o);continue;}   // removed from the scene since it was marked
+   // An instanced batch is a unit shape scaled per copy, drawn all over the street from one origin: neither its
+   // own size nor its distance says anything. (A parked taxi's body and a motorbike's frame cast nothing.)
+   if(mark.batch){o.castShadow=mark.size*largestCopy(o)>=SHADOW.batch;if(o.castShadow)n++;continue;}
    o.castShadow=mark.size>=SHADOW.big||mark.size>=SHADOW.small&&at.setFromMatrixPosition(o.matrixWorld).distanceToSquared(camera.position)<near;if(o.castShadow)n++;
   }
   casters=n;
@@ -210,7 +238,7 @@ export function createSoftShadows({T,renderer,scene,camera,sunlight,plain=false,
   for(const root of statics)if(root?.parent&&!proxies.has(root))proxies.set(root,proxy(root));
  }
  function start(){
-  if(!patched&&!plain&&T.ShaderChunk.shadowmap_pars_fragment===original){const next=patchShadowChunk(original);if(next){T.ShaderChunk.shadowmap_pars_fragment=next;patched=true;}}
+  if(!patched&&!plain&&T.ShaderChunk.shadowmap_pars_fragment===original){const next=patchShadowChunk(original);if(next){T.ShaderChunk.shadowmap_pars_fragment=next;if(T.ShaderChunk.lights_fragment_end===originalEnd)T.ShaderChunk.lights_fragment_end=SHADE_END+originalEnd;patched=true;}}
   if(!sun){sun=new Sun(0xffffff,1);sun.name='gfx-sun';sun.shadow.mapSize.set(SHADOW.map,SHADOW.map);sun.shadow.camera.far=SHADOW.range;sun.shadow.bias=patched?SHADOW.bias:-.0002;sun.shadow.normalBias=patched?SHADOW.normalBias:.04;sun.shadow.camera.layers.enable(1);scene.add(sun);}
   sun.visible=true;sun.castShadow=true;sunlight.visible=false;sunlight.castShadow=false;
   renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;active=true;sweepAt=-1;
@@ -250,12 +278,12 @@ export function createSoftShadows({T,renderer,scene,camera,sunlight,plain=false,
   if(failed)return;failed=String(err?.message??err);console.warn('Soft shadows unavailable',err);
   if(sun)stop();
   // Back to Three's own sampler, and every lit material is rebuilt without ours.
-  if(patched){T.ShaderChunk.shadowmap_pars_fragment=original;patched=false;}
+  if(patched){T.ShaderChunk.shadowmap_pars_fragment=original;T.ShaderChunk.lights_fragment_end=originalEnd;patched=false;}
   say();
  }
  return {frame,fail,get active(){return active;},get drawing(){return active&&drawing;},get every(){return every;},get failed(){return failed;},
   // For passes that ask the map themselves (gfx-shafts.js): the atlas, each cascade's world-to-atlas matrix and
   // the view depth where the near one hands over. Null until the map has been drawn once.
   get cascades(){const s=sun?.shadow;return active&&drawing&&s?.map?.depthTexture?{map:s.map,near:s.getMatrix(0),far:s.getMatrix(1),split:s._cascadeData[0].y,count:2}:null;},
-  dispose(){stop();for(const k in sideMats)sideMats[k].dispose();if(sun){scene.remove(sun);sun.dispose();}if(patched)T.ShaderChunk.shadowmap_pars_fragment=original;}};
+  dispose(){stop();for(const k in sideMats)sideMats[k].dispose();if(sun){scene.remove(sun);sun.dispose();}if(patched){T.ShaderChunk.shadowmap_pars_fragment=original;T.ShaderChunk.lights_fragment_end=originalEnd;}}};
 }
