@@ -321,7 +321,7 @@ function flatten(root,exclude=new Set(),matrixBase=new T.Matrix4()){const map=ne
 async function loadCar(preset='sedan'){
  const alternate=preset!=='sedan',file=alternate?'/assets/kenney-'+preset+'.glb':'/assets/car.glb',gltf=await new GLTFLoader().loadAsync(file);
  const root=gltf.scene,cabinSources=[];if(!alternate)root.traverse(o=>{if(!o.isMesh)return;
- if(/^(InteriorCage|InteriorDashMid|InteriorDashSides|InteriorFloor|InteriorMid|InteriorPillar|InteriorSeatsColor[12]|InteriorSeatsFrame[12])$/.test(o.name)){cabinSources.push(o);return;}
+ if(/^(InteriorCage|InteriorDashMid|InteriorDashSides|InteriorFloor|InteriorMid|InteriorPillar|InteriorSeatsColor[12]|InteriorSeatsFrame[12]|InteriorSteeringWheel0[12])$/.test(o.name)){cabinSources.push(o);return;}
  if(/^(Interior|Engine|Axles|BodyWindshieldWipers|BodyHoodInterior|BodyHoodUnder)|BrakePad|BrakeDisc/.test(o.name))o.visible=false;});root.updateMatrixWorld(true);const bb=new T.Box3().setFromObject(root),size=bb.getSize(new T.Vector3()),center=bb.getCenter(new T.Vector3()),scl=4.0/size.z;
  const axleNames=alternate?['wheel-front-left','wheel-front-right','wheel-back-left','wheel-back-right']:['WheelFrontL','WheelFrontR','WheelRearL','WheelRearR'];
  const sourceW=axleNames.map(n=>root.getObjectByName(n));if(sourceW.some(x=>!x))throw Error('Wheel geometry missing');
@@ -373,7 +373,7 @@ function endDoorTransition(completed){const t=doorTransition;if(!t)return;doorTr
 function renderDoorTransition(now){
  const t=doorTransition;if(!t)return;if(document.hidden){endDoorTransition(false);return;}
  const dt=Math.min(.16,Math.max(0,(now-t.last)/1000));t.last=now;t.elapsed+=dt;const f=doorStateTools.sampleDoorMotion(t.motion,t.elapsed);t.frame=f;
- if(t.driver)walking.previewAlightedDriver(t.driver,f,dt);else walking.previewPlayer(f,dt);
+ if(t.driver)walking.previewAlightedDriver(t.driver,f,dt);else{walking.previewPlayer(f,dt);if(f.occupied&&t.vehicle.id===currentVehicleId&&currentArt==='glb'&&currentPreset==='sedan')walking.rideAlong?.(car,0,dt);}
  applyAuthoredDoor(t.vehicle.id);updateTrafficArt(t.vehicle);
  const v=t.vehicle,h=v.heading,c=Math.cos(h),s=Math.sin(h),side=t.motion.side;const y=walkWorld.height(v.x,v.z);
  desired.set(v.x+side*c*4.2-s*3.5,y+2.2,v.z-side*s*4.2-c*3.5);
@@ -909,7 +909,7 @@ function setVisualQuality(mode){if(doorTransition)return;if(levelWarm.take(mode)
   if(brakeLight)brakeLight.emissiveIntensity=snap.handling.brakePressure>.05?3.6:.16+.45*lampLevel;
   if(headLight)headLight.emissiveIntensity=.18+2.2*(driverAids?driverAids.lamps(lampLevel,false):lampLevel);
  }
- car.visible=currentArt==='glb'&&!cockpitActive();
+ car.visible=currentArt==='glb'&&!cockpitActive();walking?.rideAlong?.(car.visible&&currentPreset==='sedan'?car:null,rendered.wheels[0]?.steering??0,dt);
  updateTrafficArt(p,rendered,cockpitActive());updateSmoke(dt,snap);const terrain=placeMode?.terrain;
  if(terrain){
   shadow.position.set(p.x,terrain.height(p.x,p.z)+.065,p.z);

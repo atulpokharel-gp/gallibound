@@ -1,6 +1,6 @@
 """Look at the people: launch the game, park a camera on somebody and save what they look like and how they move.
 
-  python tools/check-people.py <shots-dir> --scene crowd|face|side|stall|impact|rain|horn [--off] [--level detail]
+  python tools/check-people.py <shots-dir> --scene crowd|face|side|stall|impact|rain|horn|foot|door [--off] [--level detail]
                                [--place kathmandu-thamel] [--time noon] [--weather rain] [--pick ID] [--name tag]
 
   crowd   the street as the game opens, with the profiler's numbers
@@ -10,10 +10,13 @@
   impact  drive at the nearest person on the road and shoot the fall and the getting up (eight frames in a strip)
   rain    the crowd in rain
   horn    sound the horn beside people (before, during, after)
+  door    get out of the car and back in, as the game shows it
+  foot    the player walking, then running, from the side
 --off switches the people features off (?gfx=-people,-alive) for a matching "before" from the same camera.
 Prints one JSON line: what the features report, frame rate, page errors and the scene's own measurements.
 """
 import argparse
+import base64
 import json
 import math
 import os
@@ -28,7 +31,7 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ap = argparse.ArgumentParser()
 ap.add_argument("shots")
-ap.add_argument("--scene", default="crowd", choices=["crowd", "face", "side", "stall", "impact", "rain", "horn"])
+ap.add_argument("--scene", default="crowd", choices=["crowd", "face", "side", "stall", "impact", "rain", "horn", "foot", "door"])
 ap.add_argument("--off", action="store_true")
 ap.add_argument("--place", default="kathmandu-thamel")
 ap.add_argument("--level", default="detail")
@@ -58,11 +61,11 @@ def strip(paths, out, box=None, height=360):
             w, h = im.size
             im = im.crop((int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h)))
         tiles.append(im.resize((max(1, round(im.width * height / im.height)), height)))
-    sheet = Image.new("RGB", (sum(t.width for t in tiles) + 4 * (len(tiles) - 1), height), "white")
-    x = 0
-    for t in tiles:
-        sheet.paste(t, (x, 0))
-        x += t.width + 4
+    across = 4 if len(tiles) > 5 else len(tiles)  # long strips wrap, read left to right and down
+    wide, rows = max(t.width for t in tiles) + 4, math.ceil(len(tiles) / across)
+    sheet = Image.new("RGB", (wide * across - 4, (height + 4) * rows - 4), "white")
+    for i, t in enumerate(tiles):
+        sheet.paste(t, (i % across * wide, i // across * (height + 4)))
     sheet.save(out)
 
 
@@ -99,6 +102,26 @@ try:
         people = lambda: page.evaluate("() => globalThis.gbPeople.list()")
         camera = lambda spec: page.evaluate("v => globalThis.gbPeople.testCamera(v)", spec)
         shot = lambda name: (page.screenshot(path=str(shots / f"{tag}-{name}.png")), str(shots / f"{tag}-{name}.png"))[1]
+        # Frames straight from the game's canvas, `every` ms apart: smooth enough to read a motion, and without the HUD.
+        def film(count, every, when="true"):
+            page.evaluate("""([count, every, when]) => { const src = document.querySelector('#scene canvas'), got = globalThis.__film = []; let next = 0, open = when === 'true';
+              const tick = t => { if (!open) open = globalThis.gbPeople.list().people.some(p => p.fall); if (open && t >= next) { next = t + every; const c = document.createElement('canvas'); c.width = 800; c.height = 450; c.getContext('2d').drawImage(src, 0, 0, 800, 450); got.push(c); }
+                if (got.length < count) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }""", [count, every, when])
+
+        def develop(count, box=(.15, 0, .85, 1), height=300, seconds=12):
+            for _ in range(int(seconds * 5)):
+                if page.evaluate("() => globalThis.__film.length") >= count:
+                    break
+                page.wait_for_timeout(200)
+            paths = []
+            for i, url in enumerate(page.evaluate("() => globalThis.__film.map(c => c.toDataURL('image/png'))")):
+                path = shots / f"{tag}-{i}.png"
+                path.write_bytes(base64.b64decode(url.split(",")[1]))
+                paths.append(str(path))
+            if paths:
+                strip(paths, shots / f"{tag}.png", box=box, height=height)
+            return [str(shots / f"{tag}.png")]
+
         FPS = """() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = t => { n++; if (t - t0 > 3000) done(Math.round(n / ((t - t0) / 1000))); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })"""
         out = {"scene": args.scene, "on": not args.off}
 
@@ -120,19 +143,30 @@ try:
         if args.scene in ("crowd", "rain"):
             out["fps"] = page.evaluate(FPS)
             out["shots"] = [shot("view")]
+            # Then from among them: whoever is standing about, or the nearest.
+            who = next((r for r in people()["people"] if r["id"] == args.pick), None) or nearest(people()["people"], car)
+            out["who"] = who["id"]
+            camera({"id": who["id"], "eye": [1.4, 1.6, 4.6], "at": [-.2, 1.05, 0], "yaw": who["yaw"]})
+            page.wait_for_timeout(600)
+            out["shots"].append(shot("among"))
         elif args.scene == "face":
             who = next((r for r in state["people"] if r["id"] == args.pick), None) or nearest(state["people"], car, lambda r: r["clip"] == "idle") or nearest(state["people"], car)
             out["who"] = who["id"]
-            camera({"id": who["id"], "eye": [.12, 1.6, .62], "at": [0, 1.56, 0]})
+            camera({"id": who["id"], "eye": [.16, 1.58, .78], "at": [0, 1.52, 0], "follow": True})
             page.wait_for_timeout(700)
             out["spoke"] = page.evaluate("id => globalThis.gbPeople.testSay(id, 'Namaste! Welcome to Thamel. Have you eaten? The momo here is very good.')", who["id"])
             out["shots"] = []
             out["mouth"] = []
+            page.evaluate("""id => { const rows = globalThis.__jaw = [], t0 = performance.now(); const tick = () => { const p = globalThis.gbPeople.list().people.find(r => r.id === id); if (p) rows.push(p.jaw);
+              if (performance.now() - t0 < 4500) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }""", who["id"])
             for i, ms in enumerate([350, 450, 600, 500]):
                 page.wait_for_timeout(ms)
                 out["shots"].append(shot(f"{i}"))
                 me = next((r for r in people()["people"] if r["id"] == who["id"]), {})
                 out["mouth"].append([me.get("jaw"), me.get("speech"), me.get("live")])
+            page.wait_for_timeout(1500)
+            jaw = page.evaluate("() => globalThis.__jaw")
+            out["jaw"] = {"frames": len(jaw), "most": max(jaw, default=0), "openings": sum(a < .12 <= b for a, b in zip(jaw, jaw[1:]))}
             strip(out["shots"], shots / f"{tag}.png", box=(.25, .05, .75, .95))
         elif args.scene == "stall":
             who = wait_for(lambda s: nearest(s["people"], s["car"] or car, lambda r: r["id"].startswith("stall-")), 25)
@@ -147,25 +181,22 @@ try:
             # Somebody walking steadily, seen square on from three metres; the camera stays where it is put.
             def walker(s):
                 return nearest(s["people"], s["car"] or car, lambda r: r["clip"] in ("walk", "run") and (not args.pick or r["id"] == args.pick))
-            who = wait_for(walker, 25)
-            for _ in range(20):  # someone who is still walking a second later, not about to stop at a shop
-                page.wait_for_timeout(1000)
-                again = walker(people())
-                if again and who and again["id"] == who["id"]:
-                    who = again
+            # People stop to talk and to look at shops: try until somebody walks all the way through the strip.
+            for attempt in range(8):
+                who = wait_for(walker, 25)
+                out["who"] = who["id"]
+                camera({"id": who["id"], "eye": [2.9, .95, 0], "at": [0, .88, 0], "follow": True})
+                page.wait_for_timeout(120)
+                # Every frame for 1.6 s: where the two feet are. A planted foot (the lower one, near the ground) should not move.
+                page.evaluate("""id => { const rows = []; const t0 = performance.now(); globalThis.__feet = rows;
+                  const tick = () => { const p = globalThis.gbPeople.list().people.find(r => r.id === id); if (p) rows.push({t: (performance.now() - t0) / 1000, y: p.y, clip: p.clip, feet: p.feet});
+                    if (performance.now() - t0 < 1700) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }""", who["id"])
+                film(8, 140)
+                page.wait_for_timeout(1900)
+                walked = page.evaluate("() => globalThis.__feet.map(r => r.clip)")
+                if walked and all(c in ("walk", "run") for c in walked):
                     break
-                who = again or who
-            out["who"] = who["id"]
-            camera({"id": who["id"], "eye": [3.3, .75, .9], "at": [0, .75, .9]})
-            page.wait_for_timeout(120)
-            # Every frame for 1.6 s: where the two feet are. A planted foot (the lower one, near the ground) should not move.
-            track = page.evaluate_handle("""id => { const rows = []; const t0 = performance.now(); globalThis.__feet = rows;
-              const tick = () => { const p = globalThis.gbPeople.list().people.find(r => r.id === id); if (p) rows.push({t: (performance.now() - t0) / 1000, y: p.y, feet: p.feet});
-                if (performance.now() - t0 < 1700) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return rows; }""", who["id"])
-            out["shots"] = []
-            for i in range(8):
-                out["shots"].append(shot(f"{i}"))
-                page.wait_for_timeout(110)
+                page.wait_for_timeout(1500)
             page.wait_for_timeout(600)
             rows = page.evaluate("() => globalThis.__feet")
             slid, planted, travelled = 0.0, 0, 0.0
@@ -180,7 +211,7 @@ try:
                 travelled = math.hypot(*(rows[-1]["feet"][0][k] - rows[0]["feet"][0][k] for k in (0, 2)))
                 seconds = rows[-1]["t"] - rows[0]["t"]
                 out["slide"] = {"plantedFrames": planted, "slidMetres": round(slid, 3), "slidPerSecond": round(slid / max(1e-6, planted) * len(rows) / max(1e-6, seconds), 3), "walkedMetres": round(travelled, 2), "seconds": round(seconds, 2)}
-            strip(out["shots"], shots / f"{tag}.png", box=(.2, .25, .8, .95), height=300)
+            out["shots"] = develop(8)
         elif args.scene == "horn":
             who = nearest(state["people"], car)
             out["who"] = who["id"]
@@ -203,17 +234,15 @@ try:
                 return nearest(s["people"], c, lambda r: 6 < (r["x"] - c["x"]) * math.sin(c["heading"]) + (r["z"] - c["z"]) * math.cos(c["heading"]) < 40 and not r["id"].startswith("stall-"))
             who = wait_for(ahead, 25)
             out["who"] = who["id"]
-            camera({"id": who["id"], "eye": [4.2, 1.5, 2.4], "at": [0, .7, 1.0], "yaw": car["heading"]})
-            out["shots"] = [shot("0")]
+            camera({"id": who["id"], "eye": [4.2, 1.5, 2.4], "at": [0, .6, .8], "yaw": car["heading"], "falling": True})
+            film(8, 600, "fall")
             page.keyboard.down("w")
             held, hit = None, None
             for _ in range(140):
                 s = people()
                 c, p = s["car"], next((r for r in s["people"] if r["id"] == who["id"]), None)
-                if not c or not p:
-                    break
-                if p["fall"]:
-                    hit = p
+                hit = next((r for r in s["people"] if r["fall"]), None)
+                if hit or not c or not p:
                     break
                 along = (p["x"] - c["x"]) * math.sin(c["heading"]) + (p["z"] - c["z"]) * math.cos(c["heading"])
                 if along < -3:
@@ -232,14 +261,37 @@ try:
             page.keyboard.up("w")
             out["hit"] = bool(hit)
             out["carSpeed"] = round((people()["car"] or {}).get("speed", 0), 1)
-            phases = []
-            for i in range(1, 9):
-                out["shots"].append(shot(f"{i}"))
-                p = next((r for r in people()["people"] if r["id"] == who["id"]), None)
-                phases.append(p and p["fall"])
-                page.wait_for_timeout(650)
-            out["phases"] = phases
-            strip(out["shots"][1:], shots / f"{tag}.png", box=(.1, .2, .9, .95), height=250)
+            out["shots"] = develop(8, box=(0, 0, 1, 1)) if hit else []
+        elif args.scene in ("door", "foot"):
+            if args.scene == "door":
+                film(8, 330)
+            page.keyboard.press("f")
+            if args.scene == "door":
+                out["shots"] = develop(8)
+                strip([str(shots / f"{tag}-{i}.png") for i in range(8)], shots / f"{tag}-out.png", box=(.15, 0, .85, 1), height=300)
+                page.wait_for_timeout(2500)
+                film(8, 400)
+                page.keyboard.press("f")
+                out["shots"] += develop(8)
+            else:
+                page.wait_for_timeout(5000)
+                page.keyboard.down("s")  # clear of the car first
+                page.wait_for_timeout(1500)
+                page.keyboard.up("s")
+                camera({"id": "player", "eye": [2.9, .95, 0], "at": [0, .88, 0], "follow": True})
+                page.keyboard.down("s")
+                page.wait_for_timeout(700)
+                film(4, 150)
+                page.wait_for_timeout(900)
+                page.evaluate("() => { globalThis.__walk = globalThis.__film; }")
+                page.keyboard.down("Shift")
+                page.wait_for_timeout(900)
+                film(4, 110)
+                page.wait_for_timeout(900)
+                page.evaluate("() => { globalThis.__film = globalThis.__walk.concat(globalThis.__film); }")
+                out["shots"] = develop(8)
+                page.keyboard.up("Shift")
+                page.keyboard.up("s")
         out["gfx"] = {k: v for k, v in json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'")).items() if k in ("level", "people", "alive")}
         prof = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.profile || 'null'")) or {}
         out["profile"] = {k: prof.get(k) for k in ("fps", "cpuMs", "gpuMs", "draws", "triangles", "aiMs", "skinned")}

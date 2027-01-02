@@ -38,7 +38,7 @@ export function skinTint(kind,part,tone){
 // Hair: black to dark brown, going grey from the mid forties.
 export const HAIR=[[.011,.01,.01],[.018,.014,.011],[.03,.02,.013],[.052,.032,.018]];   // linear
 const CLOTH={
- daura:[0xe9e3d2,0xd7d6cf,0xf1efe8,0xbfc9d1,0xcbbf9f],sari:[0xb3202a,0x7a1733,0x1f6b4a,0xd9981f,0x274c8f,0xc2487a,0x1c7c84,0xe0692c,0x5d2a7a],
+ daura:[0xd9cfb4,0xb9b3a4,0xc8b894,0xa3b1ba,0x8f8c80,0xe4dcc6],coat:[0x2b2d33,0x4a3b30,0x33403a,0x5a5348,0x2c3850],sari:[0xb3202a,0x7a1733,0x1f6b4a,0xd9981f,0x274c8f,0xc2487a,0x1c7c84,0xe0692c,0x5d2a7a],
  kurta:[0x8a2f3c,0x2f5d6e,0xc98f2b,0x3f6b46,0x6a3f7a,0xd8cfbc,0x274466,0xa34f2a,0xc56f8a,0x2d7d78],suruwal:[0xf0ece2,0xe2dccb,0xd9d4c8,0x2b2c33,0x3a3f55],
  shirt:[0xdfe5ea,0x9db7cc,0x6f8a9c,0xb98942,0xa85639,0x57694c,0x75465c,0x355378,0xd6c6aa,0x60848a,0x994551],tee:[0x276965,0xa85639,0x333441,0xd6c6aa,0x384d45,0x8e2f2f,0x2f4f7a,0xe8e2d4,0x6d6f3a],
  trousers:[0x33343c,0x3e5166,0x695b49,0x373e34,0x574849,0x26394c,0x8b8069],suit:[0x2c2f38,0x3a3f4f,0x4b4540,0x26323d,0x5a5e66],
@@ -57,35 +57,35 @@ export function personLook(id,profile={}){
  // Build: chest, belly and hips across the body, shoulders wide; middle age carries more round the middle.
  const heavy=clamp((age-28)/30)*r()*.9+Math.pow(r(),3)*.5,slim=Math.pow(r(),2)*.5;
  const build={belly:+(1+.26*heavy-.07*slim).toFixed(3),chest:+(1+.12*heavy-.06*slim+(male?.03:0)).toFixed(3),hips:+(1+.14*heavy-.05*slim+(male?0:.04)).toFixed(3),
-  shoulders:+((male?1.02:.97)+(r()-.5)*.1).toFixed(3),limbs:+(1+.1*heavy-.09*slim).toFixed(3),head:+(1+(r()-.5)*.05+(student?.02:0)).toFixed(3),neck:+(.96+r()*.1).toFixed(3)};
- const grey=+clamp((age-42)/26+(r()-.5)*.35).toFixed(2),hair=pick(r,HAIR,[4,3,1.4,.5]);
+  shoulders:+((male?1.02:.97)+(r()-.5)*.1).toFixed(3),head:+(1+(r()-.5)*.05+(student?.02:0)).toFixed(3)};
+ const grey=age<36?0:+clamp((age-42)/26+(r()-.5)*.35,0,male?1:.6).toFixed(2),hair=pick(r,HAIR,[4,3,1.4,.5]);
  const facial=!male||age<20?'none':pick(r,['none','moustache','stubble','beard'],age>45?[3,3.2,1.2,2]:[5,2,2,1.2]);
  // Garb.
- let garb=TRADE[role]??null;
+ let garb=TRADE[role]??null;if(garb==='nurse'&&r()<.5)garb=null;   // not everyone is on shift
  if(!garb&&student)garb='uniform';
  if(!garb)garb=male?pick(r,['daura','kurta','jacket','shirt','tee'],age>50?[4.5,2.5,1,3,.6]:age>32?[1.6,1.6,2,4,2]:[.4,.8,3,3,4])
   :pick(r,['sari','kurta','shirt','tee','jacket'],age>45?[6,3,.5,.2,.2]:age>28?[3.5,4,1.5,1,.7]:[.8,3.5,2.2,3,1.5]);
  const c=name=>pick(r,CLOTH[name]);
- const look={id:String(id),kind,role,age,tone,stature:+stature.toFixed(3),build,hair,grey,facial,garb,pieces:[],outfit:'shirt',top:0xffffff,bottom:0x33343c,shoes:c('shoes'),accent:0xffffff,hat:null,pack:false,steps:1};
- const add=(piece,color,more)=>look.pieces.push({piece,color,...more});
- if(garb==='daura'){look.outfit='shirt';look.top=c('daura');look.bottom=look.top;add('hem',look.top,{long:.28});if(r()<.85)look.hat='topi';}
- else if(garb==='kurta'){look.outfit='shirt';look.top=c('kurta');look.bottom=c('suruwal');add('hem',look.top,{long:male?.36:.44});if(!male&&r()<.75){look.accent=c('shawl');add('dupatta',look.accent);}}
- else if(garb==='sari'){look.outfit='tee';look.accent=c('sari');look.top=c('kurta');look.bottom=look.accent;add('skirt',look.accent);add('pallu',look.accent);look.steps=.72;}
+ const look={id:String(id),kind,role,age,tone,stature:+stature.toFixed(3),build,hair,grey,facial,garb,pieces:[],outfit:'shirt',top:0xffffff,bottom:0x33343c,shoes:c('shoes'),hat:null,pack:false,steps:1,wrap:null,hairUp:false};
+ // pieces hang as their own shapes; the one wrap is painted on (and stands a little off) the garment itself, so it
+ // bends with the body. Later choices replace earlier ones: an apron goes over a scarf, a shawl over everything.
+ const add=(piece,color,more)=>look.pieces.push({piece,color,...more}),wear=(kind,color)=>{look.wrap={kind,color};};
+ if(garb==='daura'){look.outfit='shirt';look.top=c('daura');look.bottom=look.top;add('hem',look.top,{long:.28});if(r()<.7)wear('waistcoat',c('coat'));if(r()<.85)look.hat='topi';}
+ else if(garb==='kurta'){look.outfit='shirt';look.top=c('kurta');look.bottom=c('suruwal');add('hem',look.top,{long:male?.36:.44});if(!male&&r()<.75){wear('dupatta',c('shawl'));}}
+ else if(garb==='sari'){look.outfit='tee';look.top=c('kurta');look.bottom=c('sari');add('skirt',look.bottom);wear('pallu',look.bottom);look.steps=.72;}
  else if(garb==='suit'){look.outfit='formal';look.top=c('suit');look.bottom=look.top;}
  else if(garb==='nurse'){look.outfit='shirt';look.top=0xf2f4f3;look.bottom=0xeef0ee;add('hem',look.top,{long:.3});}
  else if(garb==='duty'){look.outfit='shirt';look.top=role==='police'?0x4d6f9a:0x7a7a55;look.bottom=role==='police'?0x1f2a44:0x4a4a36;}
- else if(garb==='uniform'){look.outfit='shirt';look.top=0xf3f4f6;look.accent=c('uniform');look.bottom=look.accent;add('tie',look.accent);if(!male)add('skirt',look.accent,{long:.52});look.pack=true;}
+ else if(garb==='uniform'){look.outfit='shirt';look.top=0xf3f4f6;look.bottom=c('uniform');wear('tie',look.bottom);if(!male)add('skirt',look.bottom,{long:.52});look.pack=true;}
  else if(garb==='jacket'){look.outfit='original';look.top=c('denim');look.bottom=look.top;}
  else{look.outfit=garb==='tee'?'tee':'shirt';look.top=c(garb==='tee'?'tee':'shirt');look.bottom=c('trousers');}
- if(APRON.has(role)&&r()<.7&&garb!=='sari'){look.accent2=c('apron');add('apron',look.accent2);}
- if(age>44&&!['suit','duty','nurse','jacket'].includes(garb)&&r()<.22)add('shawl',c('shawl'));
+ if(APRON.has(role)&&r()<.7&&garb!=='sari'){const cloth=c('apron');wear('apron',cloth);add('flap',cloth);}
+ if(age>44&&!['suit','duty','nurse','jacket'].includes(garb)&&look.wrap?.kind!=='apron'&&r()<.22)wear('shawl',c('shawl'));
  if(!look.hat&&male&&age>46&&garb!=='suit'&&r()<.22)look.hat='topi';
  look.topi=pick(r,CLOTH.topi);
- // Hair worn up or long shows as a small piece behind the head.
- if(!male)add(age>38||garb==='sari'?'bun':r()<.55?'braid':'bun',0);
- if(facial==='beard'&&grey>.5)look.beardGrey=grey;
+ // Long hair loose as the model has it, or taken up into a bun or a braid.
+ if(!male){const style=age>38||garb==='sari'||garb==='uniform'?(r()<.7?'bun':'braid'):pick(r,['loose','braid','bun'],[3,2,1.5]);if(style!=='loose'){look.hairUp=true;add(style,0);}}
  // Something carried by a share of people; who holds an umbrella when it rains.
- look.carry=!student&&r()<.22?'jhola':null;look.umbrella=r()<.5;look.umbrellaColor=pick(r,[0x1d1f26,0x26324a,0x6e2430,0x2f4a3a,0x1d1f26]);
- look.pace=+(.92+r()*.16).toFixed(3);   // cadence: nobody keeps quite the same time
+ look.carry=!student&&r()<.22?'jhola':null;look.bag=pick(r,[0x8a6a4c,0xb7a57a,0x6e2430,0x34503f]);look.umbrella=r()<.5;look.umbrellaColor=pick(r,[0x1d1f26,0x26324a,0x6e2430,0x2f4a3a,0x1d1f26]);
  return look;
 }

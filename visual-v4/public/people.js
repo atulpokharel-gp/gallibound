@@ -2,9 +2,11 @@
 //   people   every level. A look per person from their id (people-look.js): one of the four outfit layers each
 //            body carries, tints, skin tone matched across head and arms, hair colour and greying and facial hair
 //            through a mask on the head texture, a build (garments let out along their normals, head size,
-//            shoulder width, stature), and small attached pieces (tunic hem, sari skirt and pallu, dupatta,
-//            shawl, apron, tie, bun, braid, cloth bag, umbrella, cup, phone, plate, cane stool) drawn as one
-//            instanced batch per kind, so pieces cost the same draw calls for one person or thirty.
+//            shoulder width, stature); cloth worn over it (a sari's pallu, dupatta, shawl, apron, tie) drawn on
+//            the garment's own surface and lifted off it, so it bends with the body and costs no draw call; and
+//            attached pieces (tunic hem and sari skirt that open round the stride, apron front, bun, braid, cloth
+//            bag, umbrella, cup, phone, plate, cane stool) as one instanced batch per kind, so pieces cost the
+//            same draw calls for one person or thirty.
 //            Walking whose feet keep up with the ground, walk and run mixed in one cycle, turning on the spot,
 //            the things people do (clips the bodies carry, or poses laid over standing), and reactions: stepping
 //            back from a car that passes close, flinching at a horn, looking at a crash, being knocked over and
@@ -15,11 +17,11 @@
 // Nothing here moves anyone: positions, speeds and what people decide belong to place-life.js and walking.js.
 // T is handed in and nothing else is imported from the page, so the skeleton maths runs under node:test.
 import {personLook,skinTint} from './people-look.js';
-import {GAIT,gait,strideSpeed,contactPhase,turnInPlace,speechTrack,timeOfChar,mouthAt,babble,startFall,stepFall,fallPose,closePass,ACTIVITY,activityOf,POSES,FACES,blink,lookSplit,angle} from './people-motion.js';
+import {GAIT,gait,strideSpeed,contactPhase,turnInPlace,speechTrack,timeOfChar,mouthAt,babble,startFall,stepFall,fallPose,clearOf,closePass,ACTIVITY,activityOf,POSES,FACES,blink,lookSplit,angle} from './people-motion.js';
 
 // The one set of people effects for the page; place-mode.js and walking.js find it here (null: as before).
 export const peopleHub={fx:null};
-export const PEOPLE={near:{low:0,balanced:0,detail:4,cinematic:6},range:12,batch:32,over:3,hornRange:14,crashRange:26,belly:{male:1.07,female:1.09}};
+export const PEOPLE={near:{low:0,balanced:0,detail:4,cinematic:6},range:12,batch:32,over:3,half:17,third:28,hornRange:14,crashRange:26,belly:{male:1.07,female:1.09}};
 const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const bare=n=>n.replace(/^mixamorig[:_]?/i,'').replace(/[\s_]/g,'');
 const UPPER=/^(Spine1|Spine2|Neck|Head|(Left|Right)(Shoulder|Arm|ForeArm|Hand.*))$/;
@@ -30,26 +32,30 @@ const FACE_KEYS=[...new Set(['eyeBlinkLeft','eyeBlinkRight',...MOUTH,...Object.v
 // ---- Skeleton maths (exported for the tests) ----
 export function createRigMath(T){
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),d=new T.Vector3(),f=new T.Vector3(),n=new T.Vector3(),qp=new T.Quaternion(),q1=new T.Quaternion(),q2=new T.Quaternion(),id=new T.Quaternion();
+ // Where a bone is and which way it is turned, from the local values alone: posing one arm asks a dozen times,
+ // and rebuilding every matrix above it each time was most of the cost.
+ function rot(o,out){out.copy(o.quaternion);for(let p=o.parent;p;p=p.parent)out.premultiply(p.quaternion);return out;}
+ function pos(o,out){out.copy(o.position);for(let p=o.parent;p;p=p.parent)out.multiply(p.scale).applyQuaternion(p.quaternion).add(p.position);return out;}
  // Rotate a bone by a rotation given in the world.
- function world(bone,q){bone.parent.getWorldQuaternion(qp);q2.copy(qp).invert().multiply(q).multiply(qp);bone.quaternion.premultiply(q2);}
+ function world(bone,q){rot(bone.parent,qp);q2.copy(qp).invert().multiply(q).multiply(qp);bone.quaternion.premultiply(q2);}
  function turn(bone,axis,ang){q1.setFromAxisAngle(axis,ang);world(bone,q1);}
  // Point the bone at its child along `dir` (world, unit), by weight.
- function aim(bone,child,dir,w=1){bone.getWorldPosition(a);child.getWorldPosition(b);b.sub(a).normalize();q1.setFromUnitVectors(b,dir);if(w<1)q1.slerp(id.identity(),1-w);world(bone,q1);}
+ function aim(bone,child,dir,w=1){pos(bone,a);pos(child,b);b.sub(a).normalize();q1.setFromUnitVectors(b,dir);if(w<1)q1.slerp(id.identity(),1-w);world(bone,q1);}
  // Two bones and an end: bend the middle joint and swing the upper one so the end reaches `target` (world).
- // The joint keeps bending the way it already bends; `hint` (world) decides for a straight limb.
+ // The joint keeps bending the way it already bends; `hint` (world) is the hinge a straight limb bends about.
  function reach(up,mid,end,target,hint){
-  up.getWorldPosition(a);mid.getWorldPosition(b);end.getWorldPosition(c);
+  pos(up,a);pos(mid,b);pos(end,c);
   const lab=a.distanceTo(b),lcb=b.distanceTo(c),lat=clamp(a.distanceTo(target),.02,lab+lcb-1e-4);
   const ac=d.copy(c).sub(a).normalize(),ab=b.sub(a).normalize();
-  n.crossVectors(ac,ab);if(n.lengthSq()<1e-8)n.crossVectors(ac,hint);n.normalize();
+  n.crossVectors(ac,ab);if(n.lengthSq()<1e-8)n.copy(hint).negate();n.normalize();
   const bc=c.sub(a).sub(f.copy(ab).multiplyScalar(lab)).normalize();   // c - b, with b rebuilt from a + ab*lab
   const acab0=Math.acos(clamp(ac.dot(ab),-1,1)),babc0=Math.acos(clamp(-ab.dot(bc),-1,1));
   const acab1=Math.acos(clamp((lcb*lcb-lab*lab-lat*lat)/(-2*lab*lat),-1,1)),babc1=Math.acos(clamp((lat*lat-lab*lab-lcb*lcb)/(-2*lab*lcb),-1,1));
   turn(up,n,acab1-acab0);turn(mid,n,babc1-babc0);
-  end.getWorldPosition(c);up.getWorldPosition(a);
+  pos(end,c);pos(up,a);
   q1.setFromUnitVectors(c.sub(a).normalize(),d.copy(target).sub(a).normalize());world(up,q1);
  }
- return {world,turn,aim,reach};
+ return {rot,pos,world,turn,aim,reach};
 }
 
 // ---- Shapes of the attached pieces ----
@@ -62,31 +68,29 @@ function pieceShapes(T){
   for(const g of parts){pos.push(...g.attributes.position.array);nor.push(...g.attributes.normal.array);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));return g;
  }
- // A strip of cloth along a line: rows of [x,y,z, width, normal x,y,z] smoothed into `steps` spans.
- function ribbon(rows,steps=18){
-  const curve=new T.CatmullRomCurve3(rows.map(r=>v(r[0],r[1],r[2]))),pos=[],idx=[],t=v(),s=v(),nn=v();
-  for(let i=0;i<=steps;i++){
-   const u=i/steps,f=u*(rows.length-1),k=Math.min(rows.length-2,Math.floor(f)),w=f-k,A=rows[k],B=rows[k+1],p=curve.getPoint(u);
-   curve.getTangent(u,t);nn.set(mix(A[4],B[4],w),mix(A[5],B[5],w),mix(A[6],B[6],w)).normalize();s.crossVectors(t,nn).normalize().multiplyScalar(mix(A[3],B[3],w)/2);
-   pos.push(p.x-s.x,p.y-s.y,p.z-s.z,p.x+s.x,p.y+s.y,p.z+s.z);
-   if(i){const j=2*i;idx.push(j-2,j-1,j,j-1,j+1,j);}
-  }
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
- }
  const lathe=(pts,seg,deep)=>{const g=new T.LatheGeometry(pts.map(p=>new T.Vector2(p[0],p[1])),seg);g.scale(1,1,deep);return g;};
+ // Cloth hanging round the legs: rows of [how far down 0..1, half width, half depth]. The vertex shader lets it out
+ // to its length and pushes front and back clear of the knees and shins (HANG_GLSL); uv carries what it needs.
+ function drape(rows,arc=Math.PI,seg=24,down=12){
+  const pos=[],nor=[],uv=[],idx=[];
+  for(let j=0;j<=down;j++){
+   const t=j/down;let k=0;while(k<rows.length-2&&t>rows[k+1][0])k++;
+   const A=rows[k],B=rows[k+1],u=clamp((t-A[0])/(B[0]-A[0])),rx=mix(A[1],B[1],u),rz=mix(A[2],B[2],u);
+   for(let i=0;i<=seg;i++){const an=-arc+2*arc*i/seg,s=Math.sin(an),c=Math.cos(an),l=Math.hypot(s/rx,c/rz);pos.push(s*rx,-t,c*rz);nor.push(s/rx/l,.08,c/rz/l);uv.push(c,rz);}
+  }
+  for(let j=0;j<down;j++)for(let i=0;i<seg;i++){const q=j*(seg+1)+i;idx.push(q,q+seg+1,q+1,q+1,q+seg+1,q+seg+2);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);return g;
+ }
  const at=(g,x,y,z)=>{g.translate(x,y,z);return g;};
  return {
-  // Hangs from the waist: one unit long, let out to length per wearer. A tunic's hem, or a sari's skirt.
-  hem:lathe([[.15,0],[.168,-.16],[.184,-.52],[.205,-1]],18,.76),
-  // Over the left shoulder from the right hip, and down the back.
-  pallu:ribbon([[-.14,-.3,.1,.2,-.3,0,1],[-.04,-.1,.135,.19,0,.2,1],[.09,.13,.1,.16,.4,.5,.8],[.15,.215,0,.15,.5,1,0],[.15,.08,-.115,.17,.3,.2,-1],[.16,-.2,-.135,.2,.2,0,-1],[.17,-.5,-.13,.22,.1,0,-1]],26),
-  // A long scarf behind the neck with both ends down the front.
-  dupatta:ribbon([[.125,-.48,.125,.13,.2,0,1],[.12,-.1,.13,.11,.2,.1,1],[.125,.2,.03,.1,.5,1,.1],[0,.175,-.095,.1,0,.6,-1],[-.125,.2,.03,.1,-.5,1,.1],[-.12,-.1,.13,.11,-.2,.1,1],[-.125,-.4,.125,.13,-.2,0,1]],28),
-  shawl:lathe([[.1,.2],[.17,.19],[.226,.12],[.24,0],[.232,-.1]],20,.7),
-  apron:ribbon([[0,.3,.118,.2,0,.2,1],[0,.12,.142,.3,0,0,1],[0,-.12,.15,.34,0,0,1],[0,-.42,.135,.36,0,-.1,1]],10),
-  tie:ribbon([[0,.13,.118,.05,0,0,1],[0,0,.132,.058,0,0,1],[0,-.2,.134,.07,0,0,1],[0,-.25,.13,.01,0,0,1]],8),
-  bun:at(new T.SphereGeometry(.058,10,8),0,.085,-.1),
-  braid:at(new T.CylinderGeometry(.03,.016,.36,8),0,-.14,-.118),
+  // A tunic below the edge of the shirt it belongs to: starts just inside that edge.
+  hem:drape([[0,.16,.112],[.05,.194,.152],[1,.209,.162]]),
+  // A sari's skirt or a school one: from the waist, over the hips, straight down.
+  skirt:drape([[0,.146,.112],[.06,.186,.155],[.18,.199,.166],[.6,.2,.16],[1,.214,.17]]),
+  // The lower half of an apron: the front of a skirt.
+  flap:drape([[0,.18,.15],[.12,.2,.178],[1,.212,.182]],1.2,14),
+  bun:merge([at(new T.SphereGeometry(.036,10,8),0,.036,-.112),at(new T.TorusGeometry(.03,.019,8,16).rotateX(.25),0,.036,-.122),at(new T.TorusGeometry(.012,.013,6,10).rotateX(.25),0,.038,-.138)]),
+  braid:merge(Array.from({length:10},(_,i)=>at(new T.SphereGeometry(mix(.027,.013,i/9),7,5).scale(1,1.15,.72),(i%2?1:-1)*.007,.19-i*.034,i<2?-.128-i*.014:-.149))),
   // A cloth bag on two handles, hanging from the hand.
   jhola:merge([at(new T.BoxGeometry(.25,.27,.075),0,-.34,0),at(new T.BoxGeometry(.012,.2,.012).rotateZ(.5),-.055,-.1,0),at(new T.BoxGeometry(.012,.2,.012).rotateZ(-.5),.055,-.1,0)]),
   umbrella:merge([at(new T.ConeGeometry(.56,.17,10,1,true),0,.78,0),at(new T.CylinderGeometry(.008,.008,.86,5),0,.4,0),at(new T.CylinderGeometry(.014,.014,.1,6),0,-.02,0)]),
@@ -97,27 +101,50 @@ function pieceShapes(T){
   stool:lathe([[0,.43],[.17,.43],[.18,.4],[.13,.22],[.185,.03],[.19,0],[0,0]],14,1),
  };
 }
-// piece -> the bone it follows, or how else it is placed. Those not listed follow a bone's bind frame.
-const HANGS={hem:'hips',skirt:'hips',pallu:'Spine2',dupatta:'Spine2',shawl:'Spine2',apron:'Spine',tie:'Spine2',bun:'Head',braid:'Head',jhola:'hand',umbrella:'hand',cup:'hand',phone:'hand',plate:'hand',stool:'ground'};
-const SHAPE_OF={skirt:'hem'},SHADOW=new Set(['hem','umbrella','stool','shawl']);
-
+// piece -> the bone it follows in its bind frame ('legs': hangs from the waist round the legs). What is held or
+// stood on is placed by hand.
+const HANGS={hem:'legs',skirt:'legs',flap:'legs',bun:'Head',braid:'Spine2'},SHADOW=new Set(['hem','skirt','umbrella','stool']);
+// Where each hanging piece starts (up from the hip joint, forward of it) and how long it is, metres.
+const DRAPE={male:{hem:[.118,.022,.3],flap:[.165,.018,.5]},female:{hem:[.014,-.018,.3],skirt:[.13,-.016,.86],flap:[.13,-.008,.5]}};
+// Cloth worn over a garment, as regions of its surface in the bind pose: how far inside the region a point is.
+// h is the height brought to the male body's, ax how far from the middle. Shawl, pallu, dupatta, apron, tie, waistcoat.
+export const WRAPS={shawl:{n:1,lift:.016},pallu:{n:2,lift:.01},dupatta:{n:3,lift:.011},apron:{n:4,lift:.006},tie:{n:5,lift:.004},waistcoat:{n:6,lift:.007}};
+const WRAP_GLSL=`
+uniform vec4 gbWrap;
+float gbCover(vec3 p){
+float k=gbWrap.x;if(k<.5)return -1.;
+float h=p.y*gbWrap.y,ax=abs(p.x),f=smoothstep(-.04,.04,p.z+gbWrap.w);
+if(k<1.5){float low=h-(1.2-mix(.13,.05,f)*max(0.,1.-ax/.24));return min(low,mix(1.,ax-(h-1.37)*.42,f));}
+if(k<2.5)return f>.5?.095-abs((p.x+.17)*.843-(h-1.)*.538):min(.08-abs(p.x-.115),.3);
+if(k<3.5)return f>.5?min(.04-abs(ax-.1),h-1.):min(h-1.41,.19-ax);
+if(k<4.5){float low=min(min(1.1-h,h-.62),.215-ax);float bib=min(min(.115-ax,1.37-h),h-1.);float front=max(low,bib);float strap=min(.013-abs(ax-.1),h-1.2);float back=max(.013-abs(ax-(h-1.06)*.24-.01),.014-abs(h-1.085));return f>.5?max(front,strap):back;}
+if(k>5.5){float side=min(.212-ax,h-1.);return f>.5?min(side,ax-.007-max(0.,h-1.2)*.3):side;}
+return f>.5?min(min(.018+.012*smoothstep(1.42,1.12,h)-ax,h-1.1),1.46-h):-1.;
+}
+`;
 export function createPeople({T,gfx,renderer=null,now=()=>performance.now(),document:doc=globalThis.document}={}){
  const M=createRigMath(T),group=new T.Group();group.name='people-pieces';
  const persons=new Set(),byRig=new WeakMap(),cal={},masks={},upper={},batches={};
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),e=new T.Vector3(),ax=new T.Vector3(),X=new T.Vector3(),Y=new T.Vector3(),Z=new T.Vector3(),rq=new T.Quaternion(),q1=new T.Quaternion(),q2=new T.Quaternion(),m1=new T.Matrix4(),m2=new T.Matrix4(),UP=new T.Vector3(0,1,0),col=new T.Color(),cam=new T.Vector3(),mouth={jaw:0,round:0,wide:0,close:0};
  const tracked=new Map();
- const stat={ms:0,nearMs:0,frames:0,drawn:0,near:0,pieces:0,falls:0,sum:0,nearSum:0};let broken='',time=0,carNow=null,carWas=null,rain=0,events=[],frameNo=0,testCam=null;
+ const stat={ms:0,nearMs:0,frames:0,drawn:0,near:0,pieces:0,falls:0,sum:0,nearSum:0,mix:0};let broken='',time=0,carNow=null,carWas=null,rain=0,events=[],frameNo=0,testCam=null,follow=null,byFall=null;
+ const aimCam=(v,p,yaw)=>{const s=Math.sin(yaw),c2=Math.cos(yaw),w=q=>[p.x+q[0]*c2+q[2]*s,p.y+q[1],p.z-q[0]*s+q[2]*c2];return [...w(v.eye),...w(v.at)];};
  const on=()=>!broken&&gfx.on('people'),liveCount=()=>gfx.on('alive')?PEOPLE.near[gfx.level]??0:0;
 
  // ---- Pieces: one instanced batch per kind ----
  let shapes=null;
  function batch(kind){
   let B=batches[kind];if(B)return B;
-  shapes??=pieceShapes(T);const geo=shapes[SHAPE_OF[kind]??kind];if(!geo)return null;
+  shapes??=pieceShapes(T);const geo=shapes[kind];if(!geo)return null;
   const mat=new T.MeshStandardMaterial({roughness:kind==='cup'||kind==='phone'?.35:.86,metalness:kind==='cup'?.6:0,side:T.DoubleSide});
-  const mesh=new T.InstancedMesh(geo,mat,PEOPLE.batch);mesh.name=kind==='umbrella'?'people-parasol':'people-'+kind;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.castShadow=SHADOW.has(SHAPE_OF[kind]??kind);mesh.receiveShadow=true;
+  const mesh=new T.InstancedMesh(geo,mat,PEOPLE.batch);mesh.name=kind==='umbrella'?'people-parasol':'people-'+kind;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;mesh.castShadow=SHADOW.has(kind);mesh.receiveShadow=true;
   mesh.setColorAt(0,col.set(0xffffff));group.add(mesh);
-  return batches[kind]={mesh,n:0};
+  if(HANGS[kind]!=='legs')return batches[kind]={mesh,n:0};
+  const leg=new T.InstancedBufferAttribute(new Float32Array(PEOPLE.batch*4),4),len=new T.InstancedBufferAttribute(new Float32Array(PEOPLE.batch*4),4);
+  geo.setAttribute('gbLeg',leg);geo.setAttribute('gbLen',len);
+  mat.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 gbLeg;attribute vec4 gbLen;').replace('#include <begin_vertex>',HANG_GLSL);};
+  mat.customProgramCacheKey=()=>'gb-hang';
+  return batches[kind]={mesh,n:0,leg,len};
  }
 
  // ---- The head: skin, hair and facial hair through one mask ----
@@ -156,14 +183,33 @@ export function createPeople({T,gfx,renderer=null,now=()=>performance.now(),docu
 #ifdef USE_MAP
 {vec4 gbK=texture2D(gbMask,vMapUv);vec3 gbT=diffuseColor.rgb;float gbL=dot(gbT,vec3(.3,.5,.2))/max(gbHairL,1e-4);
 float gbG=gbHair.a*smoothstep(.5,1.5,gbL+gbHair.a*1.1-.55);
-vec3 gbH=mix(gbT*gbHair.rgb,vec3(.42,.43,.45)*(.3+.55*gbL),gbG);
+vec3 gbH=mix(gbT*gbHair.rgb,vec3(.36,.355,.35)*(.55+.3*min(gbL,1.7)),gbG);
 vec3 gbC=mix(gbT*gbSkin,gbH,gbK.r);
 float gbF=clamp(gbK.g*gbFace.x+gbK.b*gbFace.y,0.,.96)*(1.-gbK.r);
 gbC=mix(gbC,gbFaceC*(.75+.5*fract(sin(dot(floor(vMapUv*900.),vec2(12.9898,78.233)))*43758.5453)),gbF);
 diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
 #endif
 `;
- const FAT_GLSL='\ntransformed+=normal*(gbFat.x+gbFat.y*exp(-pow((position.y-gbFat.z)*gbFat.w,2.)));\n';
+ // gbLeg: how far forward the knees and shins reach, then how far back. gbLen: length, depth of knee and ankle, width.
+ const HANG_GLSL=`
+float gbD=-position.y*gbLen.x,gbK=max(gbLen.y,.03),gbA=max(gbLen.z,gbK+.05),gbU=min(gbD/gbK,1.),gbV=clamp((gbD-gbK)/(gbA-gbK),0.,1.);
+float gbFr=mix(mix(.1,gbLeg.x,gbU),gbLeg.y,gbV),gbBk=mix(mix(-.1,gbLeg.z,gbU),gbLeg.w,gbV),gbR=uv.y*gbLen.w;
+vec3 transformed=vec3(position.x*gbLen.w,-gbD,position.z*gbLen.w);
+transformed.z+=max(0.,gbFr-gbR)*smoothstep(0.,.75,uv.x)-max(0.,-gbBk-gbR)*smoothstep(0.,.75,-uv.x);
+`;
+ const FAT_GLSL='\ntransformed+=normal*(gbFat.x+gbFat.y*exp(-pow((position.y-gbFat.z)*gbFat.w,2.)))+normal*gbWrap.z*smoothstep(-.004,.016,gbCover(position));gbAt=position;\n';
+ const WRAP_FS=`
+{float gbC=gbCover(gbAt),gbE=max(fwidth(gbC),.0006),gbM=smoothstep(-gbE,gbE,gbC);
+float gbY=clamp(dot(diffuseColor.rgb/max(gbBase,vec3(.02)),vec3(.333)),.5,1.25);
+float gbFold=gbWrap.x>3.5?0.:sin((gbWrap.x<1.5?gbAt.y*1.3+abs(gbAt.x)*1.1:gbWrap.x<2.5?gbAt.x*.843-gbAt.y*.57:gbAt.x*2.2)*(gbWrap.x<1.5?70.:150.));
+vec3 gbW=mix(gbTrim,gbWrapC,smoothstep(.011,.011+gbE,gbC))*gbY*(1.+.09*gbFold);
+diffuseColor.rgb*=1.-.35*smoothstep(-.014,0.,gbC)*(1.-gbM);
+diffuseColor.rgb=mix(diffuseColor.rgb,gbW,gbM);}
+`;
+ // The head carries a solid fall of hair down the back: taken up, it is drawn in against the neck.
+ const UP_GLSL='if(gbUp>0.){float gbH=max(texture2D(gbMask,uv).r,smoothstep(-.115,-.135,position.z))*smoothstep(1.535,1.455,position.y)*gbUp;transformed.xz=mix(transformed.xz,vec2(transformed.x*.55,-.07+(transformed.z+.07)*.3),gbH);transformed.y=mix(transformed.y,max(transformed.y,1.45),gbH);}\n';
+ // Hair taken up: what hangs below the nape is not drawn, and the strands in front of the ears end at the ear.
+ const CUT_FS='\nif(gbAt.y<gbCut+.13*smoothstep(-.11,-.03,gbAt.z))discard;\n';
  // Chain, never overwrite (see gfx-surface.js): whatever the material already had runs first.
  function patch(material,cfg){
   const before=material.onBeforeCompile,ownKey=material.customProgramCacheKey!==T.Material.prototype.customProgramCacheKey?material.customProgramCacheKey:null,beforeKey=before.toString();
@@ -172,16 +218,19 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
    if(broken)return;
    try{
     if(cfg.head&&sh.fragmentShader.includes('#include <map_fragment>'))sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D gbMask;uniform vec3 gbSkin;uniform vec4 gbHair;uniform float gbHairL;uniform vec4 gbFace;uniform vec3 gbFaceC;').replace('#include <map_fragment>','#include <map_fragment>'+HEAD_GLSL);
-    if(cfg.fat&&sh.vertexShader.includes('#include <begin_vertex>'))sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec4 gbFat;').replace('#include <begin_vertex>','#include <begin_vertex>'+FAT_GLSL);
+    if(cfg.head&&sh.vertexShader.includes('#include <begin_vertex>'))sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform sampler2D gbMask;uniform float gbUp;').replace('#include <begin_vertex>','#include <begin_vertex>\n'+UP_GLSL);
+    if(cfg.fat&&sh.vertexShader.includes('#include <begin_vertex>'))sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec4 gbFat;varying vec3 gbAt;'+WRAP_GLSL).replace('#include <begin_vertex>','#include <begin_vertex>'+FAT_GLSL);
+    if(cfg.fat&&sh.fragmentShader.includes('#include <map_fragment>'))sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 gbWrapC;uniform vec3 gbTrim;uniform vec3 gbBase;varying vec3 gbAt;'+WRAP_GLSL).replace('#include <map_fragment>','#include <map_fragment>'+WRAP_FS);
+    if(cfg.cut){sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 gbAt;').replace('#include <begin_vertex>','#include <begin_vertex>\ngbAt=position;');sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float gbCut;varying vec3 gbAt;').replace('#include <map_fragment>',CUT_FS+'#include <map_fragment>');}
    }catch(err){console.warn('People patch skipped',err);}
   };
-  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+(broken?'':'|gb'+(cfg.head?'h':'')+(cfg.fat?'f':''));};
+  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+(broken?'':'|gb'+(cfg.head?'h':'')+(cfg.fat?'f':'')+(cfg.cut?'c':''));};
   material.userData.gbPeople=cfg;material.needsUpdate=true;return material;
  }
  // A patched shader that will not compile must not leave a person undrawn: drop the patches, recompile plain.
  if(renderer){const earlier=renderer.debug.onShaderError;
   renderer.debug.onShaderError=(gl,program,vs,fs)=>{
-   if(!broken&&/gbMask|gbFat/.test((gl.getShaderSource(fs)||'')+(gl.getShaderSource(vs)||''))){
+   if(!broken&&/gbMask|gbFat|gbCut|gbLeg/.test((gl.getShaderSource(fs)||'')+(gl.getShaderSource(vs)||''))){
     console.error('People shader failed to compile',gl.getProgramInfoLog(program),gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs));broken='shader failed to compile';
     for(const p of persons){for(const m of p.mats.values()){m.needsUpdate=true;}if(p.look)tint(p);}
     say();return;}
@@ -198,7 +247,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
   const p={rig,root,bones,morphs,meshes,kind:rig.info.kind,look:null,id:null,mats:new Map(),saved:[],savedN:0,t:Math.random()*20,seed:Math.random(),
    acts:new Map(),phase:Math.random(),v:0,turn:{},poseA:null,poseB:null,poseW:0,poseBW:0,gaze:[0,0,0,0],glance:{at:0,x:0,y:0},blink:{},face:new Float32Array(FACE_KEYS.length),faceOn:false,
    speech:null,fall:null,dodge:{x:0,z:0,off:0,until:0,u:0},startle:0,lookUntil:0,lookAt:new T.Vector3(),flinch:0,effort:0,ik:[0,0,0],live:false,dist:1e9,inst:[],instN:0,pieces:[],idleClip:null,idleUntil:0,
-   unit:1,shoulder:{L:bones.LeftShoulder?.position.x??0,R:bones.RightShoulder?.position.x??0},headScale:1,act:null,clipName:'',upperW:0};
+   unit:1,shoulder:{L:bones.LeftShoulder?.position.x??0,R:bones.RightShoulder?.position.x??0},headScale:1,held:[],lag:0,wait:0,px:0,py:0,pz:0};
   a.setFromMatrixScale(bones.Hips.parent.matrixWorld);b.setFromMatrixScale(root.matrixWorld);p.unit=b.y/(a.y||1);
   byRig.set(rig,p);persons.add(p);calibrate(p);
   // Nobody stands in step with their neighbour.
@@ -216,8 +265,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
    for(let i=0;i<n;i++){act.time=clip.duration*i/n;rig.mixer.update(0);bones.LeftFoot.getWorldPosition(a);root.worldToLocal(a);z.push(a.z);y.push(a.y);}
    act.stop();
    const speed=strideSpeed(z,y,clip.duration);
-   const TRY=new URLSearchParams(globalThis.location?.search??'');if(TRY.get('gaithigh'))GAIT.high=+TRY.get('gaithigh');
-   out[name]={speed:TRY.get('gaitroot')&&name==='walk'?rig.info.walkSpeed*rig.model.scale.y:speed>.2?speed:name==='run'?3.4:1.25,duration:clip.duration,contact:contactPhase(z),measured:speed,root:name==='run'?rig.info.runSpeed:rig.info.walkSpeed,scale:rig.model.scale.y,z:z.map(v=>+v.toFixed(3)),y:y.map(v=>+v.toFixed(3))};
+   out[name]={speed:speed>.2?speed:name==='run'?3.4:1.25,duration:clip.duration,contact:contactPhase(z)};
   }
   rig.current=null;   // the controller's own idea of what is playing no longer holds
   return cal[p.kind]=out;
@@ -240,12 +288,12 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
  function own(p,mesh){
   let m=p.mats.get(mesh.name);
   if(!m){m=mesh.material.clone();p.mats.set(mesh.name,m);mesh.material=m;
-   const head=mesh.name==='Body',cloth=/^(Top|Trousers|Outfit)/.test(mesh.name);
+   const head=mesh.name==='Body',cloth=/^(Top|Trousers|Outfit|Skin)_?/.test(mesh.name);
    if(head||cloth){
     const mask=head&&m.map?.image?headMask(p.kind,m.map.image):null;
-    const uniforms=head?{gbMask:{value:mask?.tex??null},gbSkin:{value:new T.Vector3(1,1,1)},gbHair:{value:new T.Vector4(1,1,1,0)},gbHairL:{value:mask?.lum??.02},gbFace:{value:new T.Vector4(0,0,0,0)},gbFaceC:{value:new T.Vector3(.02,.016,.013)}}:{gbFat:{value:new T.Vector4(0,0,PEOPLE.belly[p.kind]??1.07,3.4)}};
+    const uniforms=head?{gbMask:{value:mask?.tex??null},gbSkin:{value:new T.Vector3(1,1,1)},gbHair:{value:new T.Vector4(1,1,1,0)},gbHairL:{value:mask?.lum??.02},gbFace:{value:new T.Vector4(0,0,0,0)},gbFaceC:{value:new T.Vector3(.02,.016,.013)},gbUp:{value:0}}:{gbFat:{value:new T.Vector4(0,0,PEOPLE.belly[p.kind]??1.07,3.4)},gbWrap:{value:new T.Vector4()},gbWrapC:{value:new T.Color()},gbTrim:{value:new T.Color()},gbBase:{value:new T.Color()}};
     if(!head||mask)patch(m,{head,fat:!head,uniforms});
-   }
+   }else if(mesh.name==='Hair')patch(m,{cut:true,uniforms:{gbCut:{value:0}}});
   }
   return m;
  }
@@ -257,19 +305,24 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
    if(name==='Body'){
     const s=skinTint(kind,'head',look.tone),mask=masks[kind];
     if(cfg?.head&&!broken){
-     m.color.setRGB(1,1,1);cfg.uniforms.gbSkin.value.set(s[0],s[1],s[2]);
+     m.color.setRGB(1,1,1);cfg.uniforms.gbUp.value=look.hairUp?1:0;cfg.uniforms.gbSkin.value.set(s[0],s[1],s[2]);
      const base=mask.hair;cfg.uniforms.gbHair.value.set(look.hair[0]/Math.max(base[0],.004),look.hair[1]/Math.max(base[1],.004),look.hair[2]/Math.max(base[2],.004),grey);
      const f=look.facial;cfg.uniforms.gbFace.value.set(f==='beard'?.95:f==='stubble'?.42:0,f==='beard'||f==='moustache'?.95:f==='stubble'?.42:0,0,0);
      const g=f==='stubble'?0:grey*.8;cfg.uniforms.gbFaceC.value.set(mix(look.hair[0]*.55,.3,g),mix(look.hair[1]*.55,.3,g),mix(look.hair[2]*.55,.31,g));
     }else m.color.setRGB(Math.min(s[0],1.8),Math.min(s[1],1.8),Math.min(s[2],1.8));   // no mask: the hair is tinted with the skin, so only a little
    }else if(name==='Hair'){
-    const lum=.3*look.hair[0]+.5*look.hair[1]+.2*look.hair[2],to=[mix(look.hair[0],.36+lum,grey),mix(look.hair[1],.37+lum,grey),mix(look.hair[2],.39+lum,grey)];
-    m.color.setRGB(to[0]/.0302,to[1]/.0161,to[2]/.0094);   // over the hair card's own brown, measured from its texture
+    const lum=.3*look.hair[0]+.5*look.hair[1]+.2*look.hair[2],to=[mix(look.hair[0],.26+lum,grey),mix(look.hair[1],.255+lum,grey),mix(look.hair[2],.25+lum,grey)];
+    cfg.uniforms.gbCut.value=look.hairUp?1.476:0;m.color.setRGB(to[0]/.0302,to[1]/.0161,to[2]/.0094);   // over the hair card's own brown, measured from its texture
    }else if(name.startsWith('Skin_')){const s=skinTint(kind,name.slice(5),look.tone);m.color.setRGB(s[0],s[1],s[2]);}
    else if(name.startsWith('Top_')||name.startsWith('Outfit_')){m.color.setHex(look.top);m.roughness=.86;}
    else if(name==='Trousers'){m.color.setHex(look.bottom);m.roughness=.86;}
    else if(name==='Shoes')m.color.setHex(look.shoes===0xffffff?0xffffff:look.shoes).lerp(col.set(0xffffff),.45);
-   if(cfg?.fat){const B=look.build,bulk=name==='Trousers'?(B.hips-1)*.16:(B.chest-1)*.14;cfg.uniforms.gbFat.value.set(broken?0:bulk,broken?0:name==='Trousers'?(B.hips-1)*.1:(B.belly-1)*.24,PEOPLE.belly[kind]??1.07,3.4);}
+   if(cfg?.fat){
+    const u=cfg.uniforms,B=look.build,skin=name.startsWith('Skin_'),bulk=skin?0:name==='Trousers'?(B.hips-1)*.16:(B.chest-1)*.14,round=skin?0:name==='Trousers'?(B.hips-1)*.1:(B.belly-1)*.24;
+    u.gbFat.value.set(broken?0:bulk,broken?0:round,PEOPLE.belly[kind]??1.07,3.4);u.gbBase.value.copy(m.color);
+    const W=broken?null:WRAPS[look.wrap?.kind],wears=W&&(!skin||W.n===1);u.gbWrap.value.set(wears?W.n:0,kind==='female'?1.06:1,wears?W.lift:0,kind==='female'?.02:0);
+    if(wears){u.gbWrapC.value.setHex(look.wrap.color);if(W.n===2)u.gbTrim.value.setRGB(.55,.36,.09);else u.gbTrim.value.copy(u.gbWrapC.value).multiplyScalar(W.n===1?.45:W.n===3?.6:1);}
+   }
   }
  }
  // Give the rig standing at `root` the look of `id`. Returns the look (its `hat`, `pack` are the caller's to show).
@@ -285,7 +338,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
   const B=look.build,{bones}=p;
   if(bones.LeftShoulder)bones.LeftShoulder.position.x=p.shoulder.L*B.shoulders;if(bones.RightShoulder)bones.RightShoulder.position.x=p.shoulder.R*B.shoulders;
   bones.Head.scale.setScalar(B.head);p.headScale=B.head;
-  p.pieces=look.pieces.map(x=>({...x}));p.seed=(parseInt(String(look.age),10)*.137+look.stature*7.3)%1;p.t=p.seed*30;
+  p.pieces=look.pieces.map(x=>({...x}));p.room=1+((B.chest-1)*.14+(B.belly-1)*.22)/.18;p.lag=0;p.instN=0;p.held=[];p.wait=0;p.seed=(parseInt(String(look.age),10)*.137+look.stature*7.3)%1;p.t=p.seed*30;
   const idle=rig.actions.idle;if(idle)idle.time=p.seed*idle.getClip().duration;
   // Where each bone-hung piece sits: the bone's bind frame seen from the wearer, turned back upright.
   root.updateWorldMatrix(true,false);rig.model.updateWorldMatrix(true,false);
@@ -294,7 +347,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
    const bone=bones[HANGS[piece.piece]];if(!bone||!skel)continue;
    const i=skel.bones.indexOf(bone);if(i<0)continue;
    m1.copy(root.matrixWorld).invert().multiply(rig.model.matrixWorld).multiply(m2.copy(skel.boneInverses[i]).invert());   // the bone at bind, in the wearer's frame
-   m1.setPosition(0,0,0);piece.fit=m1.clone().invert();
+   m1.setPosition(0,0,0).invert().decompose(a,piece.fit=new T.Quaternion(),b);
   }
   return look;
  }
@@ -340,41 +393,52 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
  }
  function place(p,kind,color){
   const B=batch(kind);if(!B)return null;
-  let it=p.inst[p.instN++];if(!it)p.inst.push(it={B:null,m:new T.Matrix4(),color:0});
-  it.B=B;it.color=color;return it.m;
+  let it=p.inst[p.instN++];if(!it)p.inst.push(it={B:null,m:new T.Matrix4(),color:0,leg:[0,0,0,0],len:[0,0,0,1]});
+  it.B=B;it.color=color;return it;
  }
- const handOf=(p,side,out)=>{const h=p.bones[side+'HandMiddle1']??p.bones[side+'Hand'];return h?h.getWorldPosition(out):null;};
+ const handOf=(p,side,out)=>{const h=p.bones[side+'HandMiddle1']??p.bones[side+'Hand'];return h?M.pos(h,out):null;};
  function pieces(p,st,S,held){
-  p.instN=0;const {bones}=p,sway=Math.sin(p.phase*Math.PI*4)*Math.min(1,p.v)*.035;
+  p.instN=0;const {bones}=p,sway=Math.sin(p.phase*Math.PI*4)*Math.min(1,p.v)*.035;let legs=null;
   for(const piece of p.pieces){
    const how=HANGS[piece.piece];
-   if(how==='hips'){
-    const skirt=piece.piece==='skirt',len=(piece.long??(skirt?.86:.3))*S,wide=(skirt?1.16:1.04)*(1+(p.look.build.hips-1)*.8)*S,m=place(p,piece.piece,piece.color);if(!m)continue;
-    bones.Hips.getWorldPosition(a);a.addScaledVector(Y,.105*S);
-    // Cloth trails a walker and swings with the step.
-    q1.setFromAxisAngle(X,-Math.min(.1,p.v*.045)*(skirt?1:.6)).premultiply(q2.setFromAxisAngle(Z,sway)).premultiply(rq);
-    m.compose(a,q1,e.set(wide,len,wide*(skirt?1.12:1)));
+   if(how==='legs'){
+    const D=DRAPE[p.kind]?.[piece.piece];if(!D)continue;const it=place(p,piece.piece,piece.color);if(!it)continue;
+    M.pos(bones.Hips,a).addScaledVector(Y,D[0]*S).addScaledVector(Z,D[1]*S);it.m.compose(a,rq,e.set(S,S,S));
+    // Where the knees and ankles are, seen from the waist.
+    if(!legs){legs=[];for(const n of ['LeftLeg','RightLeg','LeftFoot','RightFoot']){M.pos(bones[n],b).sub(a);legs.push(b.dot(Z)/S+D[1],-b.dot(Y)/S-D[0]);}}
+    const [lk,ld,rk,rd,lf,le,rf,re]=legs,kd=Math.min(ld,rd)+D[0],fd=Math.max(le,re)+D[0],g=it.leg,l=it.len;
+    g[0]=Math.max(lk,rk)+.085-D[1];g[1]=Math.max(lf,rf)+.1-D[1];g[2]=Math.min(lk,rk)-.1-D[1];g[3]=Math.min(lf,rf)-.085-D[1];
+    l[0]=Math.min(piece.long??D[2],piece.piece==='skirt'?fd:kd+.14);l[1]=kd;l[2]=fd;l[3]=p.room;
+    if(piece.piece==='flap'){g[0]+=.022;g[1]+=.022;l[3]*=1.04;}   // over whatever else hangs there
    }else if(piece.fit){
-    const bone=bones[how],m=place(p,piece.piece,piece.piece==='bun'||piece.piece==='braid'?hairHex(p):piece.color);if(!m)continue;
-    bone.updateWorldMatrix(true,false);m.copy(bone.matrixWorld).multiply(piece.fit);
-    if(piece.piece==='braid'||piece.piece==='bun')m.multiply(m2.makeScale(1/p.headScale,1/p.headScale,1/p.headScale));
+    const bone=bones[how],it=place(p,piece.piece,hairHex(p));if(!it)continue;
+    it.m.compose(M.pos(bone,a),M.rot(bone,q1).multiply(piece.fit),e.set(S,S,S));
    }
   }
   for(const h of held){
-   const m=place(p,h.kind,h.color);if(!m)continue;
+   const it=place(p,h.kind,h.color);if(!it)continue;const m=it.m;
    if(h.kind==='stool'){a.copy(p.root.position);a.y=st.groundY??a.y;m.compose(a.addScaledVector(Z,-.03*S),rq,e.set(S,S*.98,S));continue;}
-   if(!handOf(p,h.side??'Right',a))continue;
-   if(h.kind==='phone'){bones.Head.getWorldPosition(b);m.lookAt(a,b,UP).setPosition(a);m.scale(e.set(S,S,S));continue;}
+   if(!handOf(p,h.side??'Right',a)){p.instN--;continue;}
+   if(h.kind==='phone'){M.pos(bones.Head,b);m.lookAt(a,b,UP).setPosition(a);m.scale(e.set(S,S,S));continue;}
    if(h.kind==='umbrella')q1.setFromAxisAngle(X,.1).premultiply(rq);else if(h.kind==='jhola')q1.setFromAxisAngle(X,sway*2.4).premultiply(q2.setFromAxisAngle(UP,p.root.rotation.y));else q1.copy(rq);
    m.compose(a,q1,e.set(S,S,S));
   }
  }
- const hairHex=p=>{const h=p.look.hair,g=p.look.grey,lum=.3*h[0]+.5*h[1]+.2*h[2];return col.setRGB(mix(h[0],.34+lum,g),mix(h[1],.35+lum,g),mix(h[2],.37+lum,g)).getHex();};
+ const hairHex=p=>{const h=p.look.hair,g=p.look.grey,lum=.3*h[0]+.5*h[1]+.2*h[2];return col.setRGB(mix(h[0],.2+lum,g),mix(h[1],.196+lum,g),mix(h[2],.19+lum,g)).getHex();};
 
  function animate(rig,root,st={},dt=0){
   if(!on())return false;
   const p=byRig.get(rig)??adopt(rig,root);if(!p)return false;
   const t0=now();
+  // Far off, every second or third frame is enough: the body keeps its place in the street, its limbs wait a turn.
+  const every=p.live||st.live||st.player||p.fall||st.fallen||p.dodge.off>.01?1:p.dist>PEOPLE.third**2?3:p.dist>PEOPLE.half**2?2:1;
+  if(every>1&&p.instN>=0&&p.wait>0&&p.turn.yaw!==undefined&&root.visible&&p.seen>=frameNo-2){
+   p.wait--;p.lag+=dt;if(st.pitch===undefined)root.rotation.set(0,p.turn.yaw,0);else root.rotation.y=p.turn.yaw;
+   const dx=root.position.x-p.px,dy=root.position.y-p.py,dz=root.position.z-p.pz;
+   for(let i=0;i<p.instN;i++){const m=p.inst[i].m.elements;m[12]+=dx;m[13]+=dy;m[14]+=dz;}
+   p.px+=dx;p.py+=dy;p.pz+=dz;p.seen=frameNo;p.dist=cam.distanceToSquared(root.position);stat.sum+=now()-t0;return true;
+  }
+  p.wait=every-1;dt+=p.lag;p.lag=0;
   restore(p);dt=clamp(dt,0,.1);p.t+=dt;p.dip=0;p.shut=0;p.chew=0;
   const {bones,look}=p,S=look?.stature??(root.scale.y||1),c0=cal[p.kind];
   const live=p.live||st.live===true,car=st.car===undefined?carNow:st.car;
@@ -387,7 +451,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
    }else if(near){p.dodge.x=near.x;p.dodge.z=near.z;p.dodge.u=Math.max(p.dodge.u,near.urgency);p.dodge.until=p.t+.8;p.startle=p.t+1.1;p.lookAt.set(car.x,(st.groundY??root.position.y)+1,car.z);p.lookUntil=p.t+1.8;}
   }
   let fp=null;
-  if(p.fall){stepFall(p.fall,dt);fp=fallPose(p.fall);if(st.actor){st.actor.fallen=!p.fall.done&&p.fall.phase!=='walkback';st.actor.speed=0;}if(p.fall.done){p.fall=null;fp=null;}}
+  if(p.fall){stepFall(p.fall,dt);if(car)clearOf(p.fall,car,root.position,dt);fp=fallPose(p.fall);if(st.actor){st.actor.fallen=!p.fall.done&&p.fall.phase!=='walkback';st.actor.speed=0;}if(p.fall.done){p.fall=null;fp=null;}}
   // Horns and crashes nearby.
   for(const ev of events){
    if(ev.seen.has(p))continue;const d=Math.hypot(ev.x-root.position.x,ev.z-root.position.z);
@@ -421,7 +485,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
   if(clip)want[clip]=PEOPLE.over;
   weights(p,want,dt);
   for(const n of ['walk','run']){const en=p.acts.get(n),cc=c0[n];if(en?.playing&&cc)en.act.time=((p.phase+cc.contact)%1)*cc.duration;}
-  rig.mixer.update(dt);
+  {const t2=now();rig.mixer.update(dt);stat.mix+=now()-t2;}
   rig.info.clip=clip?'talk':g.run>.5?'run':g.walk>.35?'walk':'idle';
   // The body's own axes, then where it is.
   root.updateWorldMatrix(true,false);
@@ -445,7 +509,7 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
   const down=!!fp?.down||!!st.fallen;
   // Looking.
   const looking=p.lookUntil>p.t?p.lookAt:st.look??null;let yaw=0,nod=0,seen=false;
-  if(looking&&!down){bones.Head.getWorldPosition(a);const dx=looking.x-a.x,dz=looking.z-a.z;yaw=angle(Math.atan2(dx,dz),tn.yaw+tn.twist);nod=-Math.atan2((looking.y??a.y)-a.y,Math.hypot(dx,dz));seen=true;}
+  if(looking&&!down){M.pos(bones.Head,a);const dx=looking.x-a.x,dz=looking.z-a.z;yaw=angle(Math.atan2(dx,dz),tn.yaw+tn.twist);nod=-Math.atan2((looking.y??a.y)-a.y,Math.hypot(dx,dz));seen=true;}
   else if(Number.isFinite(st.lookYaw)&&!down){yaw=st.lookYaw;seen=Math.abs(yaw)>.01;}
   const split=seen?lookSplit(yaw,nod):null,gz=p.gaze,kh=1-Math.exp(-dt*5.5),ke=1-Math.exp(-dt*16);
   gz[0]+=((split?.on?split.head[0]:0)-gz[0])*kh;gz[1]+=((split?.on?split.head[1]:0)-gz[1])*kh;
@@ -485,30 +549,54 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
    if(p.dip>0)feet(p,st,S,0,dt);
   }
   // What they hold, and what hangs on them.
-  const held=[];
-  if(act?.prop&&!fp&&(p.poseW>.5||act.clip))held.push({kind:act.prop,color:act.prop==='umbrella'?look?.umbrellaColor??0x1d1f26:act.prop==='jhola'?look?.accent2??0x8a6a4c:act.prop==='cup'?0xcfd2d6:act.prop==='stool'?0xb08a4e:act.prop==='plate'?0xd9d6cf:0x15161a,side:act.prop==='plate'?'Left':'Right'});
+  const held=p.held;held.length=0;
+  if(act?.prop&&!fp&&(p.poseW>.5||act.clip))held.push({kind:act.prop,color:act.prop==='umbrella'?look?.umbrellaColor??0x1d1f26:act.prop==='jhola'?look?.bag??0x8a6a4c:act.prop==='cup'?0xcfd2d6:act.prop==='stool'?0xb08a4e:act.prop==='plate'?0xd9d6cf:0x15161a,side:act.prop==='plate'?'Left':'Right'});
   if(look||held.length)pieces(p,st,S,held);else p.instN=0;
-  p.dist=cam.distanceToSquared(root.position);p.seen=frameNo;
+  p.dist=cam.distanceToSquared(root.position);p.seen=frameNo;p.px=root.position.x;p.py=root.position.y;p.pz=root.position.z;
   stat.sum+=now()-t0;
   return true;
+ }
+ // At the wheel of `car` (the one car whose seats can be seen): leaning back in the middle seat, legs to the pedals,
+ // both hands on the rim wherever the steering has it. Sizes are that model's own, in the car's frame.
+ const SEATED={scale:.85,hips:[0,-.45,.43],recline:.44,wheel:[0,-.14,.82],rim:.145},CX=new T.Vector3(),CY=new T.Vector3(),CZ=new T.Vector3();
+ function drive(rig,root,car,steer=0,dt=0){
+  if(!on()||!liveCount())return false;
+  const p=byRig.get(rig)??adopt(rig,root);if(!p)return false;const t0=now();
+  restore(p);p.instN=0;p.seen=-9;dt=clamp(dt,0,.1);p.t+=dt;p.dip=0;weights(p,{idle:1},1);rig.mixer.update(dt);rig.info.clip='idle';
+  const {bones}=p,K=SEATED,up=p.hipUp??=M.pos(bones.Hips,a).sub(M.pos(root,b)).length()/(root.scale.y||1);
+  root.scale.setScalar(K.scale);root.quaternion.copy(car.quaternion);rq.copy(car.quaternion);X.set(1,0,0).applyQuaternion(rq);Y.set(0,1,0).applyQuaternion(rq);Z.set(0,0,1).applyQuaternion(rq);
+  const at=(out,x,y,z)=>out.copy(car.position).addScaledVector(X,x).addScaledVector(Y,y).addScaledVector(Z,z);
+  at(root.position,K.hips[0],K.hips[1]-up*K.scale,K.hips[2]);
+  turn(p,bones.Hips,X,-K.recline);turn(p,bones.Neck,X,K.recline*.5);turn(p,bones.Head,X,K.recline*.35);
+  p.steer=(p.steer??0)+(clamp(steer*3.15,-1.04,1.04)-(p.steer??0))*(1-Math.exp(-dt*14));
+  turn(p,bones.Head,Y,p.steer*.3);
+  for(const [side,sg] of [['Left',1],['Right',-1]]){
+   const leg=[bones[side+'UpLeg'],bones[side+'Leg'],bones[side+'Foot']],arm=[bones[side+'Arm'],bones[side+'ForeArm'],bones[side+'Hand']];
+   keep(p,leg[0]);M.aim(leg[0],leg[1],e.set(sg*.13,.08,1).normalize().applyQuaternion(rq));keep(p,leg[1]);M.aim(leg[1],leg[2],e.set(0,-.3,1).normalize().applyQuaternion(rq));
+   // The rim at this hand, then the wrist a hand's length short of it. Elbows hang: the arm starts from a low bend.
+   const an=(sg>0?.3:Math.PI-.3)-p.steer;at(ta,K.wheel[0]+K.rim*Math.cos(an),K.wheel[1]+K.rim*Math.sin(an),K.wheel[2]-.045);
+   keep(p,arm[0]);M.aim(arm[0],arm[1],e.set(sg*.35,-.8,.5).normalize().applyQuaternion(rq));keep(p,arm[1]);M.aim(arm[1],arm[2],e.set(0,.3,1).normalize().applyQuaternion(rq));
+   M.reach(arm[0],arm[1],arm[2],ta,X);
+   const mid=bones[side+'HandMiddle1'];if(mid){keep(p,arm[2]);M.aim(arm[2],mid,e.set(-sg*.25,.25,1).normalize().applyQuaternion(rq));}
+  }
+  stat.sum+=now()-t0;return true;
  }
  // Hips shifted sideways and/or dropped, with each foot kept where the ground is under it.
  const GY=(st,x,z)=>st.ground?st.ground(x,z):null;
  function feet(p,st,S,shift,dt){
   const {bones}=p,g0=GY(st,p.root.position.x,p.root.position.z),dip=p.dip*S,k=1-Math.exp(-dt*14);
   const L=bones.LeftFoot,R=bones.RightFoot;let dl=0,dr=0;
-  if(g0!==null&&!st.air){L.getWorldPosition(a);R.getWorldPosition(b);dl=GY(st,a.x,a.z)-g0;dr=GY(st,b.x,b.z)-g0;if(!(Math.abs(dl)<.45&&Math.abs(dr)<.45))dl=dr=0;}
+  if(g0!==null&&!st.air){M.pos(L,a);M.pos(R,b);dl=GY(st,a.x,a.z)-g0;dr=GY(st,b.x,b.z)-g0;if(!(Math.abs(dl)<.45&&Math.abs(dr)<.45))dl=dr=0;}
   p.ik[0]+=(dl-p.ik[0])*k;p.ik[1]+=(dr-p.ik[1])*k;p.ik[2]+=(shift-p.ik[2])*k;
   const low=clamp(Math.min(p.ik[0],p.ik[1]),-.3,.22)-dip,side=p.ik[2];
   if(Math.abs(low)<.004&&Math.abs(side)<.003&&Math.abs(p.ik[0])<.004&&Math.abs(p.ik[1])<.004)return;
-  L.getWorldPosition(a).y+=p.ik[0];R.getWorldPosition(b).y+=p.ik[1];L.getWorldQuaternion(q1);R.getWorldQuaternion(q2);
-  ta.copy(a);tb.copy(b);qa.copy(q1);qb.copy(q2);
-  const hips=bones.Hips;keep(p,hips,true);hips.getWorldPosition(c);c.addScaledVector(UP,low).addScaledVector(X,side);hips.parent.worldToLocal(c);hips.position.copy(c);
+  M.pos(L,ta).y+=p.ik[0];M.pos(R,tb).y+=p.ik[1];M.rot(L,qa);M.rot(R,qb);
+  const hips=bones.Hips;keep(p,hips,true);M.pos(hips,c);c.addScaledVector(UP,low).addScaledVector(X,side);hips.parent.worldToLocal(c);hips.position.copy(c);
   for(const [side2,target,q] of [['Left',ta,qa],['Right',tb,qb]]){
    const up=bones[side2+'UpLeg'],mid=bones[side2+'Leg'],end=bones[side2+'Foot'];keep(p,up);keep(p,mid);keep(p,end);
    M.reach(up,mid,end,target,X);
    // The foot keeps the angle it had, tipped to the slope under it.
-   end.parent.getWorldQuaternion(rqTemp);end.quaternion.copy(rqTemp.invert().multiply(q));
+   M.rot(end.parent,rqTemp);end.quaternion.copy(rqTemp.invert().multiply(q));
    if(g0!==null){const slope=(GY(st,target.x+Z.x*.12,target.z+Z.z*.12)-GY(st,target.x-Z.x*.08,target.z-Z.z*.08))/.2;if(Math.abs(slope)>.02&&Math.abs(slope)<.6)M.turn(end,X,-Math.atan(slope));}
   }
  }
@@ -516,18 +604,19 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
 
  function say(){
   const n=Math.max(1,stat.frames);
-  gfx.report('people',{ready:on(),people:stat.drawn,pieces:stat.pieces,batches:Object.values(batches).filter(B=>B.mesh.visible).length,ms:+(stat.sum/n).toFixed(3),falls:stat.falls,...(broken?{why:broken}:{})});
+  gfx.report('people',{ready:on(),people:stat.drawn,pieces:stat.pieces,batches:Object.values(batches).filter(B=>B.mesh.visible).length,ms:+((stat.sum-stat.mix-stat.nearSum)/n).toFixed(3),clipMs:+(stat.mix/n).toFixed(3),falls:stat.falls,...(broken?{why:broken}:{})});
   gfx.report('alive',{ready:liveCount()>0,near:stat.near,of:liveCount(),ms:+(stat.nearSum/n).toFixed(3)});
-  stat.sum=stat.nearSum=stat.frames=0;
+  stat.sum=stat.nearSum=stat.mix=stat.frames=0;
  }
  say();gfx.onLevel(say);
 
  const api={
-  group,on,dress,animate,
+  group,on,dress,animate,drive,
   person:rig=>byRig.get(rig)??null,
   // Once a frame, before drawing: who is near enough to be alive next frame, and the pieces everyone wears.
   frame(camera){
    frameNo++;time=now()/1000;
+   if(follow){const v=follow,o=(v.falling?[...persons].find(p=>p.fall)?.root:null)??tracked.get(v.id)?.root;if(o){if(v.falling&&byFall!==o){byFall=o;v.at0=o.position.clone();}testCam=aimCam(v,v.at0&&byFall?v.at0:o.position,v.yaw??o.rotation.y);}}
    if(testCam&&camera){camera.position.set(testCam[0],testCam[1],testCam[2]);camera.lookAt(testCam[3],testCam[4],testCam[5]);camera.updateMatrixWorld();}
    if(camera)cam.copy(camera.position);
    for(const k in batches)batches[k].n=0;
@@ -536,9 +625,9 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
     let o=p.root,vis=p.seen>=frameNo-2;for(let i=0;vis&&o&&i<4;i++,o=o.parent)vis=o.visible;
     if(!vis){p.live=false;continue;}
     shown.push(p);
-    for(let i=0;i<p.instN;i++){const it=p.inst[i],B=it.B;if(B.n>=PEOPLE.batch)continue;B.mesh.setMatrixAt(B.n,it.m);B.mesh.setColorAt(B.n,col.setHex(it.color));B.n++;pieceCount++;}
+    for(let i=0;i<p.instN;i++){const it=p.inst[i],B=it.B;if(B.n>=PEOPLE.batch)continue;B.mesh.setMatrixAt(B.n,it.m);if(B.leg){B.leg.set(it.leg,B.n*4);B.len.set(it.len,B.n*4);}B.mesh.setColorAt(B.n,col.setHex(it.color));B.n++;pieceCount++;}
    }
-   for(const k in batches){const B=batches[k];B.mesh.count=B.n;B.mesh.visible=B.n>0;if(B.n){B.mesh.instanceMatrix.needsUpdate=true;if(B.mesh.instanceColor)B.mesh.instanceColor.needsUpdate=true;}}
+   for(const k in batches){const B=batches[k];B.mesh.count=B.n;B.mesh.visible=B.n>0;if(B.n){if(B.leg)B.leg.needsUpdate=B.len.needsUpdate=true;B.mesh.instanceMatrix.needsUpdate=true;if(B.mesh.instanceColor)B.mesh.instanceColor.needsUpdate=true;}}
    const want=liveCount(),range=PEOPLE.range*PEOPLE.range;
    shown.sort((u,v)=>u.dist-v.dist);shown.forEach((p,i)=>{p.live=i<want&&p.dist<range;});
    stat.drawn=shown.length;stat.near=shown.filter(p=>p.live).length;stat.pieces=pieceCount;stat.frames++;
@@ -567,12 +656,11 @@ diffuseColor.rgb=mix(gbC,gbT,gbK.a);}
     t.feet??=['LeftFoot','RightFoot','LeftToeBase','RightToeBase'].map(n=>{let f=null;t.rig.model.traverse(b=>{if(b.isBone&&bare(b.name)===n)f=b;});return f;});
     out.push({id,x:t.root.position.x,y:t.root.position.y,z:t.root.position.z,yaw:t.root.rotation.y,clip:t.rig.info.clip,jaw:+(byRig.get(t.rig)?.face[FACE_KEYS.indexOf('jawOpen')]??0).toFixed(2),speech:!!byRig.get(t.rig)?.speech,fall:byRig.get(t.rig)?.fall?.phase??null,live:!!byRig.get(t.rig)?.live,feet:t.feet.map(f=>f?f.getWorldPosition(new T.Vector3()).toArray().map(v=>+v.toFixed(4)):null)});}
    return {car:carNow,people:out};},
-  // Park the camera: six world numbers, or {id, eye:[left,up,ahead], at:[left,up,ahead]} in that person's own frame, fixed where they stand now.
+  // Park the camera: six world numbers, or {id, eye:[left,up,ahead], at:[left,up,ahead]} in that person's own frame, fixed where they stand now, or moving with them (follow), or on the next one to fall (falling).
   testCamera(v){
-   if(Array.isArray(v)&&v.length===6){testCam=v;return true;}
-   const t=v&&tracked.get(v.id);if(!t){testCam=null;return false;}
-   const yaw=v.yaw??t.root.rotation.y,s=Math.sin(yaw),c2=Math.cos(yaw),p=t.root.position,w=q=>[p.x+q[0]*c2+q[2]*s,p.y+q[1],p.z-q[0]*s+q[2]*c2];
-   testCam=[...w(v.eye),...w(v.at)];return true;},
+   follow=byFall=null;if(Array.isArray(v)&&v.length===6){testCam=v;return true;}
+   const t=v&&tracked.get(v.id);if(!t&&!v?.falling){testCam=null;return false;}
+   if(v.follow||v.falling)follow=v;if(t)testCam=aimCam(v,t.root.position,v.yaw??t.root.rotation.y);return true;},
   // The same calls a spoken line and a collision make, for a person picked by a check.
   testSay(id,text){const t=tracked.get(id),p=t&&byRig.get(t.rig);if(!p)return false;api.speak(t.rig,text);p.lookAt.copy(cam);p.lookUntil=p.t+text.length/12+1;return true;},
   testHit(id,speed=6,yaw=0){const t=tracked.get(id),p=t&&byRig.get(t.rig);if(!p)return false;p.fall=startFall({speed,dirX:Math.sin(yaw),dirZ:Math.cos(yaw),facing:t.root.rotation.y,seed:p.seed});stat.falls++;return true;},

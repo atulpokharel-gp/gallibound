@@ -119,6 +119,14 @@ export function stepFall(s,dt){
  }
  return s;
 }
+// The car that knocked somebody over does not drive through where they land: whatever part of the way they are under
+// it, they are carried out past its side. at: where the simulation has them; s.x, s.z: how far off that they are.
+export function clearOf(s,car,at,dt){
+ if(s.done||s.phase==='walkback'||!car)return s;
+ const sin=Math.sin(car.heading),cos=Math.cos(car.heading),dx=at.x+s.x-car.x,dz=at.z+s.z-car.z,along=dx*sin+dz*cos,side=dx*cos-dz*sin,need=(car.width??1.9)/2+.75-Math.abs(side);
+ if(need<=0||Math.abs(along)>(car.length??4.4)/2+.9)return s;
+ const d=Math.min(need,Math.max(4,(car.speed??0)*.8)*clamp(dt,0,.05))*(side>=0?1:-1);s.x+=cos*d;s.z-=sin*d;return s;
+}
 // What the limbs are doing at this point of a fall, as weights for the poses below.
 export function fallPose(s){
  const rise=s.phase==='rising'?clamp(s.t/FALL.rise):0;
@@ -204,7 +212,7 @@ export function blink(s,dt,r=Math.random){
  s.next=(s.next??1+r()*3)-dt;
  if(s.next<=0){s.t=0;s.next=(r()<.18?.28:2.2+r()*4.2);}
  if(s.t===undefined||s.t>.16)return 0;
- s.t+=dt;const u=s.t/.16;return u<.4?u/.4:1-(u-.4)/.6;
+ s.t+=dt;const u=s.t/.16;return u<.4?u/.4:Math.max(0,1-(u-.4)/.6);
 }
 // Where the head and eyes may turn to look at something at `yaw`, `pitch` from straight ahead (radians): the
 // eyes go first and furthest for a small angle, the head takes most of a large one, and past the shoulder

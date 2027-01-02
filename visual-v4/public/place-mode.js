@@ -44,10 +44,10 @@ function pedestrianView(){
  }
  function update(people,player,terrain,dt,budget,inView){
   const distance=a=>Math.hypot(a.x-player.x,a.z-player.z);
-  const visible=people.filter(a=>distance(a)<42&&(!a.activity||distance(a)<5||inView(a))).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
+  const visible=people.filter(a=>distance(a)<42&&(!a.activity||a.fallen||distance(a)<5||inView(a))).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
   const wanted=new Set(visible);
   for(const slot of slots){
-   if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor=null;}
+   if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor.fallen=false;slot.actor=null;}
   }
   for(const a of visible)if(!a.view)bind(a);
   let ready=0,shaded=0;const contact=aoMode()==='contact';
@@ -64,6 +64,7 @@ function pedestrianView(){
     const id=a.profile?.id??a.id;
     if(slot.id!==id){
      const mine=fx?.dress(rig,mesh,id,a.profile),look=mine?{...appearanceFor(id),pack:mine.pack||appearanceFor(id).pack&&!mine.pieces.some(x=>/shawl|pallu|dupatta|bun|braid/.test(x.piece))}:stylePerson(mesh,rig.model,id);
+     if(mine&&slot.pack.parent===mesh){mesh.updateWorldMatrix(true,true);fx.person(rig)?.bones.Spine2?.attach(slot.pack);}   // on the back, so it bends with it
      slot.look=0;slot.pack.visible=look.pack;
      slot.pack.userData.trim.color.setHex(look.trim);
      if(slot.hat)slot.hat.visible=false;
