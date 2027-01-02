@@ -181,7 +181,7 @@ export function createLevelWarm({T=null,renderer,scene,camera=null,apply,level,e
  function begin(mode){
   from=level();to=mode;startedAt=dryAt=clock();depthDone=false;depthKinds=0;
   warmDepth(camera);   // the level being left is drawn again while the new one builds: its shadow shaders too, for the lights as they stand
-compiled=0;dryWorst=0;drew=false;missed=0;compileMs=0;lastCall=startedAt;dryLeft=WARM.dryFrames;phase='dry';
+  compiled=0;dryWorst=0;drew=false;missed=0;compileMs=0;lastCall=startedAt;dryLeft=WARM.dryFrames;phase='dry';
   try{queue??=createBuildQueue(renderer.getContext());queue.hold(true);}catch(err){queue=null;}   // without it the builds simply all start at once
   {const t=clock();set(to);firstMs=clock()-t;backMs=toMs=0;}hold();notice(to);say();
   // The renderer is held only while frames keep coming. If the game stops drawing (a menu, a door, another
@@ -266,6 +266,6 @@ export function createWarmNotice({doc=globalThis.document,status=null,names={}}=
   }
   const words='Preparing '+(names[text]??text)+' graphics…';
   el.textContent=words;el.hidden=false;
-  if(status){if(!shown)kept=status.textContent;status.textContent=shown=words;}
+  if(status){if(status.textContent!==shown)kept=status.textContent;status.textContent=shown=words;}   // whatever the menu wrote last is what comes back
  };
 }

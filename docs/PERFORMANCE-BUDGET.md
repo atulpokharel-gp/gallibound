@@ -207,6 +207,86 @@ In order of return for effort. Savings are the measured cost of the thing remove
 
 Items 1 to 3 need no new art and no design decisions. Item 1 alone brings Detail in Thamel back to about the budget on a dry day.
 
+## Cycle 2: measured after the fixes (`aaa-perf`)
+
+The first four rows of "What to fix first" were worked through, with the road bake and the probe. Same machine, same method, same caveat: two other sessions ran browsers throughout, so **counts are exact and times are noisy**. Every time below is a pair of runs taken alternately, before (`aaa-upgrade` at b2d072a) then after, written "first / second". A single pair is given where only one was taken.
+
+### Thamel, standing at the spawn point, everything on
+
+| Case | | fps | Script ms | GPU ms | Draw calls, fullest frame | Triangles, fullest frame | Memory est. |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Detail, noon, dry | before | 49 / 52 | 16.9 / 15.9 | 23.2 / 11.4 | 930 / 822 | 2.45 M / 2.15 M | 773 MB |
+| | after | 67 / 81 | 15.3 / 11.4 | 11.7 / 7.8 | 490 / 490 | 1.02 M / 1.02 M | 409 MB |
+| Cinematic, noon, dry | before | 80 / 74 | 12.6 / 13.5 | 9.1 / 10.4 | 835 / 938 | 2.15 M / 2.44 M | 819 to 827 MB |
+| | after | 80 / 87 | 11.1 / 11.4 | 7.8 / 7.7 | 496 / 496 | 1.01 M / 1.01 M | 575 MB |
+| Cinematic, night, rain, wet road | before | 78 / 83 | 13.0 / 11.5 | 10.6 / 9.7 | 836 / 836 | 2.14 M / 2.15 M | 819 to 827 MB |
+| | after | 73 / 69 | 13.2 / 14.6 | 11.1 / 11.5 | 753 / 753 | 1.57 M / 1.57 M | 578 to 642 MB |
+| Balanced, noon | before | 125 / 125 | 7.1 / 7.1 | 5.5 / 5.0 | 289 | 0.56 M | 686 MB |
+| | after | 130 / 129 | 6.5 / 6.6 | 5.0 / 4.8 | 289 | 0.56 M | 333 MB |
+| Low, noon | before | 140 / 141 | 6.1 / 6.0 | 4.5 / 4.7 | 286 | 0.55 M | 693 MB |
+| | after | 137 / 142 | 6.6 / 6.2 | 5.0 / 4.7 | 286 | 0.55 M | 226 MB |
+
+Elsewhere, Detail at noon, one pair each: the street 158 to 153 fps, 480 to 414 draw calls, 740 k to 588 k triangles, 612 to 244 MB; mapped Asan 120 to 106 fps, 640 to 437 draw calls, 1.39 M to 0.72 M triangles, 753 to 394 MB. In the Asan run every pass was slower by the same factor, including the shadow pass with a third fewer calls, which is what load from outside looks like.
+
+Reading it:
+
+- **Dry Thamel at Detail and Cinematic is at 67 to 87 fps** in these runs, from 49 to 80. Other single runs during the work, under heavier load, read 58 to 72.
+- **The wet night case did not get faster.** There the mirror is needed and is drawn as before (263 draw calls, 535 k triangles); only the shadow pass shrank. Both after-runs were slower than both before-runs (69 to 73 against 78 to 83 fps), with fewer calls and triangles. One of the before-runs was redrawing its shadows every second or third frame. Whether the difference is real was not resolved.
+- **Low and Balanced are not slower**, and hold a third to a half of the memory.
+- **The scene pass read about 1 ms more script time at Detail and Cinematic in four of six pairs** (for example 3.8 / 3.8 before, 4.6 / 5.6 after, Cinematic at noon) and not at Low or Balanced. The scene graph grew from 2,935 to 3,270 objects (shadow squares, probe stand-ins, pond outlines). Not resolved: it is inside the spread between two runs of one build.
+
+### Step by step
+
+Counts from Thamel at Detail, noon, dry, unless stated.
+
+| Step | Measure | Before | After |
+| --- | --- | --- | --- |
+| 1. Mirror only for water in view | Mirror pass, pond hidden behind houses | 262 calls, 534 k triangles | none |
+| | Mirror pass, pond in view (camera 150 m up) | 275 calls, 544 k | 275 calls, 541 k |
+| 2. Shaders built before the switch | Longest frame, first switch (next table) | 5.1 to 13.8 s | 0.07 to 0.56 s |
+| | Shaders built when coming back to Balanced | 69 to 72 | 2 |
+| 3. Character textures by level | Uploaded textures, Low / Balanced / Detail / Cinematic | 657 / 663 / 663 / 663 MB | 197 / 295 / 301 / 413 MB |
+| | Held but not uploaded | 458 MB | 59 / 140 / 133 / 133 MB |
+| 4. Shadow casters | Shadow pass, Thamel | 255 to 257 calls, 1.01 M | 180 to 185 calls, 0.42 M |
+| | Shadow pass, the street | 244 calls, 445 k | 178 calls, 291 k |
+| | Shadow pass, mapped Asan | 198 calls, 677 k | 135 calls, 280 k |
+| 5. Road-edge map in the worker | Main-thread time, once per world | 130 to 385 ms | about 1 ms (384 ms in the worker) |
+| 6. Probe draws nearby copies only | One face, Thamel | 56 calls, 297 k triangles, 1.3 ms | 60 calls, 74 k, 1.3 ms |
+| | One face, the street | 59 calls, 89 k, 1.2 ms | 58 calls, 24 k, 0.9 to 1.4 ms |
+| 7. Report | `blur.ready`, `grade.ready` after Cinematic to Balanced | true, true | false, false |
+
+The probe's script time is its draw calls (building cells, one mesh per material), which were left as they are because they are what the reflection shows. Its triangle count fell; its cost in milliseconds did not.
+
+### Changing level
+
+Longest gap between two frames, measured in one page with `requestAnimationFrame`, Thamel, driving view, each switch for the first time. Two runs each.
+
+| Switch | Before | After | Waiting behind the notice, after |
+| --- | --- | --- | --- |
+| Balanced to Detail | 13.8 / 13.7 s | 0.41 / 0.39 s | 7.5 s |
+| Detail to Cinematic | 12.9 / 13.0 s | 0.52 / 0.56 s | 6.8 s |
+| Cinematic to Balanced | 5.1 / 5.1 s | 0.06 / 0.07 s | 0.3 s |
+
+In the after-runs no frame during the wait was longer than 0.17 s. The longest frame is the first one drawn at the new level, or one within a second of it. Other sequences, one run each, on a more heavily loaded machine: Balanced straight to Cinematic 0.89 to 0.91 s; Cinematic to Low 0.87 to 1.06 s; Low to Detail 1.11 s; a second visit to any level 0.03 to 0.15 s. What fills that first frame was not separated (see "Continue here" in the progress file).
+
+`?gfxwarm=off` applies levels directly, as before, for comparing.
+
+### The budgets again
+
+| | Low | Balanced | Detail | Cinematic |
+| --- | --- | --- | --- | --- |
+| Script ms, budget | 8.0 | 9.0 | 13.0 | 13.0 |
+| Script ms, measured after, Thamel dry | 6.6 / 6.2 | 6.5 / 6.6 | 15.3 / 11.4 | 11.1 / 11.4 |
+| Draw calls, budget | 300 | 300 | 600 | 620 |
+| Draw calls, fullest frame after, Thamel dry | 286 | 289 | 490 | 496 |
+| Draw calls, fullest frame after, Thamel wet | | | | 753 |
+| Triangles, budget | 0.6 M | 0.6 M | 1.5 M | 1.5 M |
+| Triangles, fullest frame after, Thamel dry / wet | 0.55 M | 0.56 M | 1.02 M | 1.01 M / 1.57 M |
+| Memory, budget | 300 MB | 450 MB | 700 MB | 800 MB |
+| Memory, measured after, Thamel | 226 MB | 333 MB | 409 MB | 575 MB |
+
+Met: memory at every level; draw calls and triangles when the road is dry; script time at Low, Balanced and Cinematic. Not met: draw calls and triangles with the mirror drawing (a wet road, or water in view), by 133 calls and 0.07 M triangles; script time at Detail in one run of two.
+
 ## Not measured
 
 - Any phone, tablet or integrated GPU.
