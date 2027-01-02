@@ -193,9 +193,10 @@ Measured in Thamel with 10 people on screen, switched on and off in turn, frame 
 | --- | --- | --- |
 | Low | 91, 71, 61 fps | 80, 62, 53 fps |
 | Balanced | 70, 67 fps | 53, 65 fps |
-| Detail | 25, 24 fps (heavily loaded) | 32, 27 fps |
+| Detail, first set | 25, 24 fps | 32, 27 fps |
+| Detail, second set | 52, 47 fps | 30, 41 fps |
 
-Script time at Detail: looks, poses and pieces 0.34 to 0.69 ms for all ten people, faces and footing of the nearest 0.11 to 0.23 ms; playing the clips (0.4 to 0.8 ms) is separate and was there before. Pieces cost 4 to 6 draw calls for 14 to 21 pieces. Estimated GPU memory in that view at Detail: 587 MB against 485 MB, because garments the two models already carried are now worn and uploaded. Detail did measure slower with the feature on; it needs repeating on a quiet machine.
+Script time at Detail: looks, poses and pieces 0.34 to 0.69 ms for all ten people, faces and footing of the nearest 0.11 to 0.23 ms; playing the clips (0.4 to 0.8 ms) is separate and was there before. Pieces cost 4 to 6 draw calls for 14 to 21 pieces. Estimated GPU memory in that view at Detail: 587 MB against 485 MB, because garments the two models already carried are now worn and uploaded. The two Detail sets disagree, so at Detail the difference is smaller than the noise; repeat on a quiet machine.
 
 Foot sliding, the drift of a planted foot: 0.05 to 0.14 m/s with it on, 0.10 to 0.15 m/s with it off. The walk clips had their hips flattened in place, which made every planted foot slide to and fro; `rigged.js` now keeps the sway and surge inside each step. Feet are steadier, not perfectly planted.
 
