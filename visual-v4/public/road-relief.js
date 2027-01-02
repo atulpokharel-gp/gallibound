@@ -147,6 +147,16 @@ export function stepWater(state,dt,{rain=0,sun=0,cloud=0,manual=false}={}){
  else w=Math.max(target,w-dt*dry);
  state.wet=w;state.mud=Math.max(w,state.mud-dt*dry*WATER.mudHold);return state;
 }
+// A weather picked by hand says what the day is, where the sky's own weather is a forecast that arrives and leaves
+// in its own time. Picking a drier one drains the road as fast as the wet-road button floods it, and holds it
+// there while the rain still in the air blends away: chosen clear, the road is dry, not damp for a quarter of a
+// minute. picked: the chosen weather's rain, or null when the sky decides. Returns true when it took the step
+// (stepWater must then be left out).
+export function settleWater(state,dt,{picked=null,rain=0}={}){
+ if(picked===null||rain<=picked+.02)return false;
+ const target=wetTarget(picked);if(state.wet<=target&&state.mud<=target)return true;
+ state.wet=Math.max(target,state.wet-dt*WATER.manual);state.mud=Math.max(state.wet,state.mud-dt*WATER.manual);return true;
+}
 // Puddles. The reflection shader floods every point whose "hollow rank" (0 lowest .. 1 highest, from its puddle
 // mask) is under a line that rises with the wetness; the relief is added to that rank at `rank` per metre, so
 // a pothole is under the line first and is the last to drain. Water does not stand on a hill either: the rank

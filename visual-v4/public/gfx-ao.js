@@ -117,7 +117,7 @@ export function createSsao(T,renderer,pass){
  const shader=(fragmentShader,uniforms,defines)=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,toneMapped:false});
  const occlude=shader(OCCLUDE,{depthMap:{value:null},texel:{value:new T.Vector2()},invProj:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},shape:{value:new T.Vector4()},fade:{value:new T.Vector3()}},{SAMPLES:AO.samples,STEPS:'7.',FLOOR:AO.floor.toFixed(3)});
  const smooth=shader(SMOOTH,{map:{value:null},step:{value:new T.Vector2()}},{TAPS:AO.blurTaps});
- let a=null,b=null,width=0,height=0,checked=false;
+ let a=null,b=null,width=0,height=0;
  function resize(w,h){
   if(a&&w===width&&h===height)return;
   a?.dispose();b?.dispose();width=w;height=h;
@@ -132,7 +132,7 @@ export function createSsao(T,renderer,pass){
   pass(occlude,a);
   smooth.uniforms.map.value=a.texture;smooth.uniforms.step.value.set(1/width,0);pass(smooth,b);
   smooth.uniforms.map.value=b.texture;smooth.uniforms.step.value.set(0,1/height);pass(smooth,a);
-  if(!checked){checked=true;for(const m of [occlude,smooth])if(renderer.properties.get(m).currentProgram?.diagnostics?.runnable===false)throw Error('occlusion shader failed to compile');}
+  for(const m of [occlude,smooth])if(renderer.properties.get(m).currentProgram?.diagnostics?.runnable===false)throw Error('occlusion shader failed to compile');   // every frame: see gfx-post.js
   return a.texture;
  }
  function dispose(){a?.dispose();b?.dispose();a=b=null;width=height=0;}

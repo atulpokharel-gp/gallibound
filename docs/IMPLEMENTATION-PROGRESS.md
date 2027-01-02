@@ -164,6 +164,43 @@ Measured: 6 consecutive runs of `tools/check-milestone.py` at 20 of 20, the car 
 
 Left as it is: on Amrit Marg the southbound lane's route ends a few metres behind where the scenario parks, so while the car stands there a queue forms on both sides of it (nobody can pass a standing oncoming queue on a 5 m street). It clears when the player drives off.
 
+## Cycle 3 on `aaa-polish`: faults in the picture, and the lens
+
+Cut from `aaa-upgrade`. Not merged, not deployed.
+
+| Item | What changed | Where |
+| --- | --- | --- |
+| Wet road from the driver's seat | Where no mirror is drawn, a wet road reflected the open sky and turned white at a low angle. The sky map is now dimmed towards the horizon, and in rain the whole road is damp, not only its puddles. | `gfx-reflect.js`, `gfx-road.js`, `roadFinish` in `cinematic.js` |
+| Speckle along the kerbs at night | The gravel at the edge was a hard cut through a texture finer than a pixel. The cut is now as wide as a pixel sees, and wet stones are darker. | `gfx-road.js` |
+| Street-block walls | Grime, bleaching, contact shade, rain streaks and lost render, all in the shader. Draw calls unchanged. | `gfx-surface.js`, `place-block.js` |
+| Low-sun shadows | A shadow also takes 12 to 52% of the sky's light, most under a low sun. Instanced traffic is judged by its largest copy, so parked taxis and motorbikes cast. | `gfx-shadows.js` |
+| Profiler overlay | On the right, under the clock, clear of the trackers and the "Speaking" line. | `gfx-profiler.css` |
+| Starting weather | The day starts in its weather, and a clear day picked by hand is dry at once. A loaded save starts in its own weather too. | `weather.js`, `road-relief.js`, `gfx-road.js` |
+| Heat haze (`haze`) | One pass bends the picture over the driven car's exhaust and warm bonnet, steam and smoke sources, and distant dry asphalt around noon. Off indoors and under reduced motion. | `gfx-lens.js` |
+| Depth of field (`dof`) | Only with the car at rest and the view turned by more than about 14 degrees, or standing still while someone on foot speaks to you. The car, or both people, stay sharp. | `gfx-lens.js`, `partner` in `walking.js` |
+| Eye adaptation (`adapt`) | Exposure eases between 0.80 and 1.38 times what the hour sets. | `gfx-lens.js` |
+| Fallbacks that did not work | A shader rehearsed by `gfx-warm.js` was asked once, before it had been built, whether it compiled. With a shader broken on purpose the screen went black and the report said "drawn". Every optional pass and the finishing pass are now asked after each draw. Checked with haze, focus, light meter, occlusion, shafts, motion blur, grade and the finishing shader broken in turn or together: the picture stays and the report says why. | `gfx-lens.js`, `gfx-post.js`, `gfx-ao.js`, `gfx-shafts.js`, `cinematic.js` |
+| Creases drawn twice | With motion blur on, the finishing pass added its own crease shading on top of occlusion already applied. It no longer does. | `cinematic.js` |
+
+GPU time of the lens passes at 1280 x 720 on an RTX 2060, from timer queries round each pass, median: haze 0.07 ms, focus 0.19 ms plus 0.06 ms to lay occlusion on first, light meter 0.01 ms every fourth frame. Low, Balanced and Detail run none of them.
+
+Against `aaa-upgrade`, both builds open in one browser and the scene render timed on the GPU 20 times per query, taking turns for 16 rounds (minimum / median ms; the machine was busy with other sessions, so read medians as plus or minus 10% or more):
+
+| Scene render | Before | After |
+| --- | --- | --- |
+| Street, Low | 1.46 / 1.72 | 1.42 / 1.88 |
+| Street, Balanced | 1.84 / 2.59 | 1.72 / 2.58 |
+| Street, Detail | 4.81 / 5.42 | 4.51 / 5.35 |
+| Thamel block, Low | 4.00 / 4.70 | 3.69 / 5.07 |
+| Thamel block, Balanced | 3.65 / 4.48 | 3.72 / 4.85 |
+| Thamel block, Detail | 7.14 / 9.60 | 6.69 / 8.19 |
+| Asan, Low | 2.57 / 2.99 | 2.42 / 3.19 |
+| Asan, Balanced | 3.29 / 4.57 | 3.02 / 4.42 |
+
+Draw calls at Low and Balanced are the same in both builds (street 213 and 222, Thamel 366 and 378, Asan 215 at Low; Asan at Balanced was not counted). No slowdown stands out of the noise.
+
+Known gaps: name labels over people write no depth, so they blur with the street behind them while the focus is on. Haze does not bend the picture over other vehicles' exhausts. The brightness an interior is expected to have is an estimate, not a measurement.
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:
@@ -177,7 +214,7 @@ The large missing pieces, in the order the roadmap recommends starting them:
 7. Character lives that continue off-screen.
 8. A tyre model with surfaces; visible damage.
 9. Background loading and two districts in memory.
-10. The Ultra preset, a velocity buffer, temporal antialiasing, heat haze, depth of field.
+10. The Ultra preset, a velocity buffer, temporal antialiasing. (Heat haze and depth of field were added in cycle 3.)
 
 ## Continue here
 

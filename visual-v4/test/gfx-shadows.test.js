@@ -74,3 +74,14 @@ test('a caster close to the camera is left out of the far cascade only when its 
  assert.equal(nearOnly(-5,noon,31),true,'behind the camera');
  assert.equal(shadowCell(10,10),shadowCell(70,70));assert.notEqual(shadowCell(10,10),shadowCell(90,10));assert.equal(shadowCell(-1,0),'-1,0');
 });
+
+test('the sun sampler records how much sky light a shadow takes, and the lighting chunk can take it',async()=>{
+ const {SHADE_END}=await import('../public/gfx-shadows.js');
+ const out=patchShadowChunk(chunk);
+ assert.ok(out.indexOf('#define GFX_SUN_SHADE')<out.indexOf('float gfxSunShadow('),'declared before the sampler that writes it');
+ assert.ok(out.includes('gfxSunShade = max( gfxSunShade'));
+ assert.ok(SHADOW.shade+SHADOW.lowShade<=.6,'a shadow keeps at least two fifths of the sky');
+ const end=readFileSync(new URL('../../visual-v2/node_modules/three/src/renderers/shaders/ShaderChunk/lights_fragment_end.glsl.js',import.meta.url),'utf8');
+ assert.ok(end.includes('RE_IndirectDiffuse( irradiance,'),'the ambient term is still called irradiance in this build');
+ assert.ok(SHADE_END.includes('#ifdef GFX_SUN_SHADE')&&SHADE_END.includes('irradiance *= 1.0 - gfxSunShade;'),'compiled out wherever the sampler is not');
+});

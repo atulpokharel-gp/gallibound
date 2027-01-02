@@ -116,6 +116,7 @@ if(gW>.004){
 #endif
  float gT=mix(.14,rflC.x,gW),gIn=smoothstep(0.,.1,gW),gPud=(1.-smoothstep(gT-.035,gT+.012,gH))*gIn;
  rflPud=gPud;rflDamp=max(gPud,(1.-smoothstep(gT+.15,gT+.55,gH))*gIn);
+ rflDamp=max(rflDamp,smoothstep(.04,.3,rflA.y)*gIn); // while it rains nothing stays dry; the dry patches come back as it dries
  diffuseColor.rgb*=mix(1.,rflC.z,rflDamp)*mix(1.,.8,gPud);
  ${R}=mix(mix(${R},${R}*.5,rflDamp),.03,gPud);
  vec2 gR=vec2(0.);
@@ -132,11 +133,16 @@ if(gW>.004){
 // height would otherwise show a few percent of the street. The old wet look did the same with metalness.
 const FILM=`
 material.specularColorBlended=max(material.specularColorBlended,vec3(mix(.04,${(.09).toFixed(2)},rflPud)));`;
+// Where the mirror is not drawn (a sloping road, the pass still warming, a level without it) a wet road would
+// reflect the open sky from the sky map, and seen low, from a driver's eye, Fresnel makes that the whole road:
+// white. A street's low reflections are of the houses along it, so the sky map is dimmed towards the horizon.
+export const HORIZON_GLSL=(wet)=>`radiance*=mix(1.,mix(.14,1.,smoothstep(.05,.6,inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix).y)),${wet});`;
+const HORIZON=HORIZON_GLSL('rflDamp')+'\n';
 // A material with no specular term of its own (Lambert) gets the mirror added with a plain Fresnel weight.
 const mirror=(kind,pbr)=>`
 {float gR=${pbr?'material.roughness':kind==='water'?'.06':'rflRough'};
 float gK=rflB.x*${kind==='water'?'1.':'rflDamp'}*(1.-smoothstep(${REFLECT.nearFade.toFixed(3)},${REFLECT.farFade.toFixed(3)},abs(vRflW.y-rflA.w)))*(1.-smoothstep(.5,.8,gR));
-if(gK>.003&&vRflP.w>0.){
+${pbr&&kind==='road'?HORIZON:''}if(gK>.003&&vRflP.w>0.){
  vec3 gN=inverseTransformDirection(geometryNormal,viewMatrix);
  vec2 gUv=vRflP.xy/vRflP.w+gN.xz*rflB.w/(1.+length(vViewPosition)*.06);
  float gLod=min(rflB.y,gR*9.-.3),gS=gR*.1;

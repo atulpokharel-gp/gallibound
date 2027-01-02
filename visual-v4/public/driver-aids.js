@@ -111,7 +111,7 @@ export function createDriverAids({T,scene,audio,say=()=>{},active=()=>true,state
  const el={left:part('left'),gear:part('gear'),rpm:part('rpm'),fuel:part('fuel'),aids:part('aids'),lights:part('lights'),right:part('right')};
  hud.title=AID_HELP.map(([k,v])=>k+'  '+v).join('\n');document.body.appendChild(hud);let shown='',told=0;
  // A phone has no room for the whole line beside the map and the dial: keep gear, fuel and the aids.
- const fit=()=>{const narrow=innerWidth<560;el.rpm.hidden=el.lights.hidden=narrow;hud.style.bottom=narrow?'2px':'10px';hud.style.fontSize=narrow?'10px':'12px';hud.style.gap=narrow?'6px':'10px';hud.style.padding=narrow?'1px 8px':'4px 12px';};fit();addEventListener('resize',fit);
+ const fit=()=>{const narrow=innerWidth<560;el.rpm.hidden=el.lights.hidden=narrow;hud.style.bottom='2px';hud.style.left=narrow?'50%':'max(190px,min(50%,100vw - 676px))';hud.style.fontSize=narrow?'10px':'12px';hud.style.gap=narrow?'6px':'10px';hud.style.padding=narrow?'1px 8px':'2px 12px';};fit();addEventListener('resize',fit);
  const target=document.querySelector('#scene')??document.body;
 
  const api={switches:sw,keys:AID_KEYS,help:AID_HELP,

@@ -305,7 +305,7 @@ export function createShafts(T,renderer,pass,hooks={}){
   smooth.uniforms.map.value=b.texture;smooth.uniforms.step.value.set(0,1/height);pass(smooth,a);
   const au=add.uniforms;au.map.value=sceneTexture;au.light.value=a.texture;au.depthMap.value=depthTexture;au.size.value.set(width,height);au.nearFar.value.copy(u.nearFar.value);
   pass(add,out);
-  if(!checked.has(key)){checked.add(key);for(const m of [march,smooth,add])if(renderer.properties.get(m).currentProgram?.diagnostics?.runnable===false)throw Error('light scatter shader failed to compile');}
+  for(const m of [march,smooth,add])if(renderer.properties.get(m).currentProgram?.diagnostics?.runnable===false)throw Error('light scatter shader failed to compile');   // every frame: see gfx-post.js
   return out.texture;
  }
  function dispose(){a?.dispose();b?.dispose();out?.dispose();a=b=out=null;width=height=fullW=fullH=0;}

@@ -59,6 +59,8 @@ test('maps shrink as the body loads, grow back from the file, and every replaced
  };
  const timers=[];const realSet=globalThis.setTimeout,realFetch=globalThis.fetch;globalThis.setTimeout=(fn,ms)=>ms===RIG_TEX.settleMs?(timers.push(fn),0):realSet(fn,ms);
  globalThis.fetch=async url=>{reads++;assert.equal(url,'/assets/body.glb');return {arrayBuffer:async()=>glb(['m_head_color','m_body_color','m_body_normal'])};};
+ // Runs the pending refit and waits for its own report that it is done: a fixed wait failed on a busy machine.
+ const settled=async()=>{const n=info.length;timers.shift()();for(let i=0;i<500&&!(info.length>n&&!info.at(-1).busy);i++)await new Promise(r=>realSet(r,10));assert.ok(info.length>n,'the refit never finished');};
  try{
   const rig=configureRigTextures({level:()=>level,onLevel:fn=>{onLevel=fn;},report:i=>info.push(i)});
   const m=model(),first=m.head.image;
@@ -67,11 +69,11 @@ test('maps shrink as the body loads, grow back from the file, and every replaced
   assert.equal(first.closed,true,'the 2048 px bitmap is given back');assert.equal(m.twin.disposed,1);assert.equal(m.body.needsUpdate,true);
   assert.equal(reads,0);assert.equal(info.at(-1).mb<info.at(-1).fullMb/3,true);
 
-  level='low';onLevel();await timers.shift()();await new Promise(r=>realSet(r,20));
+  level='low';onLevel();await settled();
   assert.equal(m.head.image.width,512);assert.equal(m.bodyN.image.width,512);assert.equal(reads,0,'going down needs no file');
 
   const small=m.head.image;
-  level='cinematic';onLevel();timers.shift()();await new Promise(r=>realSet(r,60));
+  level='cinematic';onLevel();await settled();
   assert.equal(reads,1,'going up fetches the file once');
   assert.equal(m.head.image.width,2048,'the head gets the file\'s own pixels back');assert.equal(m.head.image.from,'m_head_color');
   assert.equal(m.body.image.width,1024);assert.equal(m.body.image.from,'m_body_color','decoded at the size wanted, from its own image');
