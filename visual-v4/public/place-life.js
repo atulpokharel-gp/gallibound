@@ -132,6 +132,7 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
  const inWay=p=>inside(p,player,.42)||(player.parked&&inside(p,player.parked,.45))||
   vehicles.some(v=>inside(p,v,.43));
  for(const a of people){
+  if(a.fallen){a.speed=0;continue;} // knocked over (people.js): down until they are back on their feet
   if(talking(a,player))continue;
   if(a.keeper){a.heading+=clamp(delta(a.keeper.heading,a.heading),-dt*3,dt*3);continue;} // a vendor stays at the stall
   a.wait=Math.max(0,a.wait-dt);
@@ -274,7 +275,7 @@ export function createPlaceLife(place,boxes,terrain){
   }
   if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time);
   else for(const a of people){
-   if(talking(a,player)||a.keeper)continue;
+   if(talking(a,player)||a.keeper||a.fallen)continue;
    a.wait=Math.max(0,a.wait-dt);
    const next=a.s+dt*a.cruise*a.dir;
    if(next<0||next>a.route.length){a.dir*=-1;a.wait=.6+random()*1.4;}

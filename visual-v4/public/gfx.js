@@ -22,6 +22,8 @@ export const FEATURES={
  paint:    {level:'detail',   label:'Vehicle paint'},
  probe:    {level:'detail',   label:'Reflection probe'},
  block:    {level:'low',      label:'Street block detail'},
+ people:   {level:'low',      label:'People: looks and movement'},
+ alive:    {level:'detail',   label:'People nearby: faces and footing'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

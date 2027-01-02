@@ -120,7 +120,7 @@ export function sampleDoorMotion(motion,seconds){
  const yaw=Math.atan2(dx,dz),walkYaw=approach?yaw:enter?motion.heading-motion.side*Math.PI/2:motion.heading+motion.side*Math.PI/2;
  const heading=motion.bike&&!approach?(enter?walkYaw+angleDelta(walkYaw,motion.heading)*progress:motion.heading+angleDelta(motion.heading,walkYaw)*progress):walkYaw;
  const lift=motion.bike&&!approach?.20*Math.sin(Math.PI*progress):0,tilt=motion.bike&&!approach?motion.side*.16*Math.sin(Math.PI*progress):0;
- return {phase:approach?'approaching':opening?'opening':stepping?(motion.bike?(enter?'mounting':'dismounting'):'stepping'):'closing',doorOpen,visible:enter?t<moveEnd-.03:t>=openEnd,occupied:enter?t>=moveEnd-.03:t<openEnd,position:{x:a.x+dx*progress,z:a.z+dz*progress,heading,lift,tilt,speed:(approach||stepping)?Math.hypot(dx,dz)*6*u*(1-u)/(approach?Math.max(.001,motion.approach):motion.stepping):0},done:t>=motion.duration-1e-8};
+ return {phase:approach?'approaching':opening?'opening':stepping?(motion.bike?(enter?'mounting':'dismounting'):'stepping'):'closing',seat:motion.bike?0:stepping?(enter?progress:1-progress):!approach&&!opening===enter?1:0,doorOpen,visible:enter?t<moveEnd-.03:t>=openEnd,occupied:enter?t>=moveEnd-.03:t<openEnd,position:{x:a.x+dx*progress,z:a.z+dz*progress,heading,lift,tilt,speed:(approach||stepping)?Math.hypot(dx,dz)*6*u*(1-u)/(approach?Math.max(.001,motion.approach):motion.stepping):0},done:t>=motion.duration-1e-8};
 }
 export function groundHeight(x,z){if(Math.abs(x)>5.8&&Math.abs(x)<=8.45)return .025;if(Math.abs(x)<=5.45&&[23,96].some(v=>Math.abs(z-v)<.285))return .11;return .005;}
 
