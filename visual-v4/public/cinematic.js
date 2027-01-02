@@ -115,7 +115,7 @@ ${GRADE_GLSL}void main(){
 // post: hooks for gfx-post.js (motion blur, colour grade); omitted means neither.
 export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=null}={}){
  const size=new T.Vector2(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1),quadScene=new T.Scene();
- const mesh=new T.Mesh(new T.PlaneGeometry(2,2));mesh.frustumCulled=false;quadScene.add(mesh);
+ const mesh=new T.Mesh(new T.PlaneGeometry(2,2));mesh.frustumCulled=false;quadScene.add(mesh);quadScene.userData.everyFrame=true; // gfx-warm.js: these passes are redrawn each frame, so a rehearsal may compile them without drawing
  const material=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,toneMapped:false});
  const bright=material(BRIGHT,{map:{value:null},threshold:{value:1.25}});
  const blur=material(BLUR,{map:{value:null},step:{value:new T.Vector2()}});

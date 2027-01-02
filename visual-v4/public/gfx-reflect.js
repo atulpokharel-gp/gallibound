@@ -11,7 +11,7 @@
 // No Three.js import: configureReflect is handed it, which keeps the maths below testable in node.
 import {fbm,warp} from './gfx-noise.js';
 
-export const REFLECT={scale:.5,maxWidth:960,clip:.03,nearFade:.12,farFade:.5,distort:.06,tile:14,waterReach:26,waterFar:130,idleMs:4000,slowMs:3,fastMs:1.8};
+export const REFLECT={scale:.5,maxWidth:960,clip:.03,nearFade:.12,farFade:.5,distort:.06,tile:14,waterReach:26,waterFar:130,waterHold:700,idleMs:4000,slowMs:3,fastMs:1.8};
 export const WET={riseBase:.012,rise:.075,dry:1/110,manual:1/1.2,rainWet:.3};
 const clamp01=v=>v<0?0:v>1?1:v,PUDDLE_SIZE=128;
 
@@ -42,6 +42,9 @@ export function choosePlane(ground,water,wetness){
 }
 // The mirror is worth drawing only from above the plane, looking at least slightly down at it, and not from a
 // room (rooms sit far underground).
+// A pond counts while some of it has reached the screen within the last `waterHold` ms (lastShown: when a query
+// last said so). The hold keeps a lamp post or a passing bus from switching the mirror off and on.
+export const waterShown=(lastShown,now)=>now-lastShown<REFLECT.waterHold;
 export function planeInView(cameraY,planeY,lowestRayY){return cameraY>planeY+.05&&lowestRayY<-.01&&cameraY>-20;}
 // Puddle heights as RGBA bytes, tileable. R: broad hollows, G: small ones. Each channel is spread evenly over
 // 0..255, so "the lowest 40%" is a plain threshold and the flooded share of the road follows the wetness.
@@ -174,29 +177,59 @@ export function reflective(material,{kind='road',cover=.44,tile=REFLECT.tile,dam
   if(p.length<3)continue;
   let x=0,z=0,y=0,r=0;for(const q of p){x+=q[0];z+=q[1];y+=height?.(q[0],q[1])??0;}x/=p.length;z/=p.length;y=y/p.length+lift;
   for(const q of p)r=Math.max(r,Math.hypot(q[0]-x,q[1]-z));
-  entry.bodies.push({x,z,y,r});
+  entry.bodies.push({x,z,y,r,p,watch:undefined,pending:null,shown:-1e9});
  }
  entries.set(material,entry);
  // Keep whatever patch the material already had, and its place in the program cache.
  const before=material.onBeforeCompile,ownKey=material.customProgramCacheKey!==S.T.Material.prototype.customProgramCacheKey?material.customProgramCacheKey:null,beforeKey=before.toString();
  material.onBeforeCompile=function(sh,renderer){before.call(this,sh,renderer);try{patch(sh,entry);}catch(err){console.warn('Reflection patch skipped',err);}};
- material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|rfl'+(live()?':'+kind:'');};
+ material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+(live()?'|rfl:'+kind:'');};   // off: the key it had before, so an unchanged shader is not built twice
  // Drawn in the last frame or not: a surface that is hidden, culled or in the other world asks for no mirror.
  const drawn=material.onBeforeRender;material.onBeforeRender=function(...args){entry.seen=S.frame;drawn.apply(this,args);};
- material.addEventListener('dispose',()=>{entries.delete(material);});
+ material.addEventListener('dispose',()=>{entries.delete(material);unwatch(entry);});
  material.needsUpdate=true;return material;
 }
 
+// ---- Is the pond on screen? ----
+// A district's ponds are one mesh, and a bounding sphere inside the view says nothing about the houses in front
+// of it: the mirror used to redraw the whole street for water nobody could see. So each pond gets a mesh of its
+// own outline that writes neither colour nor depth and is drawn after everything solid, inside an occlusion
+// query. Only a pond with a sample on screen may claim the mirror. Without queries (WebGL 1) the old sphere
+// test stands.
+const canQuery=gl=>typeof gl?.createQuery==='function'&&gl.ANY_SAMPLES_PASSED_CONSERVATIVE!==undefined;
+function watch(scene,e){
+ const T=S.T,gl=S.gl;
+ for(const b of e.bodies){
+  if(b.watch!==undefined){if(b.watch&&b.watch.parent!==scene)scene.add(b.watch);continue;}
+  b.watch=null;
+  try{
+   const geo=new T.ShapeGeometry(new T.Shape(b.p.map(q=>new T.Vector2(q[0],-q[1]))));geo.rotateX(-Math.PI/2);
+   S.watchMat??=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,transparent:true,side:T.DoubleSide,fog:false});
+   const m=new T.Mesh(geo,S.watchMat);m.name='gfx-water-watch';m.position.y=b.y+.05;m.updateMatrix();m.matrixAutoUpdate=false;m.renderOrder=1e4;
+   m.castShadow=m.receiveShadow=false;m.userData.noReflect=true;m.raycast=()=>{};m.visible=false;
+   // Only the frame's own view asks, one pond at a time, and not while the last answer is still on its way.
+   m.onBeforeRender=(r,sc,cam)=>{if(cam!==S.view||S.asking||b.pending)return;const q=gl.createQuery();if(!q)return;gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE,q);S.asking=b;b.asked=q;};
+   m.onAfterRender=()=>{if(S.asking!==b)return;gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);S.asking=null;b.pending=b.asked;b.asked=null;};
+   scene.add(m);b.watch=m;
+  }catch(err){console.warn('Pond visibility check skipped',err);}
+ }
+}
+function unwatch(e){
+ for(const b of e.bodies){
+  if(b.pending){try{S.gl.deleteQuery(b.pending);}catch{}b.pending=null;}
+  if(b.watch){b.watch.removeFromParent();b.watch.geometry.dispose();}b.watch=undefined;b.shown=-1e9;
+ }
+}
 function release(){S.target?.dispose();S.target=null;S.shared.rflMap.value=null;S.shared.rflB.value.x=0;}
 function refresh(){
  for(const m of entries.keys())m.needsUpdate=true;
  S.warmKey=undefined; // the level moved, and with it the shaders the mirrored pass will need
- if(!live()){release();S.puddle?.dispose();S.puddle=null;S.shared.rflPuddle.value=S.neutral;}
+ if(!live()){release();S.puddle?.dispose();S.puddle=null;S.shared.rflPuddle.value=S.neutral;for(const e of entries.values())for(const b of e.bodies)if(b.watch)b.watch.visible=false;}
  say();
 }
 function fail(why,err){if(S.broken)return;S.broken=why;console.warn('Planar reflection unavailable: '+why,err??'');refresh();}
 function say(extra={}){
- const on=live(),info={ready:on,size:S.target?[S.target.width,S.target.height]:undefined,buffer:on&&S.target?['scene light','canvas sRGB','canvas ACES'][S.code]:undefined,wetness:Math.round(S.wetness*20)/20,surfaces:[...entries.values()].filter(e=>e.seen>=S.frame-2).length,mode:on?S.mode:undefined,plane:on&&S.mode!=='idle'?Math.round(S.planeY*100)/100:undefined,hidden:on?S.hidden.length:undefined,ms:on&&S.frames>20?Math.round(S.ms*10)/10:undefined,warming:on&&S.warmKey!==undefined&&!S.warmed?true:undefined,every:on?S.every:undefined,first:on?S.first:undefined,calls:on?S.calls:undefined,tris:on?S.tris:undefined,why:S.broken||undefined,...extra};
+ const on=live(),info={ready:on,size:S.target?[S.target.width,S.target.height]:undefined,buffer:on&&S.target?['scene light','canvas sRGB','canvas ACES'][S.code]:undefined,wetness:Math.round(S.wetness*20)/20,surfaces:[...entries.values()].filter(e=>e.seen>=S.frame-2).length,mode:on?S.mode:undefined,ponds:on&&S.ponds?S.ponds:undefined,plane:on&&S.mode!=='idle'?Math.round(S.planeY*100)/100:undefined,hidden:on?S.hidden.length:undefined,ms:on&&S.frames>20?Math.round(S.ms*10)/10:undefined,warming:on&&S.warmKey!==undefined&&!S.warmed?true:undefined,every:on?S.every:undefined,first:on?S.first:undefined,calls:on?S.calls:undefined,tris:on?S.tris:undefined,why:S.broken||undefined,...extra};
  const key=JSON.stringify(info),now=performance.now();
  if(key!==S.said&&(now-S.saidAt>400||info.ready!==S.saidReady)){S.said=key;S.saidAt=now;S.saidReady=info.ready;S.gfx.report('reflect',info);}
 }
@@ -204,7 +237,7 @@ function say(extra={}){
 export function configureReflect({T,gfx,renderer}){
  if(S)return;
  const neutral=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1,T.RGBAFormat);neutral.needsUpdate=true; // "high ground": no puddles until the mask is baked
- S={T,gfx,renderer,broken:'',target:null,wetness:0,pinned:null,planeY:0,mode:'idle',last:0,frame:0,warmKey:undefined,warmed:false,warmQueue:null,warmAt:0,fade:0,every:1,first:undefined,calls:0,tris:0,seen:0,said:'',saidAt:-1e9,saidReady:null,ms:0,frames:0,hidden:[],scanned:-1e9,children:-1,puddle:null,baker:null,code:0,neutral,
+ S={T,gfx,renderer,gl:renderer.getContext(),view:null,asking:null,watchMat:null,ponds:'',broken:'',target:null,wetness:0,pinned:null,planeY:0,mode:'idle',last:0,frame:0,warmKey:undefined,warmed:false,warmQueue:null,warmSet:new Set(),warmAt:0,fade:0,every:1,first:undefined,calls:0,tris:0,seen:0,said:'',saidAt:-1e9,saidReady:null,ms:0,frames:0,hidden:[],scanned:-1e9,children:-1,puddle:null,baker:null,code:0,neutral,
   touched:new WeakSet(),worlds:new WeakMap(),worldId:0,camera:new T.PerspectiveCamera(),size:new T.Vector2(),a:new T.Vector3(),b:new T.Vector3(),c:new T.Vector3(),rot:new T.Matrix4(),frustum:new T.Frustum(),vp:new T.Matrix4(),sphere:new T.Sphere(),
   shared:{rflMap:{value:null},rflPuddle:{value:neutral},rflMatrix:{value:new T.Matrix4()},rflA:{value:new T.Vector4()},rflB:{value:new T.Vector4(0,0,0,REFLECT.distort)},rflE:{value:new T.Vector2(0,1)}}};
  // ?gfxwet=0.7 pins the wetness, for checks and screenshots.
@@ -253,7 +286,7 @@ function ensureTarget(code){
 // and whether shadows are on, since both change the shaders.
 function warm(scene,key){
  const r=S.renderer,now=performance.now();
- if(S.warmKey!==key){S.warmKey=key;S.warmed=false;S.warmQueue=null;S.warmAt=now;}
+ if(S.warmKey!==key){S.warmKey=key;S.warmed=false;S.warmQueue=null;S.warmAt=now;S.warmSet=new Set();}
  if(S.warmed)return true;
  if(!S.warmQueue){
   // One object for each material and kind of mesh it is drawn on.
@@ -269,16 +302,18 @@ function warm(scene,key){
   visit(scene);
  }
  const saved=r.getRenderTarget();
- try{r.setRenderTarget(S.target);while(S.warmQueue.length&&performance.now()-now<4)r.compile(S.warmQueue.pop(),S.camera,scene);}
+ // Only the shaders this pass will use are waited for: others being built meanwhile (a graphics level in
+ // preparation, gfx-warm.js) are not the mirror's business and must not switch it off.
+ try{r.setRenderTarget(S.target);while(S.warmQueue.length&&performance.now()-now<4)for(const m of r.compile(S.warmQueue.pop(),S.camera,scene)){const p=r.properties.get(m).currentProgram;if(p)S.warmSet.add(p);}}
  finally{r.setRenderTarget(saved);}
- if(S.warmQueue.length||(now-S.warmAt<20000&&!r.info.programs.every(p=>p.isReady())))return false;
+ if(S.warmQueue.length||(now-S.warmAt<20000&&![...S.warmSet].every(p=>p.isReady())))return false;
  // A linked program still looks up its uniforms the first time it is used: do that here too, in slices.
- for(const p of r.info.programs){
+ for(const p of S.warmSet){
   if(S.touched.has(p))continue;
   if(performance.now()-now>4)return false;
   p.getUniforms();p.getAttributes();S.touched.add(p);
  }
- S.warmed=true;S.warmQueue=null;return true;
+ S.warmed=true;S.warmQueue=null;S.warmSet=new Set();return true;
 }
 // What the mirrored pass leaves out: rain, sparks and other point or line effects, sprites, the contact-shade
 // cards, and loose meshes too small to read in a half-resolution puddle. Looked up now and then, not per frame.
@@ -297,13 +332,21 @@ function scan(scene,now){
  visit(scene);S.hidden=list;
 }
 const drawn=e=>e.seen>=S.frame-2;
-function nearestWater(pos){
- let best=null;
- for(const e of entries.values())if(drawn(e))for(const b of e.bodies){
-  const gap=Math.max(0,Math.hypot(b.x-pos.x,b.z-pos.z)-b.r);if(gap>REFLECT.waterFar)continue;
-  S.sphere.center.set(b.x,b.y,b.z);S.sphere.radius=b.r;
-  if(S.frustum.intersectsSphere(S.sphere)&&(!best||gap<best.gap))best={y:b.y,gap};
+function nearestWater(pos,scene,now){
+ let best=null,near=0,shown=0;const gl=S.gl,ask=canQuery(gl);
+ for(const e of entries.values()){
+  const live=drawn(e);if(live&&ask)watch(scene,e);
+  for(const b of e.bodies){
+   const gap=Math.max(0,Math.hypot(b.x-pos.x,b.z-pos.z)-b.r),close=live&&gap<=REFLECT.waterFar;
+   if(b.watch)b.watch.visible=close;
+   if(b.pending&&gl.getQueryParameter(b.pending,gl.QUERY_RESULT_AVAILABLE)){if(gl.getQueryParameter(b.pending,gl.QUERY_RESULT))b.shown=now;gl.deleteQuery(b.pending);b.pending=null;}
+   if(!close)continue;near++;
+   S.sphere.center.set(b.x,b.y,b.z);S.sphere.radius=b.r;
+   if(!S.frustum.intersectsSphere(S.sphere)||(b.watch&&!waterShown(b.shown,now)))continue;
+   shown++;if(!best||gap<best.gap)best={y:b.y,gap};
+  }
  }
+ S.ponds=near?shown+' of '+near+' in sight':'';
  return best;
 }
 
@@ -326,11 +369,11 @@ export function renderReflection(scene,camera,{focus=null,terrain=null,rain=0,we
  try{
   // The road stays dry-looking for the few frames the puddle mask takes to bake, then wets from there.
   A.set(puddles()?S.wetness:0,rain,(now/1000)%3600,S.planeY);
-  camera.updateMatrixWorld();
+  camera.updateMatrixWorld();S.view=camera;
   const e=camera.matrixWorld.elements,pos=S.a.setFromMatrixPosition(camera.matrixWorld);
   S.frustum.setFromProjectionMatrix(S.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   let road=false;for(const x of entries.values())if(x.kind==='road'&&drawn(x)){road=true;break;}
-  const ground=(terrain?.height?.(focus?.x??pos.x,focus?.z??pos.z)??0)+.02,plane=choosePlane(ground,nearestWater(pos),road?S.wetness:0);
+  const ground=(terrain?.height?.(focus?.x??pos.x,focus?.z??pos.z)??0)+.02,plane=choosePlane(ground,nearestWater(pos,scene,now),road?S.wetness:0);
   // The lowest ray of the view: forward tilted down by half the field of view.
   const half=Math.tan((camera.fov??50)*Math.PI/360),lowest=-e[9]-e[5]*half;
   if(!plane||!planeInView(pos.y,plane.y,lowest)){

@@ -100,12 +100,27 @@ Set by the menu, or `?graphics=low|balanced|detail|cinematic`. `setVisualQuality
 
 Render scale never exceeds the device pixel ratio, so a 1280 x 720 window on a standard display draws 1280 x 720 at Balanced, Detail and Cinematic, and 640 x 360 at Low. Antialiasing is the canvas's own MSAA on the direct path (off on touch devices) and 2x MSAA on the HDR target in Cinematic.
 
+### Changing level
+
+A new level needs new shaders for nearly every material, and the renderer builds a shader the first time something is drawn with it. `gfx-warm.js` rehearses the change instead of freezing on it:
+
+1. The level is applied and three frames run dry: every draw of the game's scene, and anything headed for the screen, goes to `renderer.compile()` instead, which writes the shaders' source and draws nothing. The requests to build them are held back. The shadow pass's depth shaders, which `compile()` does not reach, are asked for through stand-in materials with the same cache key.
+2. The old level is applied again and drawn as usual behind a "Preparing … graphics" line, while the held builds are sent four at a time (`KHR_parallel_shader_compile` builds them off the main thread).
+3. When all are ready and each has been opened once, the new level is applied for good.
+
+If nothing needed building the new level simply stays after step 1. Without the extension, with `?gfxwarm=off`, or if the game is not drawing frames, the level is applied directly. `#scene[data-warm]` says which phase it is in and what the last change cost. It covers a change of level, not a change of district.
+
+Character texture maps follow the level too (`rig-textures.js`): 512 px at Low, 1024 px at Balanced, Detail and Cinematic, heads and hair 2048 px at Cinematic. They are scaled as the bodies load, and re-read from the model file a moment after a level that needs more.
+
 ## What adapts while you play
 
 - **Render scale.** While the player is steering, if two seconds average under 24 fps the scale drops by 0.1, down to 0.5. It is not raised again until the level is set again.
 - **City pressure.** Frames over 120 ms raise a counter, ordinary frames lower it. High pressure halves the city update budget, halves the shadow redraw rate at 4, and switches the cascades off at 8.
 - **Shadow cadence.** When the smoothed frame time stays above 17.6 ms for a second, the cascades are redrawn every second or third frame, and retried at full rate later with a back-off. This threshold assumes a 60 Hz target.
 - **Mirror cadence.** The planar reflection drops to every other frame when it costs more than 3 ms of script time, and gives its buffer back after four dry seconds.
+- **Mirror for water.** A pond claims the mirror only while an occlusion query on its own outline has found it on screen in the last 0.7 s, so water behind buildings costs one tiny draw and no second pass.
+- **Shadow casters.** Static scenery goes into the cascades as merged 80 m squares, which each cascade culls. A moving caster whose shadow cannot reach the depth where the far cascade is first read is drawn into the near one only.
+- **Probe.** Instanced scenery of 32 copies or more is drawn into the probe's faces through a stand-in holding the copies within 60 m.
 - **Sky bake.** The image-based light is re-baked only when the sky has moved enough to see, and put off during a slow frame.
 
 ## Fallbacks
@@ -121,6 +136,8 @@ Nothing optional is allowed to blank the screen.
 | Cascade shader does not compile, or `SunLight` does not load | The single shadow map |
 | Mirror shader or pass fails | Road and water keep the sky reflection they had |
 | Particles throw | The pool is disposed and the report says why |
+| No occlusion queries (WebGL 1) | A pond claims the mirror whenever its bounding sphere is in the view, as before |
+| No `KHR_parallel_shader_compile` | A level is applied at once and its shaders build as they are first drawn |
 | No Web Worker | Surface maps bake on the main thread, one per turn of the event loop; until a map arrives its shader reads a flat 1 x 1 texture |
 
 `renderer.debug.onShaderError` in `drive.js` works out which feature a failed program belongs to and fails only that one.

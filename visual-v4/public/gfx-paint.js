@@ -263,7 +263,9 @@ function patch(sh,entry){
  if(o.probe)out=out.replace('#include <lights_fragment_end>',probeSample('vCoatW')+'\n#include <lights_fragment_end>');
  sh.fragmentShader=out;
 }
-function keyFor(entry){const o=options(entry);return 'coat:'+entry.kind+(o.body?'b':'')+(o.probe?'p':'')+(o.dirt?'d':'')+(o.flakes?'f':'')+(o.beads?'w':'')+(o.peel?'o':'')+(o.see?'s':'')+(o.mirror?'m':'');}
+// Nothing spliced in (feature off): no mark either, so the material shares the shader it had before it was coated
+// and coming back down a level builds nothing.
+function keyFor(entry){const o=options(entry);if(!o.body&&!o.probe)return '';return '|coat:'+entry.kind+(o.body?'b':'')+(o.probe?'p':'')+(o.dirt?'d':'')+(o.flakes?'f':'')+(o.beads?'w':'')+(o.peel?'o':'')+(o.see?'s':'')+(o.mirror?'m':'');}
 // Glass you can see through: blended by how squarely it is looked at. The frame's alpha channel is left alone,
 // because the film chain reads it as the wet road's film (cinematic.js).
 function seeThrough(entry){
@@ -281,7 +283,7 @@ export function coat(material,kind='paint',{see=false}={}){
  // Keep whatever patch the material already had, and its place in the program cache.
  const before=material.onBeforeCompile,ownKey=material.customProgramCacheKey!==T.Material.prototype.customProgramCacheKey?material.customProgramCacheKey:null,beforeKey=before.toString();
  material.onBeforeCompile=function(sh,renderer){before.call(this,sh,renderer);try{patch(sh,entry);}catch(err){console.warn('Paint patch skipped',err);}};
- material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|'+keyFor(entry);};
+ material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+keyFor(entry);};
  material.addEventListener('dispose',()=>{coated.delete(material);});
  seeThrough(entry);material.needsUpdate=true;return material;
 }

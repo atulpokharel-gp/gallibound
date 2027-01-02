@@ -220,3 +220,14 @@ test('the crack texture: thin lines on a mostly clean field, the same whether ba
  let inner=0;for(let y=0;y<96;y++)inner+=Math.abs(whole.bytes[y*96+40]-whole.bytes[y*96+41]);
  assert.ok(jump<inner*3+600,'seam '+jump+' against '+inner+' inside');
 });
+
+test('the road-edge map marks the inside of a road by its distance to the edge and the verge outside it',async()=>{
+ const {bakeRoadField}=await import('../public/road-relief.js');
+ const {bytes,size,rect,span}=bakeRoadField([{w:8,h:'residential',p:[[-40,0],[40,0]]},{w:3,h:'pedestrian',p:[[0,-40],[0,40]]}],50,{texel:.5});
+ assert.equal(size,200);assert.equal(span,100);assert.deepEqual(rect,{minX:-50,minZ:-50,maxX:50,maxZ:50});assert.equal(bytes.length,size*size*2);
+ const at=(x,z)=>{const i=Math.floor((x-rect.minX)/span*size),j=Math.floor((z-rect.minZ)/span*size);return [bytes[(j*size+i)*2],bytes[(j*size+i)*2+1]];};
+ assert.ok(at(0,0)[0]<255,'the middle of the carriageway is road');
+ assert.equal(at(0,20)[0],255,'a footpath is not given a road surface');
+ assert.ok(at(10,3.6)[0]>at(10,0)[0]||at(10,3.6)[0]!==at(10,0)[0],'the edge reads differently from the crown');
+ assert.notEqual(at(10,4.8)[1],at(10,30)[1],'just outside the kerb is verge, far away is not');
+});

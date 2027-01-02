@@ -51,6 +51,27 @@ All four branches are merged on `aaa-upgrade` (not on `main`, not deployed). Aft
 | `aaa-paint` | Solid, metallic and pearl paint with flakes; dust, mud, chips and rain beads from real state (`gfx-paint.js`); a cube probe at the player's car (`gfx-probe.js`). | No screen-space reflections. Traffic glass is opaque. Multiplayer cars are not coated. Chips are not placed at the impact. |
 | `aaa-milestone` | `?scenario=thamel-after-rain`: ignition, a clock that runs into night, the Loom gate, the lane with shared wallet and memory, and a save that restores the car, clock, money, purchases and errand (`scenario.js`, `trip.js`, `tools/check-milestone.py`). | The Loom gate exists only in the scenario and has no collision. Entering the lane is a scene cut. Vendors have no stalls. Traffic queues behind a parked player car. |
 
+## Cycle 2 on `aaa-perf`: frame cost and hitches
+
+Cut from `aaa-upgrade`. Not merged, not deployed. Numbers and how they were taken are in [PERFORMANCE-BUDGET.md](PERFORMANCE-BUDGET.md), "Cycle 2".
+
+| Item | What changed | Where |
+| --- | --- | --- |
+| Mirror for hidden water | A pond claims the planar mirror only while an occlusion query on its own outline has seen it on screen in the last 0.7 s. Thamel on a dry day: the mirror pass (262 draw calls, 534 k triangles) is gone; from a camera that can see the pond it still runs. In mapped Asan the pond is in view from the spawn point, so the pass stays. | `gfx-reflect.js` |
+| Level switch without a freeze | A new level is applied for three frames that compile instead of drawing, its build requests are held back, the old level is drawn again behind a "Preparing … graphics" line while the builds go out four at a time, and the switch happens when they are ready. Shadow-pass depth shaders are built ahead the same way. First switch in Thamel: longest frame 13.8 s to 0.4 s (Detail), 12.9 s to 0.5 s (Cinematic), 5.1 s to 0.07 s (back to Balanced); the wait behind the notice is about 7 s. | `gfx-warm.js`, hooks in `drive.js` |
+| Fewer shaders | Leaving Detail no longer draws one frame without shadows (72 shaders were built for that one frame). A feature that is off no longer marks the shader key (`gfx-sss.js`, `gfx-paint.js`, `gfx-reflect.js`), so unchanged shaders are not built twice. | as named |
+| Character textures | 43 maps sized at load: 512 px at Low, 1024 px at Balanced, Detail and Cinematic, heads and hair 2048 px at Cinematic. Estimated GPU memory in Thamel: Low 693 to 226 MB, Balanced 685 to 333, Detail 773 to 409, Cinematic 819 to 575. | `rig-textures.js`, one hook in `visual-v3/public/rigged.js` |
+| Sun shadows | Merged scenery cut into 80 m squares; static instanced scenery (trees, roof tanks, canopies) merged into them; near casters left out of the far cascade. Shadow pass in Thamel: 255 draw calls and 1.01 M triangles to 180 and 0.42 M. | `gfx-shadows.js` |
+| Road-edge map | Baked in the road worker: 130 to 385 ms on the main thread became about 1 ms. | `gfx-road.js`, `gfx-road-worker.js`, `road-relief.js` |
+| Reflection probe | Faces draw only the copies of instanced scenery within 60 m. Triangles a face: Thamel 296 k to 74 k, the street 89 k to 24 k. Draw calls and script time per face did not change. | `gfx-probe.js` |
+| Truthful report | `blur` and `grade` report `ready: false` after Cinematic is left. | `gfx-post.js` |
+
+Shared-file edits: `drive.js` (two imports; `configureRigTextures(...)` and `createLevelWarm(...)`; `levelWarm.take(mode)` and the stop of soft shadows when leaving Detail in `setVisualQuality`; `levelWarm.frame()` in `animate()`; `levelWarm.present(camera)` in `present()`; `||levelWarm.dry` on the sky's `busy`), `cinematic.js` (one flag on the post chain's scene), `serve.mjs` (routes for `gfx-warm.js` and `rig-textures.js`), `tools/check-gfx.py` (waits for a picked level to be in force).
+
+Checks at the end of the cycle: unit tests 494 of 495 (the one known failure); `tools/check-milestone.py` 20 of 20; `tools/check-estate.py` stopped on "The AudioContext encountered an error from the audio device", which the unchanged `aaa-upgrade` build did too on the same machine at the same time, and passed with that one console message ignored.
+
+Known gaps: the first frame after a switch still takes 0.4 to 1.1 s on a loaded machine (what is in it was not separated); loading the game or entering a district directly at Detail or Cinematic still builds its shaders as it draws; the mirror costs what it did whenever water or a wet road really is in view; nothing was measured on a quiet machine, a phone or integrated graphics.
+
 Found and not fixed: building colliders intrude into Amrit Marg near (33, 25) and (77, -90); mapped districts show real business names from the map on doors (the rule is that real businesses are never for sale or hiring in the game; whether their names should show at all is the owner's call).
 
 ## Cycle 2 on `aaa-drive`: driving feel and traffic
@@ -152,10 +173,10 @@ The large missing pieces, in the order the roadmap recommends starting them:
 The next session should start with these, in this order. Each is small enough to finish and measure in one sitting.
 
 1. **Merges are done** (audit, road, paint, milestone, in that order). Re-measure the merged build on a quiet machine with `--profile`.
-2. **Stop mirroring water nobody can see.** In Thamel and mapped Asan the planar mirror runs in `water` mode on a dry day from the spawn point, redrawing about 260 draw calls and half a million triangles for a pond that is not in view. `nearestWater()` in `gfx-reflect.js` accepts any pond within 130 m whose bounding sphere touches the view frustum; it does not know that buildings hide it. It should require the water to have been drawn to the screen (a short occlusion query on the pond's own mesh, or a much shorter reach in built-up districts). This is the cheapest large win found. It was not changed in this cycle because `aaa-road` is changing wetness and puddles at the same time and may be editing the same file.
-3. **Compile shaders without blocking.** The first switch to Detail or Cinematic froze the page for 18 to 20 seconds in the measurements (under load; the number of shader programs roughly doubles). Three's `renderer.compileAsync(scene, camera)` before the switch takes effect, behind a short notice, is the first thing to try. The mirror already warms its own programs a few milliseconds at a time (`gfx-reflect.js`); the same idea applies.
-4. **Shrink the character textures.** The two bodies ship 2048 px colour, normal and roughness maps per part, about 21 MB each on the GPU once mipmapped. Resize to 1024 px at load for Low and Balanced at least, and measure memory with the overlay. The source files live in `visual-v3/public/assets/`.
-5. **Fewer shadow casters.** The cascades draw as many triangles as the scene, or more. Buildings beyond the near cascade can cast from a merged, simplified mesh.
+2. **Done in cycle 2** (see above): the mirror for hidden water, level switches without a freeze, smaller character textures, fewer shadow casters.
+3. **Find what is in the first frame after a level switch.** It is 0.4 to 1.1 s under load with no shader left to build. Candidates, none separated: the driver compiling a shader's last stage on first draw, render targets and the 4096 x 2048 shadow atlas being allocated, shadow scenery being merged again, one-off bakes (skin thickness, contact shade, the colour table).
+4. **Fewer draw calls in the scene pass and the probe.** Script time is still the limit. The scene is about 300 calls and 3,270 objects in Thamel; building cells are split by material (about 40 of a probe face's 58 to 65 calls).
+5. **Shaders when a district loads at Detail or Cinematic.** `gfx-warm.js` rehearses a change of level, not a change of world.
 6. **Add the Ultra preset** as described in the roadmap, once the three branches are merged.
 7. **Measure on a quiet machine, a phone and integrated graphics.** Three other sessions were running browsers during this audit, so times varied up to threefold between identical runs; counts are exact. Every number in the budget comes from one desktop with a discrete GPU. The budgets for Low and Balanced are unverified on the devices they exist for.
 

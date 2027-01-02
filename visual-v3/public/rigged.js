@@ -3,7 +3,10 @@ import {GLTFLoader} from '/vendor/loaders/GLTFLoader.js';
 import {clone} from '/vendor/utils/SkeletonUtils.js';
 const loader=new GLTFLoader(),paths={male:'/assets/andre_casual.glb',female:'/assets/priya_casual.glb'},templates={};
 const status={male:'loading',female:'loading',run:'loading'};
-for(let kind of Object.keys(paths)){templates[kind]=loader.loadAsync(paths[kind]).then(x=>{if(!x.animations.some(c=>c.name==='Idle')||!x.animations.some(c=>c.name==='Walk'))throw Error('Missing locomotion');status[kind]='ready';return x;}).catch(e=>{status[kind]='failed';console.warn('Local '+kind+' avatar failed:',e.message);return null;});}
+for(let kind of Object.keys(paths)){templates[kind]=loader.loadAsync(paths[kind]).then(x=>{if(!x.animations.some(c=>c.name==='Idle')||!x.animations.some(c=>c.name==='Walk'))throw Error('Missing locomotion');return x;}).then(async x=>{
+ // visual-v4 sizes the texture maps to the graphics level before anything is cloned or uploaded (rig-textures.js).
+ try{await globalThis.gbRigTextures?.prepare(x,kind,paths[kind]);}catch(e){console.warn('Avatar textures kept at file size:',e.message);}
+ status[kind]='ready';return x;}).catch(e=>{status[kind]='failed';console.warn('Local '+kind+' avatar failed:',e.message);return null;});}
 const runTemplate=loader.loadAsync('/assets/run-male.glb').then(x=>{status.run='loaded';return x;}).catch(e=>{status.run='failed';console.warn('Local run clip failed:',e.message);return null;});
 const bare=n=>n.replace(/^mixamorig[:_]?/,'').replaceAll(' ','').replaceAll('_','');
 function nodeByRig(root,name){let n=null;root.traverse(x=>{if(x.isBone&&bare(x.name)===name)n=x;});return n;}

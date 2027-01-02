@@ -62,3 +62,15 @@ test('the map is redrawn less often while frames run long, and full rate is trie
   c.frame(5000,now+=5000);assert.equal(c.every,1,'one long hitch is not a slowdown');
   assert.equal(dropping(6,600),3,'missing every sixth frame is');
 });
+
+test('a caster close to the camera is left out of the far cascade only when its shadow cannot reach where that map is read',async()=>{
+ const {nearOnly,farShadowReach,shadowCell}=await import('../public/gfx-shadows.js');
+ const noon=farShadowReach(1,.9),dusk=farShadowReach(1,.15);
+ assert.ok(noon>3&&noon<5,'high sun: the shadow lies about under the caster: '+noon);
+ assert.ok(dusk>12,'low sun: a person throws a shadow many metres long: '+dusk);
+ assert.equal(nearOnly(8,noon,31),true);
+ assert.equal(nearOnly(30,noon,31),false,'at the hand-over depth it is drawn into both');
+ assert.equal(nearOnly(20,dusk,31),false,'a long evening shadow reaches the far map from nearer by');
+ assert.equal(nearOnly(-5,noon,31),true,'behind the camera');
+ assert.equal(shadowCell(10,10),shadowCell(70,70));assert.notEqual(shadowCell(10,10),shadowCell(90,10));assert.equal(shadowCell(-1,0),'-1,0');
+});
