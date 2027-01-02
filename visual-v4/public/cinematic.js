@@ -5,6 +5,7 @@
 import {createSsao,AO_APPLY,AO} from './gfx-ao.js';
 import {createShafts} from './gfx-shafts.js';
 import {createPost,GRADE_GLSL,GRADE_FRINGE,GRADE_APPLY} from './gfx-post.js';
+import {HORIZON_GLSL} from './gfx-reflect.js';
 const VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 // Light sources keep their full value: occlusion belongs to reflected light, not to a lamp or a lit sign.
 const OCCLUDED=`
@@ -244,6 +245,12 @@ export function roadFinish(material, worldTiles=false){
    .replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     normal=normalize(mix(normal,nonPerturbedNormal,film*.93));`)
+   // Seen low, the wet road would mirror the whole sky map and turn white: see HORIZON_GLSL (gfx-reflect.js).
+   .replace('#include <lights_fragment_end>',`
+    #ifdef RE_IndirectSpecular
+    ${HORIZON_GLSL('rainFilm')}
+    #endif
+    #include <lights_fragment_end>`)
    .replace('#include <dithering_fragment>',`
     #include <dithering_fragment>
     gl_FragColor.a=1.-film*.85;`);

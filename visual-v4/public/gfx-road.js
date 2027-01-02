@@ -13,7 +13,7 @@ import {surfaceTextures} from './gfx-surface.js';
 import {setWetnessSource,reflectState,puddleRank} from './gfx-reflect.js';
 import {due} from './gfx-particles.js';
 import {kantiJunction} from './kanti-path.js';
-import {CELL,RELIEF_GLSL,crackBaker,buildRelief,roadGround,stepWater,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack,bakeRoadField} from './road-relief.js';
+import {CELL,RELIEF_GLSL,crackBaker,buildRelief,roadGround,stepWater,settleWater,wetTarget,sunAt,waterDepth,slopeRank,PUDDLE,skidStrength,createSkidBuffer,createSkidTrack,bakeRoadField} from './road-relief.js';
 
 export const ROAD={depth:.075,micro:.006,near:14,far:26,edgeReach:1.8,vergeReach:2.4,texel:.4,fieldMax:2048,crack:512,markLife:50,markLift:.055,ripples:8,rippleLife:2.2};
 const FULL=new Set(['detail','cinematic']),f=v=>v.toFixed(4);
@@ -111,6 +111,9 @@ ${wetHook(own)}}`,
 vec2 gE=texture2D(roadEdge,(gQ-roadE.xy)*roadE.zw).rg;float gEdge=sqrt(gE.r);
 // Worn against fresh: traffic polishes the tops of the grains first, so the blend follows the height.
 float gSp=texture2D(roadMicro,gQ*1.63+vec2(.3,.61)).a; // loose stones: the same speckle serves the rim and the edge
+// A hard cut through that speckle is one stone a pixel from a few metres on, and under a lamp on a wet night it
+// glittered along every kerb. The cut is as wide as a pixel sees, and the stones thin out into a band with distance.
+float gSw=clamp(fwidth(gSp)*1.5,.03,.5),gSf=1./(1.+gSw*6.),gWetK=1.-.55*smoothstep(.05,.45,roadW.x);
 float gWear=smoothstep(.4,.62,gN1.r*.6+gN2.a*.4+(roadM-.5)*.5);
 diffuseColor.rgb*=mix(vec3(.74,.76,.8),vec3(1.14,1.11,1.05),gWear);roughnessFactor*=mix(1.06,.88,gWear);
 float gIn=0.;
@@ -133,10 +136,10 @@ ${HOLE}
 // A pothole is down to the base course: paler, stony, with loose chippings round the rim.
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.066,.05)*(.45+1.1*roadM),gHole*.85)*(1.-.25*gHole)*(1.-.6*gWall);roughnessFactor=mix(roughnessFactor,1.,gHole);
 float gRim=roadC.w<0.?(1.-smoothstep(1.,1.3,length(gQ-roadC.xy)/roadC.z))*(1.-gHole):0.;
-diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.25*gRim),vec3(.17,.155,.135),gRim*step(.55,gSp)*.85);
+diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.25*gRim),vec3(.17,.155,.135)*gWetK,gRim*smoothstep(.55-gSw,.55+gSw,gSp)*gSf*.85);
 // Gravel washed to the edges, and the dust that settles there in dry weather.
-float gGr=smoothstep(.6,.95,gEdge+(gN2.a-.5)*.4)*step(.42,gSp);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.148,.128)*(.5+roadM),gGr*.8);roughnessFactor=mix(roughnessFactor,1.,gGr);
+float gGr=smoothstep(.6,.95,gEdge+(gN2.a-.5)*.4)*smoothstep(.42-gSw,.42+gSw,gSp)*gSf;
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.148,.128)*(.5+roadM)*gWetK,gGr*.8);roughnessFactor=mix(roughnessFactor,1.,gGr);
 float gDust=roadW.w*(.07+.5*smoothstep(.3,.95,gEdge*.9+(gN1.g-.5)*.8));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.168,.125),gDust);roughnessFactor=mix(roughnessFactor,1.,gDust*.6);
 ${wetHook(own)}}`,
@@ -234,14 +237,15 @@ uniform float uWet;varying float vA;varying float vSide;varying float vDist;
 void main(){float s=abs(vSide),a=vA*uWet*(1.-smoothstep(45.,75.,vDist))*(1.-smoothstep(.72,1.,s))*(.78+.22*step(.28,s));
  if(a<.004)discard;gl_FragColor=vec4(.012,.012,.013,a*.8);}`;
 
-// state(): {car, snap, driving, walk:{x,y,z}|null, place, weather:{rain,cloud}, wet, minutes}
+// state(): {car, snap, driving, walk:{x,y,z}|null, place, weather:{rain,cloud}, wet, minutes, picked}
+// picked: the rain of a weather chosen by hand, or null while the sky decides (settleWater in road-relief.js).
 // particles(): the particle system (gfx-particles.js) or null. group: where the tyre marks go; it has to stay
 // visible in every world.
 export function createRoadFx({group,quarter=null,state,particles=()=>null,query=''}){
  if(!R)return {frame(){},dispose(){}};
  const {T,gfx,renderer,tex,none,shared}=R,asked=new URLSearchParams(query).get('gfxwet'),pinned=asked!==null&&asked!==''&&Number.isFinite(Number(asked))?Math.min(1,Math.max(0,Number(asked))):null;
  let world=null,relief=null,field=null,fieldBytes=null,fieldSize=0,fieldRect=null,gridTex=null,crack=null,crackTex=null,noiseTex=null;
- let last=0,clock=0,reportAt=0,agree=null,fieldMs=0,fieldBakeMs=0,fieldWorker=false,ripple=0,rippleCount=0,failed='';
+ let last=0,clock=0,reportAt=0,begun=false,agree=null,fieldMs=0,fieldBakeMs=0,fieldWorker=false,ripple=0,rippleCount=0,failed='';
  const skid=createSkidBuffer(),tracks=[],wheels=[],walkRip={at:0,x:0,z:0},rnd=(()=>{let s=977;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};})(),Rn=(a,b)=>a+(b-a)*rnd();
  if(pinned!==null)R.water.wet=R.water.mud=pinned;
 
@@ -383,7 +387,9 @@ void main(){vec2 p=rect.xy+vU*rect.zw,g;float v=clamp((roadHeight(roadCellAt(p),
    const S=state(),rain=S.weather?.rain??0,minutes=S.minutes??720;
    survey(S);
    // One wetness for the whole game: rain fills it, sun and clear sky empty it.
-   if(pinned===null)stepWater(R.water,dt,{rain,sun:sunAt(minutes),cloud:S.weather?.cloud??0,manual:!!S.wet&&rain<=.3});
+   // The day starts as its weather has left it: soaked if it is raining, dry if it is not.
+   if(pinned===null&&!begun&&S.weather){begun=true;R.water.wet=R.water.mud=wetTarget(rain);}
+   if(pinned===null&&!settleWater(R.water,dt,{picked:S.picked??null,rain}))stepWater(R.water,dt,{rain,sun:sunAt(minutes),cloud:S.weather?.cloud??0,manual:!!S.wet&&rain<=.3});
    const wet=R.water.wet,dusty=Math.max(0,1-2.2*R.water.mud);
    shared.roadW.value.set(wet,R.water.mud,clock,dusty*dusty*(3-2*dusty));
    if(R.mirror!==mirror())refresh(); // the reflection came or went: the puddle code moves with it
