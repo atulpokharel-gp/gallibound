@@ -36,6 +36,7 @@ test('Thamel at night has passing scooters, pairs who chat then walk on, and bro
   for(const a of frame.people){
    activities.add(a.activity);
    assert.ok(Number.isFinite(a.x+a.z+a.heading+a.look));
+   if(a.life)continue; // residents with their own lives are covered by lives.test.js
    if(a.activity==='talk'){assert.ok(a.mate);talked.add(a.id);}
    if(talked.has(a.id)&&a.activity==='walk'&&a.speed>.5)resumed.add(a.id);
   }

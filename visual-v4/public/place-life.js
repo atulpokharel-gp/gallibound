@@ -4,7 +4,11 @@ import {gatesFor,circuitStop} from './road-network.js';
 import {assignResidents,residentProfile} from './residents.js';
 import {TRAFFIC_TYPES} from './traffic-sim.js';
 import {PASS,HORN,passDecision,roomRight,offsetToPass,crossingAhead} from './traffic-passing.js';
-import {stallKeepers} from './street-block.js';
+import {stallKeepers,planBlock,shopFronts} from './street-block.js';
+import {LIVES_PLACES,buildTown,createLives} from './lives.js';
+import {buildNav} from './lives-nav.js';
+import {createTalk,hub,bind} from './lives-talk.js';
+import {nearestRoadName} from './places.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const delta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -132,7 +136,7 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
  const inWay=p=>inside(p,player,.42)||(player.parked&&inside(p,player.parked,.45))||
   vehicles.some(v=>inside(p,v,.43));
  for(const a of people){
-  if(talking(a,player))continue;
+  if(talking(a,player)||a.life)continue; // a resident with a life of their own is moved by lives.js
   if(a.keeper){a.heading+=clamp(delta(a.keeper.heading,a.heading),-dt*3,dt*3);continue;} // a vendor stays at the stall
   a.wait=Math.max(0,a.wait-dt);
   const front=pose(a.route,a.s+a.dir*.74,a.dir);
@@ -198,6 +202,19 @@ export function createPlaceLife(place,boxes,terrain){
  // Vendors standing at their stalls (street-block.js): residents with the vendor's trade, so they keep their memory and talk.
  const vendorIds=[];for(let n=0;n<42&&vendorIds.length<8;n++){const id='resident-'+place.id+'-'+n;if(residentProfile(id)?.role==='vendor')vendorIds.push(id);}
  const keepers=stallKeepers(place).slice(0,vendorIds.length).map((k,i)=>({id:'stall-'+k.stall,x:k.x,z:k.z,heading:k.heading,keeper:k,profile:residentProfile(vendorIds[i]),route:{points:[{x:k.x,z:k.z,h:k.heading,s:0},{x:k.x,z:k.z,h:k.heading,s:.01}],length:.01,side:0},s:0,dir:1,speed:0,cruise:0,wait:0,travel:0,colorIndex:i*5+2,occupied:true,activity:'vend',look:0,offset:0,stuck:0,nextStop:Infinity}));
+ // Districts that opt in (lives.js): the persistent residents live their own days here, and whoever of them is near
+ // is in `people`. The rest of the crowd is passers-by with no name and nothing to remember.
+ let lives=null;
+ if(LIVES_PLACES.has(place.id)&&!hub.off){
+  const stalls=(planBlock(place)?.furn.stalls??[]).map(s=>({id:s.id,kind:s.kind,x:s.keeper.x,z:s.keeper.z,heading:s.keeper.heading,sx:s.x,sz:s.z}));
+  lives=createLives(buildTown(place,buildNav(walks,index),{stalls,shops:shopFronts(place),street:(x,z)=>nearestRoadName(place,x,z),index}),{count:hub.count});
+  hub.sim=lives;hub.talk=createTalk(lives);
+ }
+ const livesFrame=(dt,player,minutes,inView,env,initial)=>{
+  bind();hub.player=player;
+  const near=lives.frame(dt,{player,minutes,vehicles,people,index,inView,initial,time,rain:env?.rain,police:env?.police,day:env?.day});
+  people=people.filter(a=>!a.life);people.push(...near);
+ };
  function populate(player,initial,night,inView){
   function fill(routes,list,count,walking){
    if(list.length>=count)return;
@@ -245,18 +262,19 @@ export function createPlaceLife(place,boxes,terrain){
   fill(cars,vehicles,night?8:16,false);
   // A contact can work late. Add them off camera without replacing an existing walker.
   const contact=residentProfile(player.contact);
-  const missing=contact?.placeId===place.id&&!people.some(a=>a.profile===contact);
+  const missing=!lives&&contact?.placeId===place.id&&!people.some(a=>a.profile===contact);
   const count=bazaar?(night?42:36):night?10:28;
   const capacity=bazaar?42:28;
-  for(const k of keepers)if(!people.includes(k)&&distance(k,player)<140)people.push(k);
+  if(!lives)for(const k of keepers)if(!people.includes(k)&&distance(k,player)<140)people.push(k);
   fill(walks,people,missing?Math.min(capacity,Math.max(count,people.length+1)):count,true);
-  assignResidents(place.id,people,contact);
+  if(!lives)assignResidents(place.id,people,contact);
  }
  function reset(player,minutes){
   vehicles=[];people=[];refresh=1;
+  if(lives)livesFrame(0,player,minutes,()=>false,null,true);
   populate(player,true,minutes<330||minutes>=1260);
  }
- function step(dt,player,minutes,wet=false,inView=()=>false){
+ function step(dt,player,minutes,wet=false,inView=()=>false,env=null){
   dt=clamp(dt,0,.1);time+=dt;refresh-=dt;
   // The player's speed, from where they were: a car that has stopped is an obstacle to be passed, one that is moving is traffic.
   if(dt>0){const moved=seenAt?Math.hypot(player.x-seenAt.x,player.z-seenAt.z)/dt:0;playerSpeed+=(Math.min(moved,40)-playerSpeed)*Math.min(1,dt*6);seenAt={x:player.x,z:player.z};}
@@ -272,6 +290,7 @@ export function createPlaceLife(place,boxes,terrain){
    }
    populate(player,false,night,inView);
   }
+  if(lives)livesFrame(dt,player,minutes,inView,env,false);
   if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time);
   else for(const a of people){
    if(talking(a,player)||a.keeper)continue;
@@ -434,5 +453,5 @@ export function createPlaceLife(place,boxes,terrain){
   }
   return {vehicles,people,time};
  }
- return {reset,step};
+ return {reset,step,lives};
 }

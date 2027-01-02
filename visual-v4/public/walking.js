@@ -7,6 +7,7 @@ import {MicCapture,pcmToWav,base64Pcm} from '/mic-capture.js';
 import {citySchedule,dayPart,chooseVisible,zoneAt} from '/city-schedule.js';
 import {createPedestrianImpact} from '/pedestrian-impact.js';
 import {createBrawl,FIGHT,witnesses,bystanders,fallPose,FALL,JUMP,jumpArc,KNOCK,FOOT_POLICE,arrestHold} from '/street-fight.js';
+import {hub as livesHub} from '/lives-talk.js';
 import {hearsayLine,roadBeef,StreetMemory,storyTopic,tellStory,recognitionLine,comeback,playerBeef,fightCall,gossip,heckle,HECKLERS} from '/street-stories.js';
 import {createMissions,GuessGame,makePitch,approachIn,RALLIES,RALLY_ASK,APPROACHES} from '/missions.js';
 import {bond,catchUp,checkInTopic,facts,personalOffer,witnessDrive} from '/relationships.js';
@@ -108,7 +109,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  }
  function taskUi(){const running=activeTask?.status==='active',near=!falling()&&!!nearest&&nearest.enabled&&nearest.rig?.info.state==='ready'&&distance(nearest)<=CHAT_RANGE;for(const id of ['task-follow','task-wait','task-guide'])$('#'+id).disabled=!!world?.district||!near||running;$('#task-cancel').disabled=!running;$('#task-score').textContent='Exploration points: '+explorationPoints;if(activeTask){const message=(taskActor?.profile.name??'Companion')+' • '+activeTask.message;if(running&&$('#task-status').textContent!==message)$('#task-status').textContent=message;if(!running&&!taskRewarded){taskRewarded=true;taskMarker.visible=false;if(activeTask.status==='completed'&&activeTask.kind==='guide'){explorationPoints++;$('#task-score').textContent='Exploration points: '+explorationPoints;taskFeedback(activeTask.message+' +1 exploration point!',taskActor);}else taskFeedback(activeTask.message);}}}
  
- function say(now,manual=false){const a=nearest;if(conversation.actor||falling()||!a||!a.rig||a.rig.info.state!=='ready'||now-lastGreeting<6000||pending||live?.busy||mic.state!=='idle'||audio&&!audio.paused||hostileTo(a)||brawl.fighting||brawl.player.down||!a.gate.tryGreeting(distance(a),now,manual))return false;const language=preferredLanguage(a),info=meetResident(a),news=hearsayLine(info.rel,actorNames,language),text=news??(a.relationship&&(info.rel.drive||info.rel.milestone||info.rel.partner)?catchUp(a.profile.id,info.rel,street.now(),language):null)??recognitionLine(info,name,language)??localTurn(a,name,'',language,'greeting');if(news)street.save();lastGreeting=now;greetings++;showReply(a,text,now,text.length>95?12000:6500);languageUi(a,language);speak(text,language,a);return true;}
+ function say(now,manual=false){const a=nearest;if(conversation.actor||falling()||!a||!a.rig||a.rig.info.state!=='ready'||now-lastGreeting<6000||pending||live?.busy||mic.state!=='idle'||audio&&!audio.paused||hostileTo(a)||brawl.fighting||brawl.player.down||!a.gate.tryGreeting(distance(a),now,manual))return false;const language=preferredLanguage(a),info=meetResident(a),news=hearsayLine(info.rel,actorNames,language),own=a.p?.life?livesHub.talk?.greeting(a.profile.id,language):null,text=(news&&own?news+' '+own:news??own)??(a.relationship&&(info.rel.drive||info.rel.milestone||info.rel.partner)?catchUp(a.profile.id,info.rel,street.now(),language):null)??recognitionLine(info,name,language)??localTurn(a,name,'',language,'greeting');if(news)street.save();lastGreeting=now;greetings++;showReply(a,text,now,text.length>95?12000:6500);languageUi(a,language);speak(text,language,a);return true;}
  function pose(mesh,rig,p,dt,talking){restoreArms(rig);
   // Someone who was knocked down climbs back to their feet instead of snapping upright.
   let rise=null;if(mesh.userData.fall>0&&!p.fallen){mesh.userData.fall=Math.max(0,mesh.userData.fall-dt/FALL.up);rise=fallPose(mesh.userData.fall);}
@@ -123,6 +124,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
 
  // ---- Street life: fights, beef, life stories, memory and missions ----
  const brawl=createBrawl(),street=new StreetMemory(browserStorage),missions=createMissions({memory:street,getName:()=>name}),hud=createStreetHud();
+ livesHub.memory=street;livesHub.name=()=>name;livesHub.active=()=>missions.active; // residents with lives of their own (lives-talk.js) share this save
  // Venues you can walk into: rooms, counters, businesses, jobs and savings (estate.js).
  let outerWorld=null,playerHat=null,playerLook=null;
  function playerWear(kind){if(!rigPlayer||rigPlayer.info.state!=='ready')return;if(playerHat){playerHat.parent?.remove(playerHat);playerHat=null;}if(kind)try{playerHat=wearHeadwear(T,playerMesh,rigPlayer.model,kind);}catch(err){console.warn('Headwear unavailable',err);}}
@@ -405,6 +407,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  function scripted(actor,message,audioInput,language){
   if(audioInput||!actor)return null;
   heard(message);
+  if(actor.p?.life){const own=livesHub.talk?.reply(actor.profile.id,message);if(own)return own;} // what they are doing, remember, need: read from their life
   if(lastManner.sweet)street.respect(name,actor.profile.id,1);else if(lastManner.rude)street.respect(name,actor.profile.id,-2);
   if(!world?.district&&rallyOn()?.stage===0&&(RALLY_ASK.test(message)||approachIn(message))){const r=pitchTo(actor,approachIn(message)??'justice');if(r)return r.text;}
   const check=checkInTopic(message);
@@ -423,6 +426,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
  }
  function buyTea(){
   const a=nearActor();
+  if(a?.p?.life&&livesHub.talk){const r=livesHub.talk.buy(a.profile.id);if(r.text)showReply(a,r.text,performance.now(),5000);if(r.ok){brawl.heal(20);emit({type:'notice',text:'Paid रू'+r.price+' to '+a.profile.name+' · रू'+street.player(name).wallet+' left'});}return r.ok;} // the money goes to that resident
   if(!a||!['shopkeeper','vendor'].includes(a.profile.role)){emit({type:'notice',text:'Anita and Kamala sell tea. Walk up to one of them.'});return false;}
   if(brawl.player.hp>=100){showReply(a,'You look fine to me. Save your money.',performance.now(),4000);return false;}
   if(!street.pay(name,-20)){showReply(a,'No money, no tea. Go and earn some first.',performance.now(),4000);return false;}
@@ -509,6 +513,7 @@ export function createWalking(scene,obstacles,playerLayer=scene){
    hud.journal(street.known(name),actorNames,now);
   }
  }
+ livesHub.startMission=id=>{const r=missions.start(id,{place:placeId,destinations,zone:null});boardStatus=r.text;emit({type:'notice',text:r.ok?'Mission: '+r.text:r.text});refresh();return r;};livesHub.buy=()=>buyTea();
  $('#mission-drop').onclick=()=>{if(missions.drop()){boardStatus='Mission dropped.';refresh();}};
  $('#journal-forget').onclick=()=>{cancelPending();shareStreet.checked=false;resetMeetings();street.forget(name);grudges.clear();beaten.clear();boardStatus='Street history cleared for '+name+'.';refresh();};
  $('#npc-story').onclick=()=>talk('story');$('#npc-gossip').onclick=()=>talk('gossip');$('#npc-guess').onclick=()=>guessStart();$('#npc-tea').onclick=()=>buyTea();

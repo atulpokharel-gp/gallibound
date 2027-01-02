@@ -650,6 +650,7 @@ let walking=null,walkingPending=false,cityLoading=false,cityReady=false,cityProm
   const t=placeMode.terrain,d=vehicleDimensions(carState);
   const carBody={x:carState.position.x,z:carState.position.z,width:d.width,length:d.length,heading:yawFrom(carState.rotation)};
   const body=onFoot?{x:viewer.x,z:viewer.z,width:.6,length:.6,heading:viewer.heading,parked:carBody,contact:viewer.contact}:carBody;
+  placeMode.env={rain:weatherFx?.cur.rain,police:law.units,day:weatherDay}; // for the residents' lives (lives.js)
   const frame=placeMode.frame(dt,body,surface==='wet',cityBudget+2,visualMode==='low');
   if(onFoot){
    walking.setTraffic([...frame.vehicles,...law.units].map(toWalkObstacle),[currentVehicle()],frame.people);

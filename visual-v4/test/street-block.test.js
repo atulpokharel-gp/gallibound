@@ -135,18 +135,29 @@ test('windows and shopfronts keep inside their wall and never overlap; what stic
  assert.ok(Math.hypot(plan.loom.x+plan.loom.nx*.8-gate.x,plan.loom.z+plan.loom.nz*.8-gate.z)<gate.reach,'the ring before the door is outside the reach of the gate');
 });
 
-test('stall keepers are residents with the vendor trade who stay at their stalls; switching the block off removes them',()=>{
+test('stall keepers are residents with the vendor trade who keep their stalls through a dry morning; switching the block off removes them',()=>{
  const place=thamel(),spawn=SCENARIOS['thamel-after-rain'].spawn,boxes=[...buildColliders(place).boxes,...blockColliders(place)];
- const life=createPlaceLife(place,boxes,null),player={x:spawn.x,z:spawn.z,heading:0};
- life.reset(player,720);let frame=life.step(.05,player,720);
- const keepers=frame.people.filter(a=>a.keeper);
- assert.equal(keepers.length,3);
- assert.ok(keepers.every(k=>k.profile?.role==='vendor'&&/^resident-kathmandu-thamel-\d+$/.test(k.profile.id)));
- assert.equal(new Set(frame.people.map(a=>a.profile.id)).size,frame.people.length,'two people share one identity');
- const at=keepers.map(k=>[k.x,k.z]);
- for(let i=0;i<200;i++)frame=life.step(.05,player,720);
- frame.people.filter(a=>a.keeper).forEach((k,i)=>assert.deepEqual([k.x,k.z],at[i]));
- assert.deepEqual(stallKeepers(place).map(k=>[k.x,k.z]).sort(),at.sort());
+ const life=createPlaceLife(place,boxes,null),dry={rain:0};void spawn;
+ // Each stall belongs to one resident, whose day (lives.js) brings them to it: they are not fixtures any more.
+ const owners=life.lives.residents.filter(r=>r.life.work?.kind==='stall');
+ assert.deepEqual(owners.map(r=>r.life.trade).sort(),['fruit','tea','veg']);
+ assert.ok(owners.every(r=>r.life.profile.role==='vendor'&&/^resident-kathmandu-thamel-\d+$/.test(r.id)));
+ const spots=stallKeepers(place),seen=new Map();
+ let clock=600;
+ for(const near of spots){
+  const at={x:near.x+5,z:near.z+5,heading:0};life.reset(at,clock);
+  for(let i=0;i<400;i++){
+   const frame=life.step(.05,at,clock+=.05*.45,false,()=>false,dry),named=frame.people.filter(a=>a.profile);
+   assert.equal(new Set(named.map(a=>a.profile.id)).size,named.length,'two people share one identity');
+   for(const k of frame.people.filter(a=>a.activity==='vend')){
+    const spot=spots.find(s=>Math.hypot(s.x-k.x,s.z-k.z)<.35);
+    assert.ok(spot,k.profile.name+' sells away from any stall');
+    assert.equal(seen.get(spot.stall)??k.profile.id,k.profile.id,'one stall, one keeper');seen.set(spot.stall,k.profile.id);
+   }
+  }
+ }
+ assert.ok(seen.size>=2,'keepers were at '+seen.size+' of the three stalls during a dry morning');
+ assert.ok([...seen.values()].every(id=>owners.some(r=>r.id===id)));
  blockSwitch.on=false;
  try{const bare=load('kathmandu-thamel');assert.equal(planBlock(bare),null);assert.deepEqual(blockColliders(bare),[]);assert.deepEqual(stallKeepers(bare),[]);}
  finally{blockSwitch.on=true;}

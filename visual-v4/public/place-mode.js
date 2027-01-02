@@ -7,6 +7,7 @@ import {loadMaterialSet,buildPlaceWorld} from '/place-world.js';
 
 import {kantiJunction} from './kanti-path.js';
 import {createPlaceLife} from './place-life.js';
+import './lives-view.js'; // the panel for residents who have lives of their own (lives.js); it shows itself when one is near
 import {gatesFor,gatePosts,circuitStop} from './road-network.js';
 import {VILLAGE,createVillage,villageElevation} from './pipal-danda.js';
 import {createTerrain} from './place-terrain.js';
@@ -159,7 +160,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     sphere.center.set(p.x,(terrain?.height(p.x,p.z)??0)+1,p.z);
     return frustum.intersectsSphere(sphere);
    };
-   const frame=state.frame=life.step(dt,player,minutes,wet,inView);
+   const frame=state.frame=life.step(dt,player,minutes,wet,inView,api.env);
    root.userData.blockFrame?.(dt,player,frame); // birds and dogs of the detailed block
    pedestrians.group.visible=true;
    const crowd=state.place.id==='kathmandu-thamel'&&budget>4?budget+4:budget;
@@ -167,6 +168,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    return frame;
   },
   roadName(x,z){return state?nearestRoadName(state.place,x,z):'';},
+  env:null, // rain, police and the day count, set by drive.js for the residents' lives
   get mapActors(){const frame=state?.frame;return frame?[...frame.vehicles,...frame.people]:[];}
  };
  return api;
