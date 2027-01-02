@@ -25,6 +25,7 @@ import {FrameProfiler} from '/frame-profiler.js';
 import {createProfiler} from '/gfx-profiler.js';
 import {createLevelWarm,createWarmNotice} from '/gfx-warm.js';
 import {configureRigTextures} from '/rig-textures.js';
+import {createPeople,peopleHub} from '/people.js';
 import {VehicleAudio,createGameRecorder} from '/drive-audio.js';
 import * as T from '/vendor/three.module.js';
 import {GLTFLoader} from '/vendor/loaders/GLTFLoader.js';
@@ -61,6 +62,8 @@ saveClip.onclick=async()=>{saveClip.disabled=true;try{const result=await recorde
 const camera=new T.PerspectiveCamera(52,innerWidth/innerHeight,.1,220);const hemi=new T.HemisphereLight(0xc8e1f5,0x89745e,1.55);scene.add(hemi);const sunlight=new T.DirectionalLight(0xffce8a,2.8);sunlight.position.set(-24,26,13);scene.add(sunlight,sunlight.target);sunlight.shadow.mapSize.set(1024,1024);Object.assign(sunlight.shadow.camera,{left:-34,right:34,top:34,bottom:-34,near:.5,far:135});sunlight.shadow.camera.updateProjectionMatrix();sunlight.shadow.bias=-.00016;sunlight.shadow.normalBias=.025;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
 // Skin, leaves and awnings let light through (gfx-sss.js). It finds them by mesh and material name.
 const scatterFx=baseline?null:createScatter(T,{gfx,scene,sunlight,renderer,probe:new URLSearchParams(location.search).get('gfxsss')});
+// How people look and move (people.js). place-mode.js and walking.js find it through peopleHub.
+const peopleFx=baseline?null:createPeople({T,gfx,renderer});let peopleHits=0;if(peopleFx){peopleHub.fx=peopleFx;scene.add(peopleFx.group);globalThis.gbPeople=peopleFx;}
 let seed=757;function r(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
 function texture(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');paint(g,w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
 let sky=texture(1024,512,(g,w,h)=>{let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#6292b4');gr.addColorStop(.45,'#dbe6db');gr.addColorStop(.53,'#f2cfa9');gr.addColorStop(.60,'#afa197');gr.addColorStop(1,'#555d5a');g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#ffe6af';g.beginPath();g.arc(w*.33,h*.38,33,0,Math.PI*2);g.fill();for(let layer=0;layer<2;layer++){g.fillStyle=layer===0?'#b1a99b':'#9c9c8b';g.beginPath();g.moveTo(0,h*.55);for(let x=0;x<=w;x+=8){let ridge=Math.sin(x*.018+layer*6)*.6+Math.sin(x*.039+layer)*.3+Math.sin(x*.07)*.1;g.lineTo(x,h*(.50+layer*.013)-ridge*15);}g.lineTo(w,h*.60);g.lineTo(0,h*.60);g.closePath();g.fill();}});sky.mapping=T.EquirectangularReflectionMapping;scene.background=sky;scene.environment=sky;scene.environmentIntensity=.60;
@@ -318,7 +321,7 @@ function flatten(root,exclude=new Set(),matrixBase=new T.Matrix4()){const map=ne
 async function loadCar(preset='sedan'){
  const alternate=preset!=='sedan',file=alternate?'/assets/kenney-'+preset+'.glb':'/assets/car.glb',gltf=await new GLTFLoader().loadAsync(file);
  const root=gltf.scene,cabinSources=[];if(!alternate)root.traverse(o=>{if(!o.isMesh)return;
- if(/^(InteriorCage|InteriorDashMid|InteriorDashSides|InteriorFloor|InteriorMid|InteriorPillar|InteriorSeatsColor[12]|InteriorSeatsFrame[12])$/.test(o.name)){cabinSources.push(o);return;}
+ if(/^(InteriorCage|InteriorDashMid|InteriorDashSides|InteriorFloor|InteriorMid|InteriorPillar|InteriorSeatsColor[12]|InteriorSeatsFrame[12]|InteriorSteeringWheel0[12])$/.test(o.name)){cabinSources.push(o);return;}
  if(/^(Interior|Engine|Axles|BodyWindshieldWipers|BodyHoodInterior|BodyHoodUnder)|BrakePad|BrakeDisc/.test(o.name))o.visible=false;});root.updateMatrixWorld(true);const bb=new T.Box3().setFromObject(root),size=bb.getSize(new T.Vector3()),center=bb.getCenter(new T.Vector3()),scl=4.0/size.z;
  const axleNames=alternate?['wheel-front-left','wheel-front-right','wheel-back-left','wheel-back-right']:['WheelFrontL','WheelFrontR','WheelRearL','WheelRearR'];
  const sourceW=axleNames.map(n=>root.getObjectByName(n));if(sourceW.some(x=>!x))throw Error('Wheel geometry missing');
@@ -370,7 +373,7 @@ function endDoorTransition(completed){const t=doorTransition;if(!t)return;doorTr
 function renderDoorTransition(now){
  const t=doorTransition;if(!t)return;if(document.hidden){endDoorTransition(false);return;}
  const dt=Math.min(.16,Math.max(0,(now-t.last)/1000));t.last=now;t.elapsed+=dt;const f=doorStateTools.sampleDoorMotion(t.motion,t.elapsed);t.frame=f;
- if(t.driver)walking.previewAlightedDriver(t.driver,f,dt);else walking.previewPlayer(f,dt);
+ if(t.driver)walking.previewAlightedDriver(t.driver,f,dt);else{walking.previewPlayer(f,dt);if(f.occupied&&t.vehicle.id===currentVehicleId&&currentArt==='glb'&&currentPreset==='sedan')walking.rideAlong?.(car,0,dt);}
  applyAuthoredDoor(t.vehicle.id);updateTrafficArt(t.vehicle);
  const v=t.vehicle,h=v.heading,c=Math.cos(h),s=Math.sin(h),side=t.motion.side;const y=walkWorld.height(v.x,v.z);
  desired.set(v.x+side*c*4.2-s*3.5,y+2.2,v.z-side*s*4.2-c*3.5);
@@ -841,7 +844,7 @@ if(!baseline&&new URLSearchParams(location.search).get('rigtex')!=='full')config
 // A new graphics level is rehearsed and its shaders built in the background before it is shown (gfx-warm.js).
 const levelWarm=createLevelWarm({T,renderer,scene,camera,enabled:new URLSearchParams(location.search).get('gfxwarm')!=='off',level:()=>gfx.level,apply:mode=>{$('#visual-quality').value=mode;setVisualQuality(mode);},notice:createWarmNotice({status:$('#visual-status'),names:{low:'Low',balanced:'Balanced',detail:'Detail',cinematic:'Cinematic'}}),report:info=>{$('#scene').dataset.warm=JSON.stringify(info);}});
 const prof=createProfiler({renderer,scene,camera,target:$('#scene'),query:location.search,frameProfiler:profiler,counts:()=>placeMode?.active?{npcs:placeMode.people.length,vehicles:placeMode.vehicles.length+law.units.length,district:placeMode.place.id,level:gfx.level}:{npcs:popInfo?.enabled??walking?.people().length??0,npcsShown:popInfo?.visible,vehicles:(trafficFrame?.vehicles?.length??0)+parkedVehicles().length+law.units.length,district:'asan-street',level:gfx.level}});
-function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);levelWarm.present(camera);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}roadFx?.frame();renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});if(snap&&carLoaded)paintFrame(scene,camera,{car:currentArt==='glb'?car:null,id:currentVehicleId,speed:snap.speedMps??0,position:snap.position,condition:snap.damage?.condition??100,rain:weatherFx?.cur.rain??0,terrain:placeMode?.terrain,roads:placeMode?.active?placeMode.place?.roads:null,hide:[currentArt==='glb'?car:vehicleArt],hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks,lens:lensHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
+function present(){scatterFx?.frame();lightStreet(walking?.active?walking.map():car.position);levelWarm.present(camera);if(gfxCam.length===6&&!gfxCam.some(isNaN)){camera.position.set(look.x+gfxCam[0],look.y+gfxCam[1],look.z+gfxCam[2]);camera.lookAt(look.x+gfxCam[3],look.y+gfxCam[4],look.z+gfxCam[5]);}if(peopleFx){const hits=snap?.damage?.impactCount??0;if(hits>peopleHits||driverAids?.switches.horn&&!walking?.active)peopleFx.event(hits>peopleHits?'crash':'horn',car.position.x,car.position.z);peopleHits=hits;peopleFx.weather(weatherFx?.cur.rain??0);peopleFx.frame(camera);}roadFx?.frame();renderReflection(scene,camera,{focus:look,terrain:placeMode?.terrain,rain:weatherFx?.cur.rain??0,wet:surface==='wet',hdr:cinematicOn});if(snap&&carLoaded)paintFrame(scene,camera,{car:currentArt==='glb'?car:null,id:currentVehicleId,speed:snap.speedMps??0,position:snap.position,condition:snap.damage?.condition??100,rain:weatherFx?.cur.rain??0,terrain:placeMode?.terrain,roads:placeMode?.active?placeMode.place?.roads:null,hide:[currentArt==='glb'?car:vehicleArt],hdr:cinematicOn});particles?.frame();if(cinematicOn){cinematic??=createCinematic(T,renderer,{ao:aoHooks,shafts:shaftHooks,post:postHooks,lens:lensHooks});if(cinematic.render(scene,camera,surface==='wet'))return;cinematicOn=false;syncAo();$('#visual-status').textContent='Cinematic finish is not supported by this graphics card · using Detail';return;}renderer.render(scene,camera);}
 function setVisualQuality(mode){if(doorTransition)return;if(levelWarm.take(mode))return;cinematicOn=mode==='cinematic';if(cinematicOn)mode='detail';else if(cinematic){cinematic.dispose();renderer.setRenderTarget(null);}visualMode=['low','balanced','detail'].includes(mode)?mode:'balanced';gfx.setLevel(cinematicOn?'cinematic':visualMode);syncAo();quality=visualMode==='low'?.50:visualMode==='detail'?1.25:1;const cap=visualMode==='detail'?1920:1600,capH=visualMode==='detail'?1080:900;renderer.setPixelRatio(Math.min(quality,devicePixelRatio,cap/innerWidth,capH/innerHeight));renderer.setSize(innerWidth,innerHeight);if(visualMode!=='detail'&&softOn){softShadows.frame({want:false});softOn=false;}renderer.shadowMap.enabled=visualMode==='detail';sunlight.castShadow=renderer.shadowMap.enabled&&!softOn;renderer.shadowMap.needsUpdate=true;shadowZ=Infinity;$('#visual-status').textContent=cinematicOn?'Cinematic · HDR, contact shading, wet reflections':visualMode==='detail'?'Detail · adaptive sun shadows':visualMode==='low'?'PBR low · lower render resolution':'Balanced · HDR sky and adaptive shadows';focusGame();}
  $('#visual-quality').onchange=e=>setVisualQuality(e.target.value);
  let shadowSlot=-1,shadowRoom;
@@ -910,7 +913,7 @@ function setVisualQuality(mode){if(doorTransition)return;if(levelWarm.take(mode)
   if(brakeLight)brakeLight.emissiveIntensity=snap.handling.brakePressure>.05?3.6:.16+.45*lampLevel;
   if(headLight)headLight.emissiveIntensity=.18+2.2*(driverAids?driverAids.lamps(lampLevel,false):lampLevel);
  }
- car.visible=currentArt==='glb'&&!cockpitActive();
+ car.visible=currentArt==='glb'&&!cockpitActive();walking?.rideAlong?.(car.visible&&currentPreset==='sedan'?car:null,rendered.wheels[0]?.steering??0,dt);
  updateTrafficArt(p,rendered,cockpitActive());updateSmoke(dt,snap);const terrain=placeMode?.terrain;
  if(terrain){
   shadow.position.set(p.x,terrain.height(p.x,p.z)+.065,p.z);
@@ -1049,7 +1052,7 @@ function weatherStep(dt,now){if(!weatherFx)return;if(lastClockSeen>=0&&clockMinu
  // The photographed backdrop dims and blurs under cloud; the sky system paints its own.
  if(!skyLit){scene.backgroundIntensity=skyLevel*(1-.58*cur.cloud);scene.backgroundBlurriness=.015+.32*cur.cloud;}
  if(now-weatherLabelAt>500){weatherLabelAt=now;$('#weather').textContent=weatherMod.label(clockMinutes/60,cur);}}
-async function placeController(){if(placeMode)return placeMode;const mod=await import('/place-mode.js');placeMode=mod.createPlaceMode({scene,renderer,camera,keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup,stopLayer]),obstacles,respawn:respawnVehicle,getClock:()=>clockMinutes});return placeMode;}
+async function placeController(){if(placeMode)return placeMode;const mod=await import('/place-mode.js');placeMode=mod.createPlaceMode({scene,renderer,camera,keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup,stopLayer,peopleFx?.group]),obstacles,respawn:respawnVehicle,getClock:()=>clockMinutes});return placeMode;}
 async function choosePlace(id,opts={}){
  const select=$('#place'),status=$('#place-status'),respawn=$('#place-respawn'),credit=$('#osm-credit');
  if(placeMode?.busy||doorTransition||walkingPending||walking?.active||changingPreset||!sim){showActionFeedback('Finish the current action first.');select.value=placeMode?.active?placeMode.place.id:'street';return false;}

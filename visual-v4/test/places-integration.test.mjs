@@ -52,7 +52,11 @@ test('drive.js wiring: places hooks present, shared navigation for street and ma
  assert.ok(src.includes('walking.setTraffic([...frame.vehicles,...law.units].map(toWalkObstacle),[currentVehicle()],frame.people)'));
  assert.match(src,/async function toggleAuto\(\)\{\r?\n if\(placeMode\?\.active\)/);
  assert.match(src,/function cityFrame\([^)]*\)\{cityTime\(clockMinutes\+dt\*\.45\);if\(placeMode\?\.active\)/);
- assert.ok(src.includes('keep:new Set([car,shadow,sunlight.target,vehicleArt,mpGroup,wxGroup,stopLayer])'));
+ // Everything a mapped district must not hide when it puts the street away: these layers, whatever else joins them.
+ const keep=/createPlaceMode\(\{[^}]*keep:new Set\(\[([^\]]*)\]\)/.exec(src)?.[1].split(',')??[];
+ for(const layer of ['car','shadow','sunlight.target','vehicleArt','mpGroup','wxGroup','stopLayer','peopleFx?.group'])assert.ok(keep.includes(layer),layer);
+ // Without people effects that last entry is undefined, which no object in the scene is: the rest are still kept.
+ const mode=readFileSync(new URL('public/place-mode.js',root),'utf8');assert.ok(mode.includes('for(const o of [...scene.children]){if(!o.isLight&&!keep.has(o)&&o.visible)'));assert.equal((mode.match(/\bkeep\b/g)||[]).length,2);
  assert.ok(src.includes('createTrafficRenderer(streetActors,22,vehicleArt)'));
  const html=readFileSync(new URL('public/index.html',root),'utf8');assert.match(html,/id="place-respawn"/);
 });

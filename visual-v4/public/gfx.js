@@ -25,6 +25,8 @@ export const FEATURES={
  haze:     {level:'cinematic',label:'Heat haze'},
  dof:      {level:'cinematic',label:'Depth of field'},
  adapt:    {level:'cinematic',label:'Eye adaptation'},
+ people:   {level:'low',      label:'People: looks and movement'},
+ alive:    {level:'detail',   label:'People nearby: faces and footing'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

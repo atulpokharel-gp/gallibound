@@ -14,6 +14,9 @@ import {applyLandmarks,landmarkBoxes,mergeLandmarks} from './place-landmarks.js'
 import {buildLandmarks} from './landmark-models.js';
 import {stylePerson,makePack,headwearFor,wearHeadwear} from './street-wardrobe.js';
 import {attachRigged} from '/rigged.js';
+import {peopleHub} from '/people.js';
+import {appearanceFor} from './residents.js';
+import {roadGround} from './road-relief.js';
 import {aoMode} from '/gfx-ao.js';
 
 // Reuse a small set of rigged models across places. Their geometry is shared with Asan.
@@ -41,32 +44,39 @@ function pedestrianView(){
  }
  function update(people,player,terrain,dt,budget,inView){
   const distance=a=>Math.hypot(a.x-player.x,a.z-player.z);
-  const visible=people.filter(a=>distance(a)<42&&(!a.activity||distance(a)<5||inView(a))).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
+  const visible=people.filter(a=>distance(a)<42&&(!a.activity||a.fallen||distance(a)<5||inView(a))).sort((a,b)=>!!b.fallen-!!a.fallen||distance(a)-distance(b)).slice(0,budget);
   const wanted=new Set(visible);
   for(const slot of slots){
-   if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor=null;}
+   if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor.fallen=false;slot.actor=null;}
   }
   for(const a of visible)if(!a.view)bind(a);
   let ready=0,shaded=0;const contact=aoMode()==='contact';
+  // Looks, movement and reactions (people.js); without it, everything below runs as it always has.
+  const fx=peopleHub.fx?.on()?peopleHub.fx:null,onFoot=!!player.parked,ground=terrain?(x,z)=>terrain.height(x,z)+roadGround.height(x,z):null;
+  fx?.car(onFoot?null:player,dt);
   slots.forEach(slot=>{
    const {mesh,rig}=slot,a=slot.actor;
    mesh.visible=!!a;if(!a)return;
+   peopleHub.fx?.track(a.id,mesh,rig);
    mesh.position.set(a.x,(terrain?.height(a.x,a.z)??0)+.04,a.z);
    mesh.rotation.y=a.heading;
    if(rig.info.state==='ready'){
     const id=a.profile?.id??a.id;
     if(slot.id!==id){
-     const look=stylePerson(mesh,rig.model,id);
+     const mine=fx?.dress(rig,mesh,id,a.profile),look=mine?{...appearanceFor(id),pack:mine.pack||appearanceFor(id).pack&&!mine.pieces.some(x=>/shawl|pallu|dupatta|bun|braid/.test(x.piece))}:stylePerson(mesh,rig.model,id);
+     if(mine&&slot.pack.parent===mesh){mesh.updateWorldMatrix(true,true);fx.person(rig)?.bones.Spine2?.attach(slot.pack);}   // on the back, so it bends with it
      slot.look=0;slot.pack.visible=look.pack;
      slot.pack.userData.trim.color.setHex(look.trim);
      if(slot.hat)slot.hat.visible=false;
-     const type=headwearFor(a.profile);
+     const type=mine?(mine.kind==='female'?null:mine.hat??headwearFor(a.profile)):headwearFor(a.profile);   // a woman's hair and bun are her headwear
      if(type&&!slot.hats.has(type))slot.hats.set(type,wearHeadwear(T,mesh,rig.model,type));
      slot.hat=slot.hats.get(type);
      if(slot.hat)slot.hat.visible=true;
      if(!slot.head)rig.model.traverse(o=>{if(o.isBone&&/Head$/i.test(o.name))slot.head=o;});
      slot.id=id;
     }
+    const near=onFoot&&distance(a)<3.6;
+    if(fx?.animate(rig,mesh,{heading:a.heading,speed:a.speed,talk:a.engaged||a.activity==='talk',activity:a.activity,lookYaw:a.look,look:near?{x:player.x,y:mesh.position.y+1.52,z:player.z}:null,ground,groundY:mesh.position.y,reacts:!onFoot,actor:a},dt)){ready++;if(contact&&shaded<BLOBS){spot.position.set(mesh.position.x,mesh.position.y-.028,mesh.position.z);spot.updateMatrix();blobs.setMatrixAt(shaded++,spot.matrix);}return;}
     if(slot.head&&slot.pose)slot.head.quaternion.copy(slot.pose);
     rig.update(dt,a.speed,a.engaged||a.activity==='talk');
     if(slot.head){
@@ -161,6 +171,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    };
    const frame=state.frame=life.step(dt,player,minutes,wet,inView);
    root.userData.blockFrame?.(dt,player,frame); // birds and dogs of the detailed block
+   if(peopleHub.fx)for(const v of frame.vehicles)if(v.honk&&frame.time-v.honk<.12)peopleHub.fx.event('horn',v.x,v.z); // people flinch at a horn
    pedestrians.group.visible=true;
    const crowd=state.place.id==='kathmandu-thamel'&&budget>4?budget+4:budget;
    frame.ready=pedestrians.update(frame.people,player,terrain,dt,crowd,inView);

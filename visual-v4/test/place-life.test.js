@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createPlaceLife,buildRoutes,bazaarWalkers} from '../public/place-life.js';
+import {createPlaceLife,buildRoutes,bazaarWalkers,carStrip} from '../public/place-life.js';
 import {circuitStop} from '../public/road-network.js';
 import {createTerrain,drape} from '../public/place-terrain.js';
 import {pickSpawns,buildColliders} from '../public/places.js';
@@ -55,6 +55,22 @@ test('a rider interrupts browsing and the walker only steps aside with clearance
   step([]);assert.equal(a.activity,'walk');
   if(clear)assert.ok(a.z>10);
  }
+});
+
+test('walkers do not step in front of the player\'s moving car, and leave its path when they are in it',()=>{
+ const open={clearance:()=>5},route=(x0,z0,x1,z1)=>{const h=Math.atan2(x1-x0,z1-z0),L=Math.hypot(x1-x0,z1-z0);return {length:L,side:0,points:[{x:x0,z:z0,h,s:0},{x:x1,z:z1,h,s:L}]};};
+ const walker=(r,s)=>({id:'w',route:r,s,dir:1,x:r.points[0].x+Math.sin(r.points[0].h)*s,z:r.points[0].z+Math.cos(r.points[0].h)*s,heading:r.points[0].h,speed:0,cruise:1.3,wait:0,stuck:0,offset:0,browseUntil:0,chatUntil:0,nextStop:1e9});
+ for(const kmh of [12,20,30])for(const back of [1,-1])for(const r of [route(-6,20,6,20),route(6,20,-6,20),route(.7,0,.7,40)])for(let s=0;s<=10;s+=.5){
+  const a=walker(r,s),v=kmh/3.6*back,car={x:0,z:20-v*3.2,heading:0,width:1.9,length:4.5};
+  const gap=(a.z-car.z)*back-2.25;if(Math.abs(a.x)<1.3&&gap>-5&&gap<Math.abs(v)*.7)continue; // already under the car, or no time for anyone to move
+  for(let i=0;i<800;i++){
+   car.z+=v/50;bazaarWalkers([a],[],car,open,.02,i*.02,v);
+   assert.ok(Math.abs(a.x-car.x)>.95+.28||Math.abs(a.z-car.z)>2.25+.28,`hit at ${kmh} km/h, way ${back}, start ${s}, route ${r.points[0].x}`);
+  }
+  assert.ok(Math.hypot(a.dodge.x,a.dodge.z)<.01,'back on their own line once the car is by');
+ }
+ assert.equal(carStrip({x:0,z:8},{x:0,z:0,heading:0},0,.5).in,false,'a standing car threatens nobody');
+ assert.equal(carStrip({x:0,z:8},{x:0,z:0,heading:0,parked:{}},5,.5).in,false,'nor does a player on foot');
 });
 
 test('every place has moving local traffic and walkers, clear of the player on entry and respawn',()=>{

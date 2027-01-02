@@ -127,11 +127,38 @@ export function touching(a,b,margin=0){
 
 // Thamel's shops stay busy after dark. A short conversation is interrupted
 // by approaching traffic, and the two people then resume their own walk.
-export function bazaarWalkers(people,vehicles,player,index,dt,time){
+// The strip the player's moving car is about to cover, `m` metres wider on each side: about 2.8 s of driving.
+// (ox,oz) points straight out of it, to the nearer side. speed is negative in reverse.
+export function carStrip(q,car,speed,m){
+ if(car.parked||Math.abs(speed)<.6)return {in:false,off:0,ox:0,oz:0};
+ const h=car.heading??0,c=Math.cos(h),s=Math.sin(h),x=q.x-car.x,z=q.z-car.z;
+ const ahead=(x*s+z*c)*Math.sign(speed),lat=x*c-z*s,off=Math.abs(lat),way=Math.sign(lat)||1;
+ return {in:ahead>-3&&ahead<(car.length??4.5)/2+3+Math.abs(speed)*2.8&&off<(car.width??1.9)/2+m,off,ox:c*way,oz:-s*way};
+}
+// Walkers mind the player's car: nobody steps in front of it, and whoever is in its way gets out to the nearer
+// side if there is room. `dodge` is how far they stand from their route, given back once the car is by.
+// Returns true while the walker should not walk on along the route.
+export function mindCar(a,front,car,speed,dt,free){
+ const now=carStrip(a,car,speed,.45),d=a.dodge??={x:0,z:0};
+ if(now.in){
+  const q={x:a.x+now.ox*dt*2.4,z:a.z+now.oz*dt*2.4};
+  if(free(q)){d.x+=q.x-a.x;d.z+=q.z-a.z;}
+  return true;
+ }
+ const size=Math.hypot(d.x,d.z);
+ if(size>0){
+  const k=Math.max(0,1-dt*1.1/size),q={x:a.x-d.x*(1-k),z:a.z-d.z*(1-k)};
+  if(!carStrip(q,car,speed,.7).in){d.x*=k;d.z*=k;}else return true;
+ }
+ return carStrip(front,car,speed,.7).in;
+}
+
+export function bazaarWalkers(people,vehicles,player,index,dt,time,playerSpeed=0){
  const moving=vehicles.filter(v=>v.speed>.25);
  const inWay=p=>inside(p,player,.42)||(player.parked&&inside(p,player.parked,.45))||
   vehicles.some(v=>inside(p,v,.43));
  for(const a of people){
+  if(a.fallen){a.speed=0;continue;} // knocked over (people.js): down until they are back on their feet
   if(talking(a,player))continue;
   if(a.keeper){a.heading+=clamp(delta(a.keeper.heading,a.heading),-dt*3,dt*3);continue;} // a vendor stays at the stall
   a.wait=Math.max(0,a.wait-dt);
@@ -141,12 +168,14 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
    const ahead=x*s+z*c;
    return ahead>0&&ahead<v.length*.5+1.5+v.speed*1.3&&Math.abs(x*c-z*s)<v.width*.5+1.05;
   });
-  const blocked=inWay(front);
+  const clear=q=>!inWay(q)&&index.clearance(q.x,q.z,1)>.32&&!people.some(b=>b!==a&&distance(q,b)<.42&&distance(q,b)<distance(a,b));
+  const minding=mindCar(a,front,player,playerSpeed,dt,clear);
+  const blocked=minding||inWay(front);
   const other=people.find(b=>b!==a&&distance(front,b)<.64);
   const mate=a.mate&&people.find(b=>b.id===a.mate);
   const edge=a.s+a.dir*.15;
   if((edge<0||edge>a.route.length)&&!a.wait){a.dir*=-1;a.wait=.65;}
-  a.stuck=blocked||other?a.stuck+dt:0;
+  a.stuck=(blocked&&!minding)||other?a.stuck+dt:0;
   if(a.stuck>1.7&&!a.wait&&(!other||a.id>other.id)){
    a.dir*=-1;a.wait=.45;a.stuck=0;
   }
@@ -175,7 +204,7 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
   // A small step towards the shopfront keeps the centre lane free for bikes.
   const side=a.route.side*(rider ? .42 : 0);
   const offset=a.offset+clamp(side-a.offset,-dt*.9,dt*.9);
-  const q={x:p.x+Math.cos(p.heading)*offset*a.dir,z:p.z-Math.sin(p.heading)*offset*a.dir};
+  const q={x:p.x+Math.cos(p.heading)*offset*a.dir+a.dodge.x,z:p.z-Math.sin(p.heading)*offset*a.dir+a.dodge.z};
   if(!inWay(q)&&index.clearance(q.x,q.z,1)>.32&&!people.some(b=>b!==a&&distance(q,b)<.53)){
    a.x=q.x;a.z=q.z;a.offset=offset;a.s=next;
   }else a.speed=0;
@@ -192,7 +221,7 @@ function talking(a,player){
 export function createPlaceLife(place,boxes,terrain){
  const {cars,walks,index}=buildRoutes(place,boxes);
  const bazaar=place.id==='kathmandu-thamel';
- let vehicles=[],people=[],serial=0,seed=731,time=0,refresh=0,playerSpeed=0,seenAt=null;
+ let vehicles=[],people=[],serial=0,seed=731,time=0,refresh=0,playerSpeed=0,playerWay=1,seenAt=null;
  for(const c of place.id)seed=(seed*31+c.charCodeAt(0))>>>0;
  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
  // Vendors standing at their stalls (street-block.js): residents with the vendor's trade, so they keep their memory and talk.
@@ -259,7 +288,7 @@ export function createPlaceLife(place,boxes,terrain){
  function step(dt,player,minutes,wet=false,inView=()=>false){
   dt=clamp(dt,0,.1);time+=dt;refresh-=dt;
   // The player's speed, from where they were: a car that has stopped is an obstacle to be passed, one that is moving is traffic.
-  if(dt>0){const moved=seenAt?Math.hypot(player.x-seenAt.x,player.z-seenAt.z)/dt:0;playerSpeed+=(Math.min(moved,40)-playerSpeed)*Math.min(1,dt*6);seenAt={x:player.x,z:player.z};}
+  if(dt>0){const moved=seenAt?Math.hypot(player.x-seenAt.x,player.z-seenAt.z)/dt:0;playerSpeed+=(Math.min(moved,40)-playerSpeed)*Math.min(1,dt*6);if(seenAt&&moved>.2)playerWay=(player.x-seenAt.x)*Math.sin(player.heading??0)+(player.z-seenAt.z)*Math.cos(player.heading??0)<0?-1:1;seenAt={x:player.x,z:player.z};}
   if(refresh<=0){
    refresh=1;
    const night=minutes<330||minutes>=1260;
@@ -272,19 +301,20 @@ export function createPlaceLife(place,boxes,terrain){
    }
    populate(player,false,night,inView);
   }
-  if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time);
+  if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time,playerSpeed*playerWay);
   else for(const a of people){
-   if(talking(a,player)||a.keeper)continue;
+   if(talking(a,player)||a.keeper||a.fallen)continue;
    a.wait=Math.max(0,a.wait-dt);
    const next=a.s+dt*a.cruise*a.dir;
    if(next<0||next>a.route.length){a.dir*=-1;a.wait=.6+random()*1.4;}
    const p=pose(a.route,a.s+a.dir*.65,a.dir);
-   const blocked=inside(p,player,.65)||(player.parked&&inside(p,player.parked,.65))||vehicles.some(v=>inside(p,v,.55))||
-    people.some(b=>a!==b&&distance(p,b)<.58);
+   const minding=mindCar(a,p,player,playerSpeed*playerWay,dt,q=>index.clearance(q.x,q.z,1)>.32&&!inside(q,player,.42)&&!vehicles.some(v=>inside(q,v,.43))&&!people.some(b=>b!==a&&distance(q,b)<.42&&distance(q,b)<distance(a,b)));
+   const blocked=!minding&&(inside(p,player,.65)||(player.parked&&inside(p,player.parked,.65))||vehicles.some(v=>inside(p,v,.55))||
+    people.some(b=>a!==b&&distance(p,b)<.58));
    if(blocked&&a.wait===0){a.dir*=-1;a.wait=.45;}
-   a.speed=a.wait>0?0:a.cruise;
+   a.speed=a.wait>0||minding?0:a.cruise;
    a.s=clamp(a.s+dt*a.speed*a.dir,0,a.route.length);
-   Object.assign(a,pose(a.route,a.s,a.dir));
+   Object.assign(a,pose(a.route,a.s,a.dir));a.x+=a.dodge.x;a.z+=a.dodge.z;
   }
   for(const v of vehicles){
    let end=v.route.length-v.s-v.length/2;
