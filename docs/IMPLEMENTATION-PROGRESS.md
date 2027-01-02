@@ -164,6 +164,30 @@ Measured: 6 consecutive runs of `tools/check-milestone.py` at 20 of 20, the car 
 
 Left as it is: on Amrit Marg the southbound lane's route ends a few metres behind where the scenario parks, so while the car stands there a queue forms on both sides of it (nobody can pass a standing oncoming queue on a 5 m street). It clears when the player drives off.
 
+## Cycle 3 on `aaa-lives`: residents with lives of their own
+
+Mapped Thamel only. How it works, what emerges and what is written by hand: [LIVING-WARDS.md](LIVING-WARDS.md).
+
+- **New:** `lives.js` (rules), `lives-nav.js` (pavement network), `lives-talk.js` (memory, trust, gossip, sentences, jobs), `lives-view.js` and `lives.css` (panel, `?lives=1`), `test/lives.test.js`, `tools/check-lives.py`.
+- **Replaced in Thamel:** residents used to be names handed to whichever walker was near, and stall keepers stood at their stalls day and night. Each of the 42 is now one person in one place with a day of their own.
+- **For the animator:** everyone in `frame.people` with `life` set, and every entry of `lives.residents`, has `activity`: walking, working, sitting, eating, talking, phone, carrying, sheltering, sleeping, and two more, watching and waiting. The anonymous crowd keeps its old words.
+- **Worked example:** `python tools/check-lives.py <shots-dir>` plays it with real keys and clicks. Its only shortcut is a debug skip by whole days through the same coarse tick.
+- **Found by playing it, and fixed:** most residents greeted in Nepali or Hindi from the stock phrases, so what they remembered was never said; a driver coming back from a fare waited for ever while the player looked at the kerb; residents crossing the road looked out for traffic but not for the player's car; a shift cut short by a crash went unpaid; someone on their way to work stood facing the player for as long as the player stood there; a jam of honking traffic kept people looking round for hours; a resident by the parked car kept its door from opening.
+- **Language model:** it now gets the finished line and may only rephrase it; the check answers in its place with false promises and compares wallet, respect, trust, memories and missions before and after. No real model was called.
+
+Cost in the browser (Thamel, Balanced, 1280x720, on foot at the default start, uncapped; two runs each):
+
+| Residents | Their own step, ms per frame | Whole AI step (traffic, crowd, residents) | fps |
+| --- | --- | --- | --- |
+| none (`lives=off`) | 0 | 2.1, 2.1 | 101, 105 |
+| 50 | 0.07, 0.06 | 2.2, 2.1 | 97, 101 |
+| 200 | 0.14, 0.14 | 2.0, 2.1 | 104, 103 |
+| 500 | 0.32, 0.30 | 2.5, 2.4 | 101, 100 |
+
+Off and on in alternating pairs with the usual 42: 101/102, 105/101, 99/103, 101/104 fps. Only 3 to 8 residents were near enough there to be simulated in full. Standing among the stalls, with 14, 26 and 43 in full, a Node run gives 0.03, 0.10 and 0.21 ms (median). Other levels were not measured. The save grows by 12.4 KB for 200 residents, 62 bytes each.
+
+`tools/check-milestone.py` is not reliable on this branch alone: passers-by with no identity walk in front of the car on the opening drive, with residents on (5 of 10 drives) or off (3 of 9). With the walker fix from `aaa-upgrade` in a throwaway combined copy it passed 20 of 20 four times running, and `check-lives.py` 11 of 11.
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:
@@ -174,7 +198,7 @@ The large missing pieces, in the order the roadmap recommends starting them:
 4. The in-game phone, and a save that restores position, vehicle and task.
 5. Positioned sound, horns, footsteps, ambience.
 6. Overtaking and horns in traffic; vendors and groups.
-7. Character lives that continue off-screen.
+7. Character lives that continue off-screen: done in Thamel (see `aaa-lives` above), not elsewhere.
 8. A tyre model with surfaces; visible damage.
 9. Background loading and two districts in memory.
 10. The Ultra preset, a velocity buffer, temporal antialiasing, heat haze, depth of field.

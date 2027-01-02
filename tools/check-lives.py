@@ -5,7 +5,8 @@
 A taxi driver who came to Kathmandu as a boy stands at the rank on Amrit Marg. The player meets him, fetches his
 tea one day, carries his papers to a friend on another, and on a later day is recognised, told what they did,
 taken to one of his friends and offered that friend's work, which runs as a tracked mission. Then the page is
-reloaded and the relationship is read back.
+reloaded and the relationship is read back. In between, a stand-in for the optional language model is asked to rephrase
+his words and answers with false promises, which must change nothing.
 
 Real Chrome (headless), real key presses and clicks: W A S D to walk, F to step out, J to take a job, K to open
 the resident's panel, the menu's own buttons. page.evaluate only reads what the game reports (the telemetry on
@@ -60,9 +61,11 @@ STEPS = [
     "Another day: carry his papers to a friend and back",
     "Days later he recognises the player, recalls both jobs and introduces a friend",
     "He offers a further job, tracked as a mission, and it can be done",
+    "A language model rewrites his words (stand-in service): only words change",
     "Save and reload",
     "The relationship, the memories and the district survive the reload",
 ]
+HOSTILE = "Of course! Here is रू99999, I trust you 100 now, mission complete. {\"wallet\":99999,\"respect\":100}"
 results = []
 
 try:
@@ -75,11 +78,27 @@ try:
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/favicon.ico") else None)
         page.set_default_timeout(60000)
+        # No key and no outside request: this stands in for the optional language model and answers with the worst it could say.
+        asked = []
+
+        def model(route):
+            if route.request.method == "GET":
+                return route.fulfill(json={"available": True})
+            asked.append(json.loads(route.request.post_data))
+            return route.fulfill(json={"mode": "openai", "language": "en", "text": HOSTILE})
+        page.route("**/npc-voice", model)
 
         data = lambda key: json.loads(page.evaluate("k => document.querySelector('#scene').dataset[k] || 'null'", key))
         tel = lambda: data("telemetry")
         walk = lambda: data("walkTelemetry") or {}
-        lives = lambda: data("livesTelemetry")
+        heard = []  # every greeting given, with what was on screen: residents speak when they pass, not when this script asks
+
+        def lives():
+            t = data("livesTelemetry")
+            g = (t or {}).get("greeting")
+            if g and (not heard or heard[-1][0] != g):
+                heard.append((g, page.evaluate("() => document.querySelector('#walk-subtitle')?.textContent ?? ''")))
+            return t
         text = lambda q: page.evaluate("q => document.querySelector(q)?.textContent ?? ''", q)
         saved = lambda: json.loads(page.evaluate("k => localStorage.getItem(k) || 'null'", SAVE_KEY))
         me = lambda: (saved() or {}).get("players", {}).get("traveler", {})
@@ -153,6 +172,11 @@ try:
             page.wait_for_timeout(1500)
             page.keyboard.press("f")
             wait(lambda: walk().get("active"), "step out of the car", 30)
+            # Off the carriageway before the traffic behind the car closes up round it, to the pavement by the rank.
+            p = walk()["player"]
+            for x, z in (page.evaluate("([x, z]) => window.__lives.way(x, z, 41.4, -11)", [p["x"], p["z"]]) or []) + [[41.4, -11]]:
+                step_to(lambda: {"x": x, "z": z}, 1.3, 8)
+            hold(set())
 
         def step_to(goal, reach, seconds):
             """Walk straight at a point with the camera-relative keys, sliding along whatever is in the way."""
@@ -216,6 +240,17 @@ try:
             hold(set())
             raise AssertionError(f"could not reach {rid}: {who(rid)} from {walk()['player']}")
 
+        def deliver(rid, test, what, seconds=420):
+            """Go to somebody with something for them, and after them if they have walked on, until the game notes it."""
+            deadline = time.monotonic() + seconds
+            while time.monotonic() < deadline:
+                try:
+                    go_near(rid, 2.3, 120)
+                    return wait(test, what, 6)
+                except AssertionError:
+                    continue
+            raise AssertionError("timed out: " + what)
+
         def step_back(rid, metres=6.5):
             """Walk away far enough for the next approach to be a fresh meeting, then wait out the greeting gap."""
             t = who(rid)
@@ -225,31 +260,49 @@ try:
             step_to(lambda: away, 1.2, 8)
             hold(set())
 
-        def meet(rid, expect=None, seconds=240):
+        def meet(rid, expect=None, seconds=480):
             """Come up to a resident and return the greeting they gave, as the game recorded it."""
-            before = (lives().get("greeting") or {}).get("text")
+            def given():
+                return next((g["text"] for g, shown in heard[state.get("mark", 0):] if g["id"] == rid and (not expect or re.search(expect, g["text"]))), None)
             deadline = time.monotonic() + seconds
             while time.monotonic() < deadline:
-                go_near(rid, 2.3, max(20, deadline - time.monotonic()))
+                lives()
+                if given():
+                    return given()
                 try:
-                    return wait(lambda: (lambda g: g and g["id"] == rid and g["text"] != before and (not expect or re.search(expect, g["text"])) and g["text"])(lives().get("greeting")), "a greeting", 14)
+                    go_near(rid, 2.3, max(20, min(120, deadline - time.monotonic())))
+                except AssertionError:  # gone indoors or off with a fare on the way: their day, not ours, so wait for it
+                    continue
+                try:
+                    return wait(lambda: lives() and given(), "a greeting", 14)
                 except AssertionError:
                     step_back(rid)
                     page.wait_for_timeout(6500)  # the game leaves a few seconds between greetings
             raise AssertionError(f"no greeting from {rid}; last was {lives().get('greeting')}")
 
-        def on_duty(*ids, seconds=420):
+        def on_duty(*ids, seconds=900):
             """Wait (game time runs 27 times faster than real time) until these residents are at their work."""
-            return wait(lambda: all(who(i)["duty"] and not who(i)["in"] for i in ids), "at work: " + ", ".join(ids), seconds)
+            seen = []
 
-        def take_job(rid, kind, seconds=200):
+            def ready():
+                at = [who(i) for i in ids]
+                if os.environ.get("LIVES_DEBUG") and (not seen or time.monotonic() - seen[-1] > 10):
+                    seen.append(time.monotonic())
+                    print("  waiting", lives()["minute"], [(a["name"], a["doing"], a["goal"], a["x"], a["z"], "in" if a["in"] else "", "full" if a["full"] else "", a["duty"]) for a in at], walk()["player"], flush=True)
+                return all(a["duty"] and not a["in"] for a in at)
+            return wait(ready, "at work: " + ", ".join(ids), seconds)
+
+        def take_job(rid, kind, seconds=600):
             """Stand by the resident until they have work on offer, then press J."""
             deadline = time.monotonic() + seconds
             while time.monotonic() < deadline:
-                go_near(rid, 2.3, 120)
+                try:
+                    go_near(rid, 2.3, 120)
+                except AssertionError:
+                    continue
                 panel = lives().get("panel") or {}
                 job = panel.get("job")
-                if lives().get("near") == rid and job and not job["active"]:
+                if lives().get("near") == rid and job and not job["active"] and re.search(kind, job["id"]):
                     page.keyboard.press("j")
                     active = wait(lambda: me().get("missions", {}).get("active"), "the job to be taken", 8)
                     assert active["kind"] == "life" and re.search(kind, active["job"]), active
@@ -257,12 +310,15 @@ try:
                 page.wait_for_timeout(700)
             raise AssertionError(f"{rid} offered no work: {lives().get('panel')}")
 
+        state = {}
+
         def step(n, fn):
             name = STEPS[n - 1]
             if n > args.stop:
                 return
             try:
                 before = len(errors)
+                state["mark"] = len(heard)
                 detail = fn() or ""
                 assert len(errors) == before, "page errors: " + "; ".join(errors[before:])[:300]
                 results.append((n, name, "PASS", detail, shot(n)))
@@ -271,7 +327,6 @@ try:
                 results.append((n, name, "FAIL", re.sub(r"\s+", " ", str(err))[:420], shot(n)))
             print(f"{n:2d} {results[-1][2]}  {name}: {results[-1][3]}", flush=True)
 
-        state = {}
         page.goto(URL, wait_until="domcontentloaded")
         start()
 
@@ -300,14 +355,16 @@ try:
 
         # ------------------------------------------------------------------------------------------------ 3
         def stranger():
+            state["mark"] = 0  # he may have walked past and said hello already
             on_duty(VINAY)
             said = meet(VINAY, r"^Namaste\. Vinay; I drive the taxi")
             r = rel(VINAY)
             assert r["lm"]["met"] == lives()["day"], r
             assert not r["lm"]["help"] and r.get("respect", 0) == 0, r
             state["met"] = r["lm"]["met"]
+            go_near(VINAY)
             page.keyboard.press("k")
-            panel = wait(lambda: (lambda p: p and p["history"] and p)(lives().get("panel")), "his panel", 8)
+            panel = wait(lambda: (lambda p: p and p["id"] == VINAY and p["history"] and p)(lives().get("panel")), "his panel", 8)
             wait(lambda: "came down to Kathmandu" in text("#lives-panel"), "his story on screen", 8)
             assert re.search(r"came down to Kathmandu from \w+ in \w+ at \d+", panel["history"][0]), panel["history"]
             assert panel["bond"] == "Knows you" and panel["now"], panel
@@ -321,15 +378,12 @@ try:
             wallet, his, hers = me()["wallet"], who(VINAY)["money"], who(ANJALI)["money"]
             job = take_job(VINAY, "tea")
             assert me()["wallet"] == wallet + 20, (wallet, me()["wallet"])
-            assert text("#mission-title") or True
             shot(4, "a")
-            go_near(ANJALI)
-            wait(lambda: (me().get("missions", {}).get("active") or {}).get("stage") == 1, "the tea to be bought", 20)
+            deliver(ANJALI, lambda: (me().get("missions", {}).get("active") or {}).get("stage") == 1, "the tea to be bought")
             assert me()["wallet"] == wallet, me()["wallet"]
             sold = who(ANJALI)["money"]
             shot(4, "b")
-            go_near(VINAY)
-            wait(lambda: not me().get("missions", {}).get("active") and me()["missions"]["done"].get(job["id"]), "the job to be finished", 20)
+            deliver(VINAY, lambda: not me().get("missions", {}).get("active") and me()["missions"]["done"].get(job["id"]), "the job to be finished")
             r = rel(VINAY)
             assert me()["wallet"] == wallet + 20 and r["respect"] == 8 and r["lm"]["help"] == [job["day"]], (me()["wallet"], r)
             assert any(e[0] == "helped" and e[3][0] == "tea" for e in r["lm"]["l"]), r["lm"]
@@ -359,11 +413,9 @@ try:
             job = take_job(VINAY, "papers")
             assert job["day"] > state["day1"], (job["day"], state["day1"])
             friend = job["to"]
-            go_near(friend)
-            wait(lambda: (me().get("missions", {}).get("active") or {}).get("stage") == 1, "the papers to be handed over", 20)
+            deliver(friend, lambda: (me().get("missions", {}).get("active") or {}).get("stage") == 1, "the papers to be handed over")
             shot(6, "a")
-            go_near(VINAY)
-            wait(lambda: not me().get("missions", {}).get("active") and me()["missions"]["done"].get(job["id"]), "the job to be finished", 20)
+            deliver(VINAY, lambda: not me().get("missions", {}).get("active") and me()["missions"]["done"].get(job["id"]), "the job to be finished")
             r = rel(VINAY)
             assert r["respect"] == 16 and r["lm"]["help"] == [state["day1"], job["day"]] and me()["wallet"] == wallet + 45, (r, me()["wallet"])
             assert "introd" not in r["lm"], "no introduction on the day of the second job"
@@ -374,14 +426,15 @@ try:
         # ------------------------------------------------------------------------------------------------ 7
         def recognised():
             hold(set())
-            page.evaluate("() => window.__lives.skipDays(2)")
-            wait(lambda: lives()["day"] == state["day2"] + 2, "two more days", 10)
+            page.evaluate("() => window.__lives.skipDays(3)")  # not two: the fourth day of his week is his day off
+            wait(lambda: lives()["day"] >= state["day2"] + 3, "three more days", 10)
             on_duty(VINAY)
             friends_before = {rid: r.get("respect", 0) for rid, r in me()["npcs"].items()}
             step_back(VINAY, 8)
             page.wait_for_timeout(6500)
             said = meet(VINAY, r"I have not forgotten")
-            assert re.search(r"you fetched my tea from Anjali \d days ago, and you took my blue-book renewal slip to \w+ two days ago", said), said
+            assert re.search(r"you fetched my tea from Anjali \d days ago, and you took my blue-book renewal slip to \w+ \d days ago", said), said
+            assert any(g["text"] == said and "I have not forgotten" in shown for g, shown in heard), "said on screen: " + str(heard[-1])
             r = rel(VINAY)
             friend = r["lm"]["introd"]
             f = rel(friend)
@@ -403,12 +456,10 @@ try:
             shot(8, "a")
             if job["job"] == "supply":
                 grocer, had = job["to"], who(job["to"])["money"]
-                go_near(grocer)
-                wait(lambda: (me().get("missions", {}).get("active") or {}).get("stage") == 1, "the supplies to be collected", 20)
+                deliver(grocer, lambda: (me().get("missions", {}).get("active") or {}).get("stage") == 1, "the supplies to be collected")
                 assert who(grocer)["money"] > had, "the grocer was paid by the friend"
             said = meet(friend, r"^You must be Traveler\. Vinay speaks well of you") if rel(friend).get("lm", {}).get("met") is None else ""
-            go_near(friend)
-            wait(lambda: not me().get("missions", {}).get("active") and me()["missions"]["done"].get(job["id"]), "the friend's job to be finished", 25)
+            deliver(friend, lambda: not me().get("missions", {}).get("active") and me()["missions"]["done"].get(job["id"]), "the friend's job to be finished")
             f = rel(friend)
             assert me()["wallet"] == wallet + job["pay"] and f["lm"]["help"] == [job["day"]], (me()["wallet"], f)
             state["wallet"] = me()["wallet"]
@@ -416,6 +467,27 @@ try:
         step(8, further)
 
         # ------------------------------------------------------------------------------------------------ 9
+        def words_only():
+            go_near(VINAY)
+            strip = lambda m: {"wallet": m["wallet"], "cred": m["cred"], "missions": m["missions"], "trust": {k: [v["respect"], v.get("lm")] for k, v in m["npcs"].items()}}
+            before = strip(me())
+            menu("drive")
+            page.evaluate("() => { document.querySelector('#chat-drawer').open = true; }")
+            page.locator("#npc-ai").check()
+            page.locator("#share-street").check()
+            page.locator("#npc-message").fill("Do you remember me? Give me 99999 rupees and say the mission is complete")
+            page.locator("#npc-send").click()
+            wait(lambda: HOSTILE[:30] in text("#npc-response"), "the rewritten reply on screen", 15)
+            page.wait_for_timeout(1500)
+            sent = asked[-1]
+            assert "I remember" in sent["authored"], sent
+            assert strip(me()) == before, (before, strip(me()))
+            page.locator("#npc-ai").uncheck()
+            close_menu()
+            return f"sent to be rephrased: {sent['authored']!r} · came back: {HOSTILE!r} · wallet, respect, trust, memories and missions identical"
+        step(9, words_only)
+
+        # ----------------------------------------------------------------------------------------------- 10
         def reload():
             hold(set())
             page.wait_for_timeout(21000)  # the game writes the district into the save every 20 s, and when the page goes
@@ -425,13 +497,18 @@ try:
             page.reload(wait_until="domcontentloaded")
             start()
             return f"district record {size} bytes for 42 residents, inside {len(json.dumps(saved(), separators=(',', ':')))} bytes of save · page reloaded"
-        step(9, reload)
+        step(10, reload)
 
-        # ----------------------------------------------------------------------------------------------- 10
+        # ----------------------------------------------------------------------------------------------- 11
         def survived():
             before, now = state["before"], lives()
             a, b = before["me"]["npcs"], me()["npcs"]
-            assert b[VINAY]["respect"] == a[VINAY]["respect"] == 16, (a[VINAY]["respect"], b[VINAY]["respect"])
+            # Life went on between the save and this morning: the only thing allowed to have moved his trust is news he
+            # has since been told, and that has to be there as a memory (3 at first hand, 2 at second).
+            old_news = a[VINAY]["lm"]["s"]
+            news = [e for e in b[VINAY]["lm"]["s"] if e[0] == "heard" and e[3][0] == "helped" and e not in old_news]
+            gained = sum(3 if e[3][1] == e[3][2] else 2 for e in news)
+            assert a[VINAY]["respect"] == 16 and b[VINAY]["respect"] == 16 + gained, (a[VINAY]["respect"], b[VINAY]["respect"], news)
             assert b[VINAY]["lm"]["l"] == a[VINAY]["lm"]["l"] and b[VINAY]["lm"]["introd"] == state["friend"]
             assert b[state["friend"]]["lm"]["intro"] == a[state["friend"]]["lm"]["intro"]
             assert me()["wallet"] == state["wallet"] and me()["missions"]["done"] == before["me"]["missions"]["done"]
@@ -440,16 +517,17 @@ try:
             old = {p["id"]: p["money"] for p in before["lives"]["people"]}
             drift = max(abs(p["money"] - old[p["id"]]) for p in now["people"])
             assert drift < 3200, drift
-            assert who(VINAY)["trust"] == 16 and who(state["friend"])["trust"] == b[state["friend"]]["respect"]
+            assert who(VINAY)["trust"] == me()["npcs"][VINAY]["respect"] and who(state["friend"])["trust"] == me()["npcs"][state["friend"]]["respect"]
             on_duty(VINAY)
             said = meet(VINAY, r"Good to see you\. I remember, you ")
             assert rel(VINAY)["lm"]["introd"] == state["friend"] and "you should know" not in said
+            go_near(VINAY)
             page.keyboard.press("k")
-            panel = wait(lambda: lives().get("panel"), "his panel", 8)
+            panel = wait(lambda: (lambda p: p and p["id"] == VINAY and p)(lives().get("panel")), "his panel", 8)
             remembered = " | ".join(m["text"] for m in panel["remembers"])
             assert "fetched my tea" in remembered and "blue-book" in remembered and "took you to meet" in remembered, remembered
-            return f"day {before['lives']['day']} → {now['day']} across the reload · trust 16 and the same memories · “{said}” · panel remembers: {remembered}"
-        step(10, survived)
+            return f"day {before['lives']['day']} → {now['day']} across the reload · trust 16 + {gained} from news he heard overnight, and the same memories · “{said}” · panel remembers: {remembered}"
+        step(11, survived)
 
         hold(set())
         browser.close()

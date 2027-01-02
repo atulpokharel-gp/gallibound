@@ -69,7 +69,7 @@ function pedestrianView(){
      slot.id=id;
     }
     if(slot.head&&slot.pose)slot.head.quaternion.copy(slot.pose);
-    rig.update(dt,a.speed,a.engaged||a.activity==='talk');
+    rig.update(dt,a.speed,a.engaged||a.activity==='talk'||a.activity==='talking');
     if(slot.head){
      slot.pose??=new T.Quaternion();slot.pose.copy(slot.head.quaternion);
      slot.look+=((a.look??0)-slot.look)*(1-Math.exp(-dt*6));

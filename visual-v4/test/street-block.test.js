@@ -149,7 +149,7 @@ test('stall keepers are residents with the vendor trade who keep their stalls th
   for(let i=0;i<400;i++){
    const frame=life.step(.05,at,clock+=.05*.45,false,()=>false,dry),named=frame.people.filter(a=>a.profile);
    assert.equal(new Set(named.map(a=>a.profile.id)).size,named.length,'two people share one identity');
-   for(const k of frame.people.filter(a=>a.activity==='vend')){
+   for(const k of frame.people.filter(a=>a.life&&a.activity==='working'&&owners.some(r=>r.id===a.res))){
     const spot=spots.find(s=>Math.hypot(s.x-k.x,s.z-k.z)<.35);
     assert.ok(spot,k.profile.name+' sells away from any stall');
     assert.equal(seen.get(spot.stall)??k.profile.id,k.profile.id,'one stall, one keeper');seen.set(spot.stall,k.profile.id);

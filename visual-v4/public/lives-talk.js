@@ -11,7 +11,7 @@ export const hub={sim:null,talk:null,memory:null,name:()=>'Traveler',startMissio
  // ?livescount=N simulates N residents (beyond the roster they are test people, spread over the map).
  debug:query?.get('lives')==='1',off:query?.get('lives')==='off',count:Number(query?.get('livescount'))>0?Math.min(2000,Number(query.get('livescount'))):null};
 
-export const TRUST=Object.freeze({intro:16,bought:2,helped:8,carried:2,introduced:6,blocked:-1,crash:-2,stall:-18,stallSeen:-3,stallTold:-12,
+export const TRUST=Object.freeze({intro:16,bought:2,helped:8,carried:2,introduced:6,dropped:-4,blocked:-1,crash:-2,stall:-18,stallSeen:-3,stallTold:-12,
  heard:{helped:3,collision:-10,hit:-10,'stall-hit':-6}});
 const SHORT=6,LONG=8,FADE=2; // entries kept, and game days a passing memory lasts
 const clock=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0');
@@ -80,7 +80,7 @@ export function createTalk(sim){
  // StreetMemory.ripple asks before it tells a victim's friends at once: here word travels when people next talk.
  function takeRipple(who,about,kind){
   if(who!==name()||!byId.has(about))return false;
-  if(kind==='collision')note(about,'run-over',-3);
+  if(kind==='collision')note(about,'run-over',-3);else if(kind==='hit')note(about,'hit',-3);
   sim.spread(about,kind==='helped'?'helped':kind==='collision'?'collision':'hit',about);
   return true;
  }
@@ -89,7 +89,7 @@ export function createTalk(sim){
  const placeOf=r=>{
   const L=r.life,w=sim.whereabouts(r);
   if(r.at.kind==='home')return 'at home';
-  if(r.at.kind==='cab')return 'out with a fare';
+  if(r.at.kind==='cab')return r.at.in?'out with a fare':'waiting for a passenger';
   if(r.at.kind==='work')return L.trade==='taxi'?'at the rank on '+L.street:L.work?.name?'at '+L.work.name:L.work?.kind==='stall'?'at the '+L.trade+' stall on '+L.street:'at work on '+L.street;
   const road=sim.town.street(w.x,w.z);return 'on '+(!road||/off road/i.test(road)?'the lane':road);
  };
@@ -115,6 +115,7 @@ export function createTalk(sim){
    case 'shelter':return 'Waiting for this rain to ease.';
    case 'watch':return st.cause==='crash'?'Did you see that? Somebody hit something.':st.cause==='police'?'Watching what the police are after.':st.cause==='stall-hit'?'Someone just drove into that stall.':'Looking at what the noise was.';
    case 'chat':return 'A word with '+first(st.with)+' in passing.';
+   case 'ride':return 'A passenger is meeting me here. They are late.';
    case 'pause':return 'Taking the air, and a call from home.';
    default:return 'Taking a moment.';
   }
@@ -148,6 +149,8 @@ export function createTalk(sim){
    case 'stall':return `you drove into my stall ${w}`;
    case 'stall-told':return `${first(arg)} told me it was you who drove into my stall`;
    case 'saw-stall':return `I saw you drive into ${first(arg)}’s stall ${w}`;
+   case 'hit':return `you hit me ${w}`;
+   case 'dropped':return `you took on my errand and left it ${w}`;
    case 'run-over':return `you hit me with your vehicle ${w}`;
    case 'crash':return `I watched you crash ${w}`;
    case 'blocked':return `you stood in my way ${w}`;
@@ -187,10 +190,11 @@ export function createTalk(sim){
   m.seen=day;memory().save();
   return out;
  }
- function greeting(id,language='en'){const text=greet(id,language);if(text)hub.last={id,text,day:sim.day};return text;}
- function greet(id,language){
+ // Always in English, whatever the resident's first language: a greeting in another one could not say what they remember.
+ function greeting(id){const text=greet(id);if(text)hub.last={id,text,day:sim.day};return text;}
+ function greet(id){
   const r=byId.get(id);if(!r||!memory())return null;
-  const met=meet(id);if(!met||language!=='en')return null;
+  const met=meet(id);if(!met)return null;
   const L=r.life,m=mem(id),who=name(),t=trust(id),now=nowLine(r);
   if(met.stranger&&m.intro)return `You must be ${who}. ${byId.get(m.intro.by)?.life.first} speaks well of you. I am ${L.first}; ${SELF[L.trade](r)}. ${now}`;
   if(met.stranger)return `Namaste. ${L.first}; ${SELF[L.trade](r)}. ${now}`;
@@ -238,7 +242,13 @@ export function createTalk(sim){
   return null;
  }
  // An optional language model may put a line another way. It is handed the authored line and gives back text;
- // that text is shown and nothing else is done with it.
+ // that text is shown and nothing else is done with it. `authored` is what walking.js sends for it to rephrase:
+ // what the player did here is left out unless they chose to share their street history.
+ function authored(id,message,share=false){
+  const recall=ASK[2][1].test(String(message??''));
+  const line=recall&&!share?null:reply(id,message);
+  return {authored:(line??nowLine(byId.get(id))).slice(0,700)};
+ }
  function voice(id,kind,message,rephrase=null){
   const text=kind==='greeting'?greeting(id):reply(id,message);
   if(!text||typeof rephrase!=='function')return text;
@@ -303,6 +313,12 @@ export function createTalk(sim){
   memory().save();
   return jobObjective(a);
  }
+ // Giving a job up: what was handed over goes back if it is still in the player's pocket, and it is remembered.
+ function jobDrop(a){
+  const giver=byId.get(a.from);if(!giver||!memory())return;
+  if(a.job==='tea'&&a.stage===0&&memory().pay(name(),-(a.float??0)))sim.pay(null,giver,a.float??0,'tea money back');
+  note(giver.id,'dropped',-2,a.job,TRUST.dropped);
+ }
  function jobNear(a,id){
   const giver=byId.get(a.from),other=byId.get(a.to);if(!giver||!other)return {fail:'That job is gone.'};
   const done=(text)=>{
@@ -363,7 +379,7 @@ export function createTalk(sim){
    money:s.money,saved:s.saved,owed:s.owed,pantry:s.pantry,fares:s.fares,sales:s.sales,trust:trust(id),
    friends:L.friends.map(f=>byId.get(f).life.name),news:r.news.map(n=>n.what+' about '+first(n.about)+' (hop '+n.hops+')'),memory:known(id)};
  }
- return {mem,note,trust,meet,greeting,reply,voice,buy,offer,offers,jobStart,jobNear,jobObjective,jobTarget,panel,debug,remembers,nowLine,nextLines,placeOf,takeRipple,bondOf};
+ return {authored,mem,note,oncePerDay,trust,meet,greeting,reply,voice,buy,offer,offers,jobStart,jobDrop,jobNear,jobObjective,jobTarget,panel,debug,remembers,nowLine,nextLines,placeOf,takeRipple,bondOf};
 }
 
 // Join the running district to the street's one save: trust and memories live in StreetMemory's record, the
@@ -373,15 +389,20 @@ export function bind(){
  if(!sim||!memory||sim.memory===memory&&sim.boundName===hub.name())return false;
  sim.attach(memory,hub.name);sim.boundName=hub.name();
  const saved=memory.player(hub.name()).lives?.[sim.placeId];
- if(saved)sim.restore(saved);
+ // A player with no record of this district gets it as it began, not as the last player left it.
+ const again=sim.bound;if(!(saved&&sim.restore(saved))&&again)sim.restore(sim.first);
+ sim.bound=true;sim.written=!!saved;
  memory.spread=(who,about,kind)=>hub.sim?.memory===memory&&hub.talk?hub.talk.takeRipple(who,about,kind):false;
- memory.beforeSave=()=>{const s=hub.sim;if(s?.memory===memory&&s.boundName===hub.name())(memory.player(hub.name()).lives??={})[s.placeId]=s.pack();};
+ memory.beforeSave=()=>{const s=hub.sim;if(s?.memory!==memory||s.boundName!==hub.name())return;
+  const p=memory.player(hub.name());if(s.written&&!p.lives)s.forgetPlayer(); // "Forget me" in the journal: the gossip goes too
+  (p.lives??={})[s.placeId]=s.pack();s.written=true;};
  return true;
 }
 // What missions.js needs: open offers, and the steps of a job in hand.
 export const lifeJobs={
  offers:(memory,name)=>hub.talk&&hub.sim?.memory===memory&&hub.name()===name?hub.talk.offers():[],
  start:a=>hub.talk?.jobStart(a)??'',
+ drop:a=>hub.talk?.jobDrop(a),
  near:(a,id)=>hub.talk?.jobNear(a,id)??null,
  objective:a=>hub.talk?.jobObjective(a)??'Go back to where this job was given.'
 };

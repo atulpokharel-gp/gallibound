@@ -1,7 +1,7 @@
 // The lives of a district's persistent residents: who they are, what they need, what they decide to do,
 // what it earns and costs them, and what they remember of the player. Pure rules: no drawing, no DOM.
 // place-life.js steps it and shows whoever is near; lives-talk.js turns its state into words.
-// Everyone here is fictional. See docs/LIVES.md.
+// Everyone here is fictional. See docs/LIVING-WARDS.md.
 import {residentProfile} from './residents.js';
 import {weatherAt,seedOf as weatherSeed} from './weather.js';
 import {wayLength,alongWay} from './lives-nav.js';
@@ -12,7 +12,7 @@ export const RATE=.45;          // game minutes per real second (drive.js cityFr
 export const TICK=5;            // the coarse step, in game minutes
 const WALK=1.2/RATE;            // metres per game minute at an ordinary walk
 const DAY=1440,hyp=Math.hypot,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-const FULL_IN=78,FULL_OUT=96;   // metres: inside is simulated every frame; people are drawn out to 42 m (place-mode.js)
+const FULL_IN=78,FULL_OUT=96,DRAWN=42; // metres: inside is simulated every frame; people are drawn out to 42 m (place-mode.js)
 const mix=(a,b)=>{let h=(a^Math.imul((b|0)+0x9e3779b9,0x85ebca6b))>>>0;h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b);return (h^(h>>>16))>>>0;};
 const h32=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;};
 export const rnd=(seed,...k)=>{let h=seed>>>0;for(const x of k)h=mix(h,x);return h/4294967296;};
@@ -67,9 +67,9 @@ const HISTORY={
  landlord:{mid:y=>`My father built the house. I spent ${y} years paying off what he borrowed for it.`,now:y=>`I have let the upper rooms for ${y} years. A house is a second job.`},
  tailor:{mid:y=>`I learnt on my mother's machine and sewed for a shop for ${y} years.`,now:y=>`For ${y} years I have worked from the front room. The machine is older than I am.`}
 };
-const GOALS={taxi:['own the taxi outright instead of hiring it by the day',90000],mechanic:['a workshop with my own name over it',70000],shop:['a second shutter next door',80000],tea:['a covered stall with a proper stove',30000],
+const GOALS={taxi:['a taxi of my own instead of one hired by the day',90000],mechanic:['a workshop with my own name over it',70000],shop:['a second shutter next door',80000],tea:['a covered stall with a proper stove',30000],
  fruit:['a cold box so nothing spoils in the heat',25000],veg:['a licence for a fixed pitch',25000],hawker:['a cart instead of a basket',15000],office:['a deposit on two rooms of my own',90000],nurse:['the fees for a further nursing course',60000],
- retired:['a new roof before the next monsoon',40000],student:['a laptop that does not shut down in lectures',35000],landlord:['rewiring the whole house',50000],tailor:['a second machine and someone to sit at it',30000]};
+ retired:['a new roof before the next monsoon',40000],student:['a laptop that does not shut down in lectures',35000],landlord:['new wiring through the whole house',50000],tailor:['a second machine and someone to sit at it',30000]};
 
 function makeLife(town,n,profile,roleRank,stall,rankIndex,taken){
  const seed=h32(profile.id),trade=tradeOf(profile,n,roleRank,stall),def=TRADES[trade];
@@ -77,9 +77,11 @@ function makeLife(town,n,profile,roleRank,stall,rankIndex,taken){
  const beats=profile.life?.beats??[],local=/these lanes|bakery/.test(beats[0]??'')||trade==='landlord';
  const migrant=!local&&(trade==='taxi'||rnd(seed,2)<.6);
  const [village,district]=pickBy(VILLAGES,seed,3);
- // Work: a stall, a signed shop, a spot by the kerb, or a building. The roster lives round the district's hub;
- // anyone beyond it (a larger test population) is spread over the whole map.
- const extra=!/^resident-/.test(profile.id),base=extra?town.houses[Math.floor(rnd(seed,18)*town.houses.length)]:town.hub;
+ // Work: a stall, a signed shop, a spot by the kerb, or a building. Two in three of the roster live round the
+ // district's hub and the rest where the player arrives, so that there is somebody to meet; anyone beyond the
+ // roster (a larger test population) is spread over the whole map.
+ const beyond=!/^resident-/.test(profile.id),arrival=!beyond&&!!town.start&&n%3===1&&!stall&&trade!=='taxi'&&trade!=='hawker',extra=beyond||arrival;
+ const base=beyond?town.houses[Math.floor(rnd(seed,18)*town.houses.length)]:arrival?town.start:town.hub;
  const around=(p,a,b)=>town.houses.filter(h=>{const d=hyp(h.x-p.x,h.z-p.z);return d>=a&&d<b;});
  let work=null;
  if(stall)work={x:stall.x,z:stall.z,heading:stall.heading,node:stall.node,kind:'stall',stall:stall.id,side:stall.side};
@@ -88,8 +90,8 @@ function makeLife(town,n,profile,roleRank,stall,rankIndex,taken){
   const s=wanted.length?wanted[Math.floor(rnd(seed,4)*wanted.length)]:null;
   if(s){if(trade==='shop')taken.add(s);work={x:s.x,z:s.z,heading:s.heading,node:s.node,kind:'shop',name:s.name,goods:s.trade,open:s.open,close:s.close,in:trade==='office'};}
  }else if(!extra&&trade==='taxi'){const r=town.rank[rankIndex%Math.max(1,town.rank.length)];if(r)work={...r,kind:'rank'};}
- else if(!extra&&trade==='hawker'){const p=town.pitches[Math.floor(rnd(seed,4)*town.pitches.length)];if(p)work={...p,kind:'pitch'};}
- if(!work&&def.hours&&trade!=='student'&&trade!=='tailor'){const list=around(base,0,130),b=(list.length?list:town.houses)[Math.floor(rnd(seed,5)*(list.length||town.houses.length))];work={x:b.x,z:b.z,node:b.node,kind:['mechanic','taxi','hawker'].includes(trade)?'workshop':'building',in:!TRADES[trade].seen};}
+ else if(!extra&&trade==='hawker'){const free=town.pitches.filter(p=>!taken.has(p)),p=free[Math.floor(rnd(seed,4)*free.length)];if(p){taken.add(p);work={...p,kind:'pitch'};}}
+ if(!work&&def.hours&&trade!=='student'&&trade!=='tailor'){const list=around(base,0,arrival?70:130),b=(list.length?list:town.houses)[Math.floor(rnd(seed,5)*(list.length||town.houses.length))];work={x:b.x,z:b.z,node:b.node,kind:['mechanic','taxi','hawker'].includes(trade)?'workshop':'building',in:!TRADES[trade].seen};}
  // Home: a mapped building a few minutes' walk from work.
  const near=around(work??base,work?22:0,work?85:110);
  const pool=near.length>=4?near:town.houses,house=pool[Math.floor(rnd(seed,6)*pool.length)];
@@ -104,7 +106,7 @@ function makeLife(town,n,profile,roleRank,stall,rankIndex,taken){
  else if(/cousin/.test(fam))kin.push({rel:'cousin',name:kinName(rnd(seed,7)<.5?0:1,0),near:true});
  if(migrant)kin.push({rel:'mother',name:kinName(1,5),village:true});
  const came=migrant?15+Math.floor(rnd(seed,8)*7):0,years=age-(migrant?came:18),now=Math.max(1,Math.floor(years*(.35+rnd(seed,9)*.3))),mid=Math.max(1,years-now);
- const H=HISTORY[trade],workName=work?.name??def.label;
+ const H=HISTORY[trade],workName=work?.name??'a small shop on '+street;
  const history=[
   migrant?`I came down to Kathmandu from ${village} in ${district} at ${came}, with one bag and ${pickBy(["my uncle's phone number","a letter for a man who had moved","bus fare one way",'a cousin waiting at the bus park'],seed,10)}.`
    :`I was born here, ${age} years ago, ${pickBy(['two lanes from where we are standing','in a room over a shop that is a cafe now','behind the old water tap'],seed,10)}.`,
@@ -130,7 +132,7 @@ function extraProfile(placeId,n){
 }
 
 // ---- The town a district's lives are set in: homes, shops, stalls, the taxi rank, and weather.
-export function buildTown(place,nav,{stalls=[],shops=[],street=()=>'',index=null}={}){
+export function buildTown(place,nav,{stalls=[],shops=[],street=()=>'',index=null,start=null}={}){
  const at=(x,z,reach=26)=>nav.nearest(x,z,reach);
  const houses=[];
  place.buildings.forEach((b,i)=>{
@@ -154,14 +156,16 @@ export function buildTown(place,nav,{stalls=[],shops=[],street=()=>'',index=null
  spots.sort((a,b)=>a.d-b.d);
  const face=p=>{ // side on to the pavement line, looking at the street and not the wall
   const k=nav.adj[p.node][0],m=nav.nodes[k]??p,h=Math.atan2(m.z-p.z,-(m.x-p.x)),open=a=>index?index.clearance(p.x+Math.sin(a)*1.6,p.z+Math.cos(a)*1.6,3):1;
-  return {x:p.x,z:p.z,node:p.node,heading:open(h)>=open(h+Math.PI)?h:h+Math.PI};
+  const to=open(h)>=open(h+Math.PI)?h:h+Math.PI;let back=0; // against the wall, clear of the line people walk along
+  if(index)for(const k of [.4,.8,1.1])if(index.clearance(p.x-Math.sin(to)*k,p.z-Math.cos(to)*k,2)>.38)back=k;else break;
+  return {x:p.x-Math.sin(to)*back,z:p.z-Math.cos(to)*back,node:p.node,heading:to};
  };
  const rank=spots.slice(0,4).map(face),pitches=spots.slice(4,40).filter((_,i)=>i%3===0).map(face);
  // Where each driver's cab is taken to stand, a little way off: he walks there when a fare comes.
  for(const r of rank){const c=spots.slice(4).filter((q,i)=>i%3&&hyp(q.x-r.x,q.z-r.z)>16).sort((a,b)=>hyp(a.x-r.x,a.z-r.z)-hyp(b.x-r.x,b.z-r.z))[0];r.cab=c?{x:c.x,z:c.z,node:c.node}:null;}
  if(!pitches.length)pitches.push(...rank);
  const seed=weatherSeed(place.id);
- return {id:place.id,half:place.half,nav,houses,hub:{x:hub.x,z:hub.z},stalls:S,shops:P,rank,pitches,street,rain:T=>weatherAt(seed,T).rain};
+ return {id:place.id,half:place.half,nav,houses,hub:{x:hub.x,z:hub.z},start,stalls:S,shops:P,rank,pitches,street,rain:T=>weatherAt(seed,T).rain};
 }
 
 const blankState=(life)=>({money:Math.round(700+rnd(life.seed,30)*2600),saved:Math.round(rnd(life.seed,31)*life.goals[0].cost*.25),owed:0,done:0,
@@ -180,7 +184,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   const stall=profile.role==='vendor'&&freeStalls.length?freeStalls.shift():null;
   const life=makeLife(town,n,profile,rank,stall,taxis,taken);
   if(life.trade==='taxi')taxis++;
-  const r={life,id:life.id,s:blankState(life),T:start,slot:Math.floor(start/TICK),at:{...life.home},plan:null,doing:'sleeping',full:false,person:null,path:null,news:[],mem:null,chat:null,react:0};
+  const r={life,id:life.id,s:blankState(life),T:start,slot:Math.floor(start/TICK),at:{...life.home},plan:null,doing:'sleeping',full:false,person:null,path:null,news:[],chat:null,react:0,get activity(){return this.doing;}}; // activity: one plain word for whoever animates them
   R.push(r);byId.set(r.id,r);
  }
  // Friends: the neighbour each resident already names, whoever works nearest, and one more by chance. Kept mutual.
@@ -274,7 +278,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
    default:go(home);steps.push({k:'do',what:'idle',min:40,t:0});
   }
   r.plan={goal:choice.goal,why:choice.why,u:choice.u,steps,i:0,at:t};
-  r.path=null;
+  r.path=null;r.blockedBy=0;
  }
  // Where a caller stands: beside the person they have come to see, along the wall and clear of the stall.
  function standBy(o,r){
@@ -283,13 +287,13 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   return {x:o.at.x+ux*k+Math.sin(h)*.3,z:o.at.z+uz*k+Math.cos(h)*.3,node:o.at.node,heading:Math.atan2(-ux*k,-uz*k),kind:'call',in:false};
  }
  function decide(r,except=null){
-  const list=options(r).filter(o=>o.goal!==except);
+  const all=options(r),other=all.filter(o=>o.goal!==except),list=other.length?other:all;
   plan(r,list[0]);r.considered=list.slice(0,4).map(o=>({goal:o.goal,u:+o.u.toFixed(2),why:o.why}));
  }
 
  // ---- Doing. The same code runs for someone in front of the player and someone across the district;
  // only walking differs (real steps near the player, elapsed time far away).
- const DOES={sleep:'sleeping',eat:'eating',snack:'eating',tea:'eating',meet:'talking',shop:'talking',unpack:'carrying',corner:'carrying',pause:'phone',idle:'sitting',shelter:'sheltering',watch:'watching',chat:'talking',fare:'working',wait:'waiting'};
+ const DOES={sleep:'sleeping',eat:'eating',snack:'eating',tea:'eating',meet:'talking',shop:'talking',unpack:'carrying',corner:'carrying',pause:'phone',idle:'sitting',shelter:'sheltering',watch:'watching',chat:'talking',fare:'working',ride:'phone',wait:'waiting'};
  function doingOf(r,st){
   if(!st)return 'waiting';
   if(st.k==='go')return st.carry?'carrying':'walking';
@@ -311,6 +315,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   const s=r.s,o=st.with?byId.get(st.with):null,there=o&&hyp(o.at.x-r.at.x,o.at.z-r.at.z)<4;
   switch(st.what){
    case 'eat':if(s.pantry>0)s.pantry--;else st.thin=true;break;
+   case 'fare':r.at.in=true;break;
    case 'tea':case 'snack':
     if(!there||!onDuty(o)){st.min=1;st.missed=true;break;}
     {const price=st.what==='tea'?PRICES.tea:PRICES.snack,got=pay(r,o,price,st.what);pay(o,null,got*TRADES.tea.sale.cost,'stock');o.s.sales++;s.lastTea=r.T;talk(r,o,st.min);}
@@ -329,7 +334,8 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
    case 'eat':s.food=Math.max(0,s.food-(st.thin?.4:.85));if(st.thin)s.mood=Math.max(-1,s.mood-.05);break;
    case 'tea':if(!st.missed){s.food=Math.max(0,s.food-.22);s.rest=Math.max(0,s.rest-.04);s.mood=Math.min(1,s.mood+.08);}break;
    case 'snack':if(!st.missed)s.food=Math.max(0,s.food-.6);break;
-   case 'work':{const def=TRADES[r.life.trade];if(def.rate){pay(null,r,def.rate*st.t/60,'wage');}s.worked+=st.t;break;}
+   case 'work':{const def=TRADES[r.life.trade];if(def.rate){pay(null,r,def.rate*(st.t+(s.unpaid??0))/60,'wage');s.unpaid=0;}s.worked+=st.t;break;}
+   case 'ride':if(r.full&&r.watched)r.plan.steps.splice(r.plan.i+1,1);break; // nobody came
    case 'watch':case 'chat':afterWatch(r,st);break;
    case 'fare':{const gross=Math.round(PRICES.fareMin+rnd(r.life.seed,71,Math.floor(r.T/TICK))*(PRICES.fareMax-PRICES.fareMin))*(rain(r.T)>.3?1.15:1);pay(null,r,gross,'fare');pay(r,null,gross*PRICES.fuel,'fuel');s.fares++;break;}
   }
@@ -372,6 +378,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
  // Six in the morning: the day's fixed costs, what is put by, and what is sent home.
  function dayTurn(r,day){
   const s=r.s,L=r.life,def=TRADES[L.trade];
+  r.news=r.news.filter(n=>r.T-n.T<=3*DAY); // old news is no longer told
   if(def.allowance)pay(null,r,def.allowance,'allowance');
   const due=(L.owner?PRICES.upkeep:L.rent)+s.owed,landlord=L.landlord?byId.get(L.landlord):null;
   const paid=pay(r,L.owner?null:landlord,due,L.owner?'upkeep':'rent');s.owed=due-paid;
@@ -418,20 +425,27 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
  function depart(r,st){
   st.from={x:r.at.x,z:r.at.z,node:r.at.node};st.fromIn=!!r.at.in;
   st.dur=Math.max(.4,hyp(st.to.x-r.at.x,st.to.z-r.at.z)*1.3/WALK);
+  st.fromCab=r.at.kind==='cab';st.way=null;
   r.at={x:r.at.x,z:r.at.z,node:r.at.node,kind:'way',in:false};r.path=null;
  }
- function arrive(r,st){r.at={...st.to};r.path=null;r.plan.i++;}
+ function arrive(r,st){
+  r.at={...st.to};r.path=null;r.plan.i++;
+  // The cab itself is not drawn, so a driver never vanishes in front of the player: they wait for the passenger,
+  // leave once unobserved, and lose the fare if that takes too long.
+  if(st.to.kind==='cab'&&r.full){r.at.in=false;r.plan.steps.splice(r.plan.i,0,{k:'do',what:'ride',min:12,t:0});}
+ }
  // Where a resident who is walking far from the player has got to.
  function whereabouts(r){
   const st=r.plan?.steps[r.plan.i];
   if(st?.k!=='go'||!st.from||r.full)return r.at;
-  const k=clamp(st.t/st.dur,0,1);return {x:st.from.x+(st.to.x-st.from.x)*k,z:st.from.z+(st.to.z-st.from.z)*k,node:st.from.node,kind:'way',in:false};
+  const k=clamp(st.t/st.dur,0,1);
+  if(st.way){const p=alongWay(st.way,st.wayLength*k);return {x:p.x,z:p.z,node:st.from.node,kind:'way',in:false};}
+  return {x:st.from.x+(st.to.x-st.from.x)*k,z:st.from.z+(st.to.z-st.from.z)*k,node:st.from.node,kind:'way',in:false};
  }
  // The way on foot for the current walk, as points; from where the resident is, or from `k` of the way along.
  function route(r,st,k=0){
-  const a=k>0?st.from.node:r.at.node,ids=nav.path(a,st.to.node)??[a,st.to.node];
+  const start=st.from??r.at,a=start.node,ids=nav.path(a,st.to.node)??[a,st.to.node];
   let pts=ids.map(i=>({x:nav.nodes[i].x,z:nav.nodes[i].z}));
-  const start=k>0?st.from:r.at;
   if(hyp(pts[0].x-start.x,pts[0].z-start.z)>.3)pts.unshift({x:start.x,z:start.z});
   if(hyp(pts.at(-1).x-st.to.x,pts.at(-1).z-st.to.z)>.3)pts.push({x:st.to.x,z:st.to.z});
   if(pts.length<2)pts.push({x:st.to.x,z:st.to.z});
@@ -446,7 +460,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   const known=a.life.friends.includes(b.id)||a.life.kin.some(k=>k.id===b.id);
   for(const item of a.news){
    if(item.hops>=2||a.T-item.T>3*DAY||!known||b.news.some(n=>n.key===item.key))continue;
-   b.news.push({...item,hops:item.hops+1,from:a.id,T:a.T});
+   b.news.push({...item,hops:item.hops+1,from:a.id,T:a.T});if(b.news.length>10)b.news.shift();
    sim.onHeard?.(b,item,a);
   }
  }
@@ -465,6 +479,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   const touched=[];
   for(const r of R){
    if(e.only?e.only!==r.id:(!r.full||r.at.in))continue;
+   if(r.full&&r.person?.fallen)continue;
    const here=r.person??r.at,d=hyp(here.x-e.x,here.z-e.z);
    if(!e.only&&d>spec.r)continue;
    const st=r.plan?.steps[r.plan.i];
@@ -478,6 +493,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
     continue;
    }
    if(asleep(r)||r.react>T)continue;
+   if(e.type==='horn'){if(r.used>T)continue;r.used=T+30;} // one horn turns heads; a jam full of them does not
    r.react=T+spec.min+2;
    const watch={k:'do',what:e.type==='friend'?'chat':'watch',min:spec.min*(e.type==='horn'?1:.7+rnd(r.life.seed,90,eventSerial)*.6),t:0,face:{x:e.x,z:e.z},cause:e.type,with:e.with};
    if(!r.plan)decide(r);
@@ -494,18 +510,19 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
  }
  // After looking: carry on, or think again (and get clear of a fight first).
  function afterWatch(r,st){
+  const cut=r.plan.steps[r.plan.i+1];if((st.flee||st.then==='replan')&&cut?.k==='do'&&cut.t>0)leave(r,cut); // paid and fed for the part already done
   if(st.flee){r.plan={goal:'leave',why:'that was too close; I am getting out of the way',u:1,steps:[{k:'go',to:st.flee,t:0},{k:'do',what:'pause',min:3,t:0}],i:0,at:r.T};r.path=null;}
   else if(st.then==='replan'){const old=r.plan.goal;r.plan=null;decide(r);r.plan.after=st.cause;r.plan.was=old;}
  }
 
  // ---- The frame. Everyone is brought up to the clock; whoever is near the player walks for real.
- const persons=[];let savedDay=null,worldDay=null,sweep=0,cost=0,lastPlayer=null,crashCool=0,scanAt=0,frameTime=0,hornSeen=0;
+ const persons=[];let savedDay=null,worldDay=null,sweep=0,cost=0,lastPlayer=null,crashCool=0,scanAt=0,frameTime=0,jumpTill=0;
  function person(r){
-  return r.person??={id:'life-'+r.life.n,life:true,profile:r.life.profile,res:r.id,x:r.at.x,z:r.at.z,heading:r.at.heading??0,speed:0,look:0,activity:'wait',doing:r.doing,
+  return r.person??={id:'life-'+r.life.n,life:true,profile:r.life.profile,res:r.id,x:r.at.x,z:r.at.z,heading:r.at.heading??0,speed:0,look:0,activity:r.doing,doing:r.doing,
    colorIndex:r.life.n%13,occupied:true,width:.55,length:.55,offset:0,stuck:0,wait:0,cruise:1.05+rnd(r.life.seed,95)*.4};
  }
  function promote(r){
-  r.full=true;const p=person(r),st=r.plan?.steps[r.plan.i];
+  r.full=true;r.down=false;const p=person(r);p.fallen=null;const st=r.plan?.steps[r.plan.i];
   if(st?.k==='go'&&st.from){const k=clamp(st.t/st.dur,0,1);r.path=route(r,st,k);r.pi=1;p.x=r.path[0].x;p.z=r.path[0].z;p.heading=Math.atan2(r.path[1].x-p.x,r.path[1].z-p.z);}
   else{p.x=r.at.x;p.z=r.at.z;p.heading=r.at.heading??p.heading;}
   p.speed=0;p.stuck=0;
@@ -514,7 +531,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   const st=r.plan?.steps[r.plan.i],p=r.person;
   if(st?.k==='go'&&r.path&&p){
    // Carry on by the clock from where they have got to.
-   const left=hyp(st.to.x-p.x,st.to.z-p.z)*1.3/WALK;st.from={x:p.x,z:p.z,node:nav.nearest(p.x,p.z,20)};st.dur=Math.max(.2,left);st.t=0;
+   const left=hyp(st.to.x-p.x,st.to.z-p.z)*1.3/WALK;const n=nav.nearest(p.x,p.z,20);st.from={x:p.x,z:p.z,node:n>=0?n:r.at.node};st.way=null;st.dur=Math.max(.2,left);st.t=0;
   }
   r.full=false;r.path=null;
  }
@@ -532,64 +549,127 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   const rider=ctx.vehicles.find(v=>{if(!(v.speed>.25))return false;const x=p.x-v.x,z=p.z-v.z,c=Math.cos(v.heading),s=Math.sin(v.heading),ahead=x*s+z*c;return ahead>0&&ahead<v.length*.5+1.5+v.speed*1.3&&Math.abs(x*c-z*s)<v.width*.5+1.0;});
   const player=ctx.player,inBody=(q,b,m)=>{if(!b)return false;const x=q.x-b.x,z=q.z-b.z,h=b.heading??0,s=Math.sin(h),c=Math.cos(h);return Math.abs(x*c-z*s)<(b.width??1.9)/2+m&&Math.abs(x*s+z*c)<(b.length??4.5)/2+m;};
   const byPlayer=inBody(front,player,.42)||inBody(front,player.parked,.45);
+  // The player's own car: do not step into its path; whoever is already in it hurries across instead of freezing there.
+  let car=false,hurry=1;
+  const now=swept(p,player,.35),next=swept(front,player,1.1);
+  const edge=now.in&&next.off<now.off&&now.off>(player.width??1.9)*.25; // only just in its way: back out the side they came from
+  if(edge)car=true;else if(now.in)hurry=1.7;
+  else if(next.in&&next.off<now.off-.02)car=true;
   const other=p.stuck<2.2&&ctx.people.find(b=>b!==p&&hyp(front.x-b.x,front.z-b.z)<.5);
+  if(now.in&&(edge||other||rider)){
+   const q={x:p.x+now.ox*dt*1.8,z:p.z+now.oz*dt*1.8};
+   if((!ctx.index||ctx.index.clearance(q.x,q.z,1)>.25)&&!ctx.vehicles.some(v=>inBody(q,v,.45))&&!ctx.people.some(b=>b!==p&&hyp(q.x-b.x,q.z-b.z)<.42&&hyp(q.x-b.x,q.z-b.z)<hyp(p.x-b.x,p.z-b.z))){p.x=q.x;p.z=q.z;}
+  }
   p.look=rider?clamp(Math.atan2(Math.sin(Math.atan2(rider.x-p.x,rider.z-p.z)-p.heading),Math.cos(Math.atan2(rider.x-p.x,rider.z-p.z)-p.heading)),-.78,.78):0;
-  if(rider||byPlayer||other){
-   p.speed=0;p.stuck+=dt;
-   if(byPlayer&&p.stuck>2.6){p.stuck=0;r.blockedBy=(r.blockedBy??0)+1;event({type:'blocked',only:r.id,x:p.x,z:p.z,by:'player',node:r.blockedBy>1?-1:nearNode(r.path[r.pi])});sim.onWitness?.(r,{type:'blocked',by:'player'});}
-   else if(other&&p.stuck>1.1){
-    // Step round whoever is standing there.
-    const side=(r.life.n%2?1:-1),q={x:p.x+uz*side*.5*dt*2.4+ux*dt*.5,z:p.z-ux*side*.5*dt*2.4+uz*dt*.5};
-    if(!ctx.index||ctx.index.clearance(q.x,q.z,1)>.3){p.x=q.x;p.z=q.z;}
+  if(rider||byPlayer||other||car){
+   p.speed=0;if(!car)p.stuck+=dt;
+   if(rider||car)return;
+   // Something is standing in the way: walk round it on the side with more room, and only then give up.
+   if(p.stuck>.4){
+    if(d<1.9&&r.pi<r.path.length-1&&p.stuck<2)r.pi++; // the next turning point may be right under it
+    const ok=q=>!swept(q,player,.6).in&&!inBody(q,player,.34)&&!inBody(q,player.parked,.36)&&(!ctx.index||ctx.index.clearance(q.x,q.z,1)>.3)&&!ctx.people.some(b=>b!==p&&hyp(q.x-b.x,q.z-b.z)<.46);
+    p.side??=r.life.n%2?1:-1;
+    for(const side of [p.side,-p.side])for(const a of [.7,1.15,1.6]){
+     const g=want+side*a,sx=Math.sin(g),sz=Math.cos(g);if(!ok({x:p.x+sx*.45,z:p.z+sz*.45}))continue;
+     p.side=side;p.speed=p.cruise*.75;p.x+=sx*p.speed*dt;p.z+=sz*p.speed*dt;p.heading+=clamp(Math.atan2(Math.sin(g-p.heading),Math.cos(g-p.heading)),-dt*4.5,dt*4.5);
+     p.round=(p.round??0)+dt;if(p.round<4)return;
+    }
    }
+   if(byPlayer&&p.stuck>2.6){p.stuck=0;p.round=0;r.blockedBy=(r.blockedBy??0)+1;event({type:'blocked',only:r.id,x:p.x,z:p.z,by:'player',node:r.blockedBy>1?-1:nearNode(r.path[r.pi])});sim.onWitness?.(r,{type:'blocked',by:'player'});}
+   else if(p.stuck>9){p.stuck=0;p.round=0;r.path=null;r.at={x:p.x,z:p.z,node:Math.max(0,nav.nearest(p.x,p.z,20)),kind:'way',in:false};decide(r,r.plan.goal);}
    return;
   }
-  const speed=Math.abs(turn)<.8?p.cruise*(st.carry?.85:1)*(ctx.rain>.3&&!st.carry?1.18:1):.25;
+  const speed=Math.abs(turn)<.8?p.cruise*(st.carry?.85:1)*(ctx.rain>.3&&!st.carry?1.18:1)*hurry:.25;
   p.speed+=clamp(speed-p.speed,-dt*5,dt*2.2);
   const step=Math.min(d,p.speed*dt);
-  p.x+=ux*step;p.z+=uz*step;p.stuck=Math.max(0,p.stuck-dt*2);
+  p.x+=ux*step;p.z+=uz*step;p.stuck=Math.max(0,p.stuck-dt*2);if(!p.stuck)p.round=0;
  }
+ // A pavement point too far from the player for anyone to be drawn there, and no further from the destination than need be.
+ const dropOff=(player,to)=>{let best=null,bd=1e9;nav.nodes.forEach((n,i)=>{const p=hyp(n.x-player.x,n.z-player.z);if(p<DRAWN+4||p>FULL_IN-4||!nav.inMain(i))return;const d=hyp(n.x-to.x,n.z-to.z);if(d<bd){bd=d;best={x:n.x,z:n.z,node:i};}});return best;};
+ // Someone walks up against them: they give way, so a person can never hold the player in a corner or off their own car door.
+ function makeRoom(r,p,player,dt,ctx){
+  const x=p.x-player.x,z=p.z-player.z,d=hyp(x,z)||.01;
+  if(d>(inCar(player,player.parked,1.1)?1.9:.95))return; // beside their own car the player needs room for the door to swing
+  const a=Math.atan2(x,z);
+  for(const turn of [0,.8,-.8,1.5,-1.5]){
+   const g=a+turn,q={x:p.x+Math.sin(g)*dt*1.3,z:p.z+Math.cos(g)*dt*1.3};
+   if(hyp(q.x-player.x,q.z-player.z)<d-.002||ctx.index&&ctx.index.clearance(q.x,q.z,1)<.28||player.parked.x!==undefined&&Math.abs(q.x-player.parked.x)<6&&inCar(q,player.parked,.3)||ctx.people.some(b=>b!==p&&hyp(q.x-b.x,q.z-b.z)<.4&&hyp(q.x-b.x,q.z-b.z)<hyp(p.x-b.x,p.z-b.z)))continue;
+   p.x=q.x;p.z=q.z;if(r.at.kind==='way'){r.at.x=p.x;r.at.z=p.z;}return;
+  }
+ }
+ const inCar=(q,b,m)=>{const x=q.x-b.x,z=q.z-b.z,h=b.heading??0,s=Math.sin(h),c=Math.cos(h);return Math.abs(x*c-z*s)<(b.width??1.9)/2+m&&Math.abs(x*s+z*c)<(b.length??4.5)/2+m;};
+ // Whether a point lies in the strip the player's moving car is about to cover, `m` metres wider on each side.
+ const swept=(q,player,m)=>{
+  const ps=lastPlayer?.speed??0;if(player.parked||ps<.6)return {in:false,off:0};
+  const h=player.heading??0,c=Math.cos(h),s=Math.sin(h),x=q.x-player.x,z=q.z-player.z,ahead=x*s+z*c,lat=x*c-z*s,off=Math.abs(lat),way=Math.sign(lat)||1; // (ox,oz): straight out of the strip
+  return {in:ahead>-3&&ahead<(player.length??4.5)/2+3+ps*2.8&&off<(player.width??1.9)/2+m,off,ox:c*way,oz:-s*way};
+ };
  const nearNode=q=>nav.nearest(q.x,q.z,6);
  function frame(dt,ctx){
   const t0=typeof performance!=='undefined'?performance.now():0;
   frameTime+=dt;liveRain=ctx.rain??null;
   // The district clock: forward only. A clock put back is the same hour on the next day.
-  if(clock!==null){let d=ctx.minutes-clock;if(d<-720||d<-30)d+=DAY;else if(d<0)d=0;T+=d;}
+  if(clock!==null){let d=ctx.minutes-clock;if(d<-30)d+=DAY;else if(d<0)d=0;T+=d;if(d>30)jumpTill=frameTime+1.5;}
   else{
    // First frame, or first after loading: the next time the clock reads this hour, and as many more days on as
    // the game's own day count has moved since the save (time spent in other districts).
    const base=Math.floor(T/DAY);let t=base*DAY+ctx.minutes;if(t<T-1)t+=DAY;
    if(savedDay!==null&&ctx.day>savedDay)t=Math.max(t,(base+Math.min(30,ctx.day-savedDay))*DAY+ctx.minutes);
-   T=t;savedDay=null;
+   T=t;savedDay=null;jumpTill=frameTime+1.5;
   }
   clock=ctx.minutes;if(Number.isFinite(ctx.day))worldDay=ctx.day;
   const player=ctx.player,far=ctx.hidden;
   // Far residents in turn, a few each frame, so each is stepped about once per coarse tick; after a jump
   // in time everyone catches up by the same ticks, within a time budget per frame.
-  const lag=T-R[sweep%R.length].T,batch=lag>30?R.length:Math.max(1,Math.ceil(R.length*dt*RATE/TICK*1.5));
+  // After such a jump people are simply where they now are; otherwise nobody appears while being looked at.
+  let oldest=T;for(const r of R)if(r.T<oldest)oldest=r.T;
+  const lag=T-oldest,batch=lag>30?R.length:Math.max(1,Math.ceil(R.length*dt*RATE/TICK*1.5));
+  if(lag>30)jumpTill=frameTime+1.5;
   for(let k=0;k<batch;k++){
    const r=R[sweep++%R.length];
    if(!r.full&&r.T<T)for(let t=Math.min(T,r.T+TICK);;t=Math.min(T,t+TICK)){advance(r,t);if(t>=T)break;}
-   if(lag>30&&t0&&performance.now()-t0>7)break;
+   if(lag>30&&t0&&!ctx.initial&&performance.now()-t0>7)break;
   }
   persons.length=0;
   for(const r of R){
-   const w=r.full?r.person:whereabouts(r),d=hyp(w.x-player.x,w.z-player.z),near=d<FULL_IN&&!far;
+   let w=r.full?r.person:whereabouts(r),d=hyp(w.x-player.x,w.z-player.z);
+   const leg=r.plan?.steps[r.plan.i];
+   // Well before anyone could be seen, a walk is put on the pavements instead of the straight line it is reckoned by.
+   if(!r.full&&!far&&leg?.k==='go'&&leg.from&&!leg.way&&d<FULL_IN+70){leg.way=route(r,leg);leg.wayLength=wayLength(leg.way);w=whereabouts(r);d=hyp(w.x-player.x,w.z-player.z);}
+   const near=d<FULL_IN&&!far,seen=d<DRAWN&&!!ctx.inView?.(w)&&!ctx.initial&&frameTime>jumpTill;r.watched=seen;
    if(!r.full&&near&&T-r.T<TICK*2){
     // Close by, even indoors, a life runs on the frame's clock, so whoever comes out does so at their own door.
     advance(r,T);
     const st=r.plan?.steps[r.plan.i];
     if(!r.at.in){
-     // Nobody steps out of a door in plain view at close range: they wait inside until the player looks away.
-     if(st?.k==='go'&&st.fromIn&&d<42&&!ctx.initial&&ctx.inView?.(w)&&frameTime-(r.heldAt??=frameTime)<20){st.t=0;continue;}
+     // Nobody appears in plain view at close range: they wait inside until the player looks away. If the player
+     // keeps watching, they come out after all, but only from a building's door and some way off.
+     const door=st?.k==='go'&&st.fromIn;
+     const held=seen&&door?frameTime-(r.heldAt??=frameTime):0;
+     if(seen&&door&&(st.fromCab||d<=14&&held>12)){ // back from a fare, or the player is waiting right at the door: they come from round the corner instead
+      const q=dropOff(player,st.to);if(q){st.from=q;st.dur=Math.max(.4,hyp(st.to.x-q.x,st.to.z-q.z)*1.3/WALK);st.t=0;st.fromIn=st.fromCab=false;st.way=null;r.heldAt=null;r.at={...q,kind:'way',in:false};}
+      continue;
+     }
+     if(seen&&!(door&&d>14&&held>20)){if(door)st.t=0;continue;}
      r.heldAt=null;if(st?.k==='go')st.fromIn=false;promote(r);
     }
    }else if(r.full&&(r.at.in||d>FULL_OUT||far)){demote(r);continue;}
    if(!r.full)continue;
+   if(r.person.fallen){r.down=true;r.person.speed=0;persons.push(r.person);continue;} // knocked over: nothing moves them until they are up
+   if(r.down){ // up again: paid for what was done, then a fresh look at the day from where they stand
+    r.down=false;leaveStep(r);const q=r.person,n=nav.nearest(q.x,q.z,20),was=r.plan?.goal;
+    r.at={x:q.x,z:q.z,node:n>=0?n:r.at.node,kind:'way',in:false};r.path=null;r.s.mood=Math.max(-1,r.s.mood-.3);decide(r);r.plan.after='knocked down';r.plan.was=was;
+   }
    advance(r,T);
    const p=r.person,st=r.plan?.steps[r.plan.i];
    if(r.at.in){demote(r);continue;}
-   if(p.engaged&&hyp(p.x-player.x,p.z-player.z)<5){p.speed=0;p.heading=Math.atan2(player.x-p.x,player.z-p.z);if(st?.k==='go')st.t=Math.min(st.t,.01);}
+   if((st?.what==='watch'||st?.what==='chat')&&swept(p,player,.5).in)st.min=Math.min(st.min,st.t); // no time to stand and look
+   if(st?.what==='ride'&&!seen)st.min=Math.min(st.min,st.t);
+   // Someone on their way stops for the player, but not for ever: after a while they excuse themselves and walk on.
+   const met=p.engaged&&hyp(p.x-player.x,p.z-player.z)<5;
+   if(!met){p.talked=0;p.goOn=false;}else if(st?.k==='go'&&(p.talked=(p.talked??0)+dt)>11)p.goOn=true;
+   if(player.parked&&r.at.kind!=='work')makeRoom(r,p,player,dt,ctx);
+   if(met&&!p.goOn){p.speed=0;p.heading=Math.atan2(player.x-p.x,player.z-p.z);if(st?.k==='go')st.t=Math.min(st.t,.01);}
    else if(st?.k==='go'){if(st.dur===undefined)depart(r,st);walk(r,p,dt,ctx);if(r.at.kind==='way'){r.at.x=p.x;r.at.z=p.z;}}
    else{
     p.speed=0;p.x+=(r.at.x-p.x)*Math.min(1,dt*4);p.z+=(r.at.z-p.z)*Math.min(1,dt*4);
@@ -599,11 +679,10 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
     p.look=!f&&d<3.5?clamp(Math.atan2(Math.sin(Math.atan2(player.x-p.x,player.z-p.z)-p.heading),Math.cos(Math.atan2(player.x-p.x,player.z-p.z)-p.heading)),-.62,.62):0;
    }
    r.doing=doingOf(r,r.plan?.steps[r.plan.i]);
-   p.doing=r.doing;p.activity=r.doing==='walking'||r.doing==='carrying'?'walk':r.doing==='talking'?'talk':r.doing==='working'&&r.life.work?.kind==='stall'?'vend':r.doing;
+   p.doing=r.doing;p.activity=p.engaged&&!p.goOn?'talking':r.doing;
    persons.push(p);
   }
   // What the street just did: horns, a crash, a stall knocked, police, a friend going by.
-  hornSeen=Math.max(hornSeen,frameTime-dt*3);
   for(const v of ctx.vehicles)if(v.honk>ctx.time-dt*1.5&&v.honk!==v.heardHonk){v.heardHonk=v.honk;event({type:'horn',x:v.x,z:v.z});}
   if(lastPlayer&&dt>0&&!player.parked&&!lastPlayer.foot){
    const moved=hyp(player.x-lastPlayer.x,player.z-lastPlayer.z),speed=moved<6?moved/dt:lastPlayer.speed;
@@ -637,7 +716,7 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   for(const r of R)if(r.full)demote(r);
   const end=T+minutes;
   for(let t=Math.min(end,T+TICK);;t=Math.min(end,t+TICK)){for(const r of R)advance(r,t);if(t>=end)break;}
-  T=end;
+  T=end;jumpTill=frameTime+1.5;
  }
 
  // ---- Saving. A few numbers per resident; the plan is not saved, because the same state decides the same plan.
@@ -646,16 +725,16 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   return {v:1,T:Math.round(T),wd:worldDay,led:[ledger.in,ledger.out],
    r:R.map(r=>{const s=r.s,w=r.full&&r.person?{x:r.person.x,z:r.person.z}:whereabouts(r),k=r.at.kind==='way'?2:KIND.indexOf(r.at.kind);
     return [s.money,s.saved,s.owed,Math.round(s.rest*99),Math.round(s.food*99),Math.round(s.company*99),Math.round(s.mood*99),s.pantry,k<0?2:k,r.at.kind==='way'?nav.nearest(w.x,w.z,30):r.at.node,
-     Math.round(s.lastTea),Math.round(s.lastChat),Math.round(s.lastShop),s.fares,s.sales,Math.round(s.worked),s.done??0];}),
+     Math.round(s.lastTea),Math.round(s.lastChat),Math.round(s.lastShop),s.fares,s.sales,Math.round(s.worked),s.done??0,Math.round((s.unpaid??0)+(TRADES[r.life.trade].rate&&r.plan?.steps[r.plan.i]?.what==='work'?r.plan.steps[r.plan.i].t:0))];}),
    g:R.flatMap(r=>r.news.map(n=>[r.life.n,n.what,byId.get(n.about)?.life.n??-1,n.hops,Math.round(n.T),n.key]))};
  }
  function restore(data){
   if(!data||data.v!==1||!Array.isArray(data.r)||!Number.isFinite(data.T))return false;
   T=data.T;clock=null;savedDay=Number.isFinite(data.wd)?data.wd:null;if(Array.isArray(data.led)){ledger.in=+data.led[0]||0;ledger.out=+data.led[1]||0;}
   R.forEach((r,i)=>{
-   const a=data.r[i];r.T=T;r.slot=Math.floor(T/TICK);r.plan=null;r.path=null;r.full=false;r.news=[];r.chat=null;
+   const a=data.r[i];r.T=T;r.slot=Math.floor(T/TICK);r.plan=null;r.path=null;r.full=false;r.react=r.used=0;r.news=[];r.chat=null;
    if(!Array.isArray(a)||!a.every(Number.isFinite))return;
-   Object.assign(r.s,{money:Math.max(0,Math.round(a[0])),saved:Math.max(0,Math.round(a[1])),owed:Math.max(0,Math.round(a[2])),rest:clamp(a[3]/99,0,1),food:clamp(a[4]/99,0,1),company:clamp(a[5]/99,0,1),mood:clamp(a[6]/99,-1,1),pantry:clamp(Math.round(a[7]),0,12),lastTea:a[10],lastChat:a[11],lastShop:a[12],fares:a[13],sales:a[14],worked:a[15],done:a[16]||0});if(r.life.trade==='taxi')r.life.ownsTaxi=!!r.s.done;
+   Object.assign(r.s,{money:Math.max(0,Math.round(a[0])),saved:Math.max(0,Math.round(a[1])),owed:Math.max(0,Math.round(a[2])),rest:clamp(a[3]/99,0,1),food:clamp(a[4]/99,0,1),company:clamp(a[5]/99,0,1),mood:clamp(a[6]/99,-1,1),pantry:clamp(Math.round(a[7]),0,12),lastTea:a[10],lastChat:a[11],lastShop:a[12],fares:a[13],sales:a[14],worked:a[15],done:a[16]||0,unpaid:clamp(a[17]||0,0,600)});if(r.life.trade==='taxi')r.life.ownsTaxi=!!r.s.done;
    const kind=KIND[a[8]]??'home',L=r.life;
    if(kind==='home')r.at={...L.home};
    else if(kind==='work'&&L.work)r.at=place(L.work,'work',L.work.in);
@@ -674,11 +753,13 @@ export function createLives(town,{count=null,start=510,fresh=false}={}){
   frame,skip,advanceTo(t){for(const r of R)advance(r,t);T=Math.max(T,t);},
   event,spread,hitStall,pay,pack,restore,
   money:()=>R.reduce((a,r)=>a+r.s.money+r.s.saved,0),
-  setRain(v){liveRain=v;},
+  setRain(v){liveRain=v;},forgetPlayer(){for(const r of R)r.news=[];},
   standBy
  };
- // A district does not begin with everyone in bed: a first day is lived before play begins, by the coarse tick.
+ // A district does not begin with everyone in bed: two days are lived before play begins, by the coarse tick. (Two,
+ // so that the first day anyone sees is not the fruit seller's day off.)
  for(const r of R)decide(r);
- if(!fresh){skip(DAY);for(const r of R)Object.assign(r.s,{worked:0,earned:0,spent:0,fares:0,sales:0});ledger.in=ledger.out=0;log.length=0;}
+ if(!fresh){skip(2*DAY);for(const r of R)Object.assign(r.s,{worked:0,earned:0,spent:0,fares:0,sales:0});ledger.in=ledger.out=0;log.length=0;}
+ sim.first=pack();
  return sim;
 }

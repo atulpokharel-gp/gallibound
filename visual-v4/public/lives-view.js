@@ -49,7 +49,7 @@ function render(){
    panel.append(el('h3','',p.name+(p.age?', '+p.age:'')),el('div','lives-trade',p.trade+' · '+p.doing));
    panel.append(el('p','lives-now','“'+p.now+'”'));
    if(p.why&&(full||p.bond!=='Stranger'))panel.append(el('p','lives-why','Why: '+p.why+'.'));
-   const bond=el('span','lives-bond'+(p.trust<0?' cold':''),p.bond+(hub.debug||p.bond!=='Stranger'?' · trust '+p.trust:''));panel.append(bond);
+   const bond=el('span','lives-bond'+(p.trust<0?' cold':''),p.bond+(hub.debug?' · trust '+p.trust:''));panel.append(bond);
    if(p.remembers.length){panel.append(el('h4','','Remembers of you'));const ul=el('ul');for(const m of p.remembers)ul.append(el('li',m.feel<0?'sour':'',m.text[0].toUpperCase()+m.text.slice(1)+'.'));panel.append(ul);}
    if(full){
     if(p.next.length){panel.append(el('h4','','Next'));const ul=el('ul');for(const n of p.next)ul.append(el('li','',n[0].toUpperCase()+n.slice(1)));panel.append(ul);}

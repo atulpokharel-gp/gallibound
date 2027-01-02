@@ -151,7 +151,7 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
   const edge=a.s+a.dir*.15;
   if((edge<0||edge>a.route.length)&&!a.wait){a.dir*=-1;a.wait=.65;}
   a.stuck=blocked||other?a.stuck+dt:0;
-  if(a.stuck>1.7&&!a.wait&&(!other||a.id>other.id)){
+  if(a.stuck>1.7&&!a.wait&&(!other||other.life||a.id>other.id||a.stuck>6)){
    a.dir*=-1;a.wait=.45;a.stuck=0;
   }
   if(rider||blocked){a.chatUntil=0;a.browseUntil=0;}
@@ -187,10 +187,10 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time){
 }
 
 function talking(a,player){
- if(!a.engaged||!player.parked||distance(a,player)>5)return false;
+ if(!a.engaged||a.goOn||!player.parked||distance(a,player)>5)return false;
  a.heading=Math.atan2(player.x-a.x,player.z-a.z);
  a.speed=0;
- if(a.activity){a.activity='talk';a.look=0;}
+ if(a.activity){a.activity=a.life?'talking':'talk';a.look=0;}
  return true;
 }
 export function createPlaceLife(place,boxes,terrain){
@@ -207,7 +207,7 @@ export function createPlaceLife(place,boxes,terrain){
  let lives=null;
  if(LIVES_PLACES.has(place.id)&&!hub.off){
   const stalls=(planBlock(place)?.furn.stalls??[]).map(s=>({id:s.id,kind:s.kind,x:s.keeper.x,z:s.keeper.z,heading:s.keeper.heading,sx:s.x,sz:s.z}));
-  lives=createLives(buildTown(place,buildNav(walks,index),{stalls,shops:shopFronts(place),street:(x,z)=>nearestRoadName(place,x,z),index}),{count:hub.count});
+  lives=createLives(buildTown(place,buildNav(walks,index),{stalls,shops:shopFronts(place),street:(x,z)=>nearestRoadName(place,x,z),index,start:circuitStop(place.id)}),{count:hub.count});
   hub.sim=lives;hub.talk=createTalk(lives);
  }
  const livesFrame=(dt,player,minutes,inView,env,initial)=>{

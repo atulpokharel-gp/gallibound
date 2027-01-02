@@ -290,7 +290,7 @@ export function createMissions({memory,getName,now=()=>Date.now(),random=Math.ra
   memory.save();
   return {ok:true,text:objective()};
  }
- function drop(){const s=state();if(!s.active)return false;s.active=null;memory.save();return true;}
+ function drop(){const s=state();if(!s.active)return false;if(s.active.kind==='life')lifeJobs.drop(s.active);s.active=null;memory.save();return true;}
 
  function objective(names={}){
   const a=state().active;if(!a)return '';
