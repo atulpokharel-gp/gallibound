@@ -4,7 +4,11 @@ import {gatesFor,circuitStop} from './road-network.js';
 import {assignResidents,residentProfile} from './residents.js';
 import {TRAFFIC_TYPES} from './traffic-sim.js';
 import {PASS,HORN,passDecision,roomRight,offsetToPass,crossingAhead} from './traffic-passing.js';
-import {stallKeepers} from './street-block.js';
+import {stallKeepers,planBlock,shopFronts} from './street-block.js';
+import {LIVES_PLACES,buildTown,createLives} from './lives.js';
+import {buildNav} from './lives-nav.js';
+import {createTalk,hub,bind} from './lives-talk.js';
+import {nearestRoadName} from './places.js';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const delta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -138,7 +142,7 @@ export function carStrip(q,car,speed,m){
 // Walkers mind the player's car: nobody steps in front of it, and whoever is in its way gets out to the nearer
 // side if there is room. `dodge` is how far they stand from their route, given back once the car is by.
 // Returns true while the walker should not walk on along the route.
-export function mindCar(a,front,car,speed,dt,free){
+export function mindCar(a,front,car,speed,dt,free,keepOut=null){
  const now=carStrip(a,car,speed,.45),d=a.dodge??={x:0,z:0};
  if(now.in){
   const q={x:a.x+now.ox*dt*2.4,z:a.z+now.oz*dt*2.4};
@@ -148,16 +152,45 @@ export function mindCar(a,front,car,speed,dt,free){
  const size=Math.hypot(d.x,d.z);
  if(size>0){
   const k=Math.max(0,1-dt*1.1/size),q={x:a.x-d.x*(1-k),z:a.z-d.z*(1-k)};
-  if(!carStrip(q,car,speed,.7).in){d.x*=k;d.z*=k;}else return true;
+  if(keepOut?.in(q)){if(!keepOut.in(a))return false;} // the room by the car door is still needed
+  else if(!carStrip(q,car,speed,.7).in){d.x*=k;d.z*=k;}else return true;
  }
  return carStrip(front,car,speed,.7).in;
 }
 
+// The room the door of the player's parked car needs: on the side they are standing at, from the hinge to behind the
+// seat and as far out as the door swings with a person's width to spare. Null unless they are on foot right beside it.
+export function doorRoom(player){
+ const car=player?.parked;if(!car||!Number.isFinite(car.x))return null;
+ const h=car.heading??0,c=Math.cos(h),s=Math.sin(h),half=(car.width??1.9)/2,len=car.length??4.5;
+ const local=q=>{const x=q.x-car.x,z=q.z-car.z;return {lat:x*c-z*s,along:x*s+z*c};},me=local(player),side=Math.sign(me.lat)||1;
+ if(Math.abs(me.lat)>half+1.5||me.along<-len*.45||me.along>len*.4)return null;
+ const back=-len*.12-1.2,front=len*.27+.75,out=half+1.95;
+ return {in:q=>{const p=local(q),l=p.lat*side;return l>0&&l<out&&p.along>back&&p.along<front;},
+  // Ways out, nearest first: behind the door, past its hinge, or straight away from the car.
+  ways:q=>{const p=local(q),l=p.lat*side;return [[p.along-back,-s,-c],[front-p.along,s,c],[out-l,c*side,-s*side]].sort((a,b)=>a[0]-b[0]);}};
+}
+// Whoever is in that room steps out of it; vendors stay at their stalls and someone lying on the ground stays down.
+export function clearDoor(people,vehicles,player,index,dt){
+ const room=doorRoom(player);if(!room)return;
+ for(const a of people){
+  if(a.fallen||a.keeper||!room.in(a))continue;
+  for(const [,x,z] of room.ways(a)){
+   const q={x:a.x+x*dt*1.5,z:a.z+z*dt*1.5},gap=distance(q,player);
+   if(gap<.5&&gap<distance(a,player)||inside(q,player.parked,.3)||vehicles.some(v=>inside(q,v,.43))||index.clearance(q.x,q.z,1)<.28||
+    people.some(b=>b!==a&&distance(q,b)<.4&&distance(q,b)<distance(a,b)))continue;
+   if(!a.life){a.dodge??={x:0,z:0};a.dodge.x+=q.x-a.x;a.dodge.z+=q.z-a.z;}
+   a.x=q.x;a.z=q.z;break;
+  }
+ }
+}
+
 export function bazaarWalkers(people,vehicles,player,index,dt,time,playerSpeed=0){
- const moving=vehicles.filter(v=>v.speed>.25);
+ const moving=vehicles.filter(v=>v.speed>.25),room=doorRoom(player);
  const inWay=p=>inside(p,player,.42)||(player.parked&&inside(p,player.parked,.45))||
   vehicles.some(v=>inside(p,v,.43));
  for(const a of people){
+  if(a.life)continue; // a resident with a life of their own is moved by lives.js
   if(a.fallen){a.speed=0;continue;} // knocked over (people.js): down until they are back on their feet
   if(talking(a,player))continue;
   if(a.keeper){a.heading+=clamp(delta(a.keeper.heading,a.heading),-dt*3,dt*3);continue;} // a vendor stays at the stall
@@ -169,14 +202,14 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time,playerSpeed=0
    return ahead>0&&ahead<v.length*.5+1.5+v.speed*1.3&&Math.abs(x*c-z*s)<v.width*.5+1.05;
   });
   const clear=q=>!inWay(q)&&index.clearance(q.x,q.z,1)>.32&&!people.some(b=>b!==a&&distance(q,b)<.42&&distance(q,b)<distance(a,b));
-  const minding=mindCar(a,front,player,playerSpeed,dt,clear);
-  const blocked=minding||inWay(front);
+  const minding=mindCar(a,front,player,playerSpeed,dt,clear,room);
+  const blocked=minding||inWay(front)||!!room?.in(front)&&!room.in(a);
   const other=people.find(b=>b!==a&&distance(front,b)<.64);
   const mate=a.mate&&people.find(b=>b.id===a.mate);
   const edge=a.s+a.dir*.15;
   if((edge<0||edge>a.route.length)&&!a.wait){a.dir*=-1;a.wait=.65;}
   a.stuck=(blocked&&!minding)||other?a.stuck+dt:0;
-  if(a.stuck>1.7&&!a.wait&&(!other||a.id>other.id)){
+  if(a.stuck>1.7&&!a.wait&&(!other||other.life||a.id>other.id||a.stuck>6)){
    a.dir*=-1;a.wait=.45;a.stuck=0;
   }
   if(rider||blocked){a.chatUntil=0;a.browseUntil=0;}
@@ -212,10 +245,10 @@ export function bazaarWalkers(people,vehicles,player,index,dt,time,playerSpeed=0
 }
 
 function talking(a,player){
- if(!a.engaged||!player.parked||distance(a,player)>5)return false;
+ if(!a.engaged||a.goOn||!player.parked||distance(a,player)>5)return false;
  a.heading=Math.atan2(player.x-a.x,player.z-a.z);
  a.speed=0;
- if(a.activity){a.activity='talk';a.look=0;}
+ if(a.activity){a.activity=a.life?'talking':'talk';a.look=0;}
  return true;
 }
 export function createPlaceLife(place,boxes,terrain){
@@ -227,6 +260,19 @@ export function createPlaceLife(place,boxes,terrain){
  // Vendors standing at their stalls (street-block.js): residents with the vendor's trade, so they keep their memory and talk.
  const vendorIds=[];for(let n=0;n<42&&vendorIds.length<8;n++){const id='resident-'+place.id+'-'+n;if(residentProfile(id)?.role==='vendor')vendorIds.push(id);}
  const keepers=stallKeepers(place).slice(0,vendorIds.length).map((k,i)=>({id:'stall-'+k.stall,x:k.x,z:k.z,heading:k.heading,keeper:k,profile:residentProfile(vendorIds[i]),route:{points:[{x:k.x,z:k.z,h:k.heading,s:0},{x:k.x,z:k.z,h:k.heading,s:.01}],length:.01,side:0},s:0,dir:1,speed:0,cruise:0,wait:0,travel:0,colorIndex:i*5+2,occupied:true,activity:'vend',look:0,offset:0,stuck:0,nextStop:Infinity}));
+ // Districts that opt in (lives.js): the persistent residents live their own days here, and whoever of them is near
+ // is in `people`. The rest of the crowd is passers-by with no name and nothing to remember.
+ let lives=null;
+ if(LIVES_PLACES.has(place.id)&&!hub.off){
+  const stalls=(planBlock(place)?.furn.stalls??[]).map(s=>({id:s.id,kind:s.kind,x:s.keeper.x,z:s.keeper.z,heading:s.keeper.heading,sx:s.x,sz:s.z}));
+  lives=createLives(buildTown(place,buildNav(walks,index),{stalls,shops:shopFronts(place),street:(x,z)=>nearestRoadName(place,x,z),index,start:circuitStop(place.id)}),{count:hub.count});
+  hub.sim=lives;hub.talk=createTalk(lives);
+ }
+ const livesFrame=(dt,player,minutes,inView,env,initial)=>{
+  bind();hub.player=player;
+  const near=lives.frame(dt,{room:doorRoom(player),player,minutes,vehicles,people,index,inView,initial,time,rain:env?.rain,police:env?.police,day:env?.day,impacts:env?.impacts});
+  people=people.filter(a=>!a.life);people.push(...near);
+ };
  function populate(player,initial,night,inView){
   function fill(routes,list,count,walking){
    if(list.length>=count)return;
@@ -274,18 +320,19 @@ export function createPlaceLife(place,boxes,terrain){
   fill(cars,vehicles,night?8:16,false);
   // A contact can work late. Add them off camera without replacing an existing walker.
   const contact=residentProfile(player.contact);
-  const missing=contact?.placeId===place.id&&!people.some(a=>a.profile===contact);
+  const missing=!lives&&contact?.placeId===place.id&&!people.some(a=>a.profile===contact);
   const count=bazaar?(night?42:36):night?10:28;
   const capacity=bazaar?42:28;
-  for(const k of keepers)if(!people.includes(k)&&distance(k,player)<140)people.push(k);
+  if(!lives)for(const k of keepers)if(!people.includes(k)&&distance(k,player)<140)people.push(k);
   fill(walks,people,missing?Math.min(capacity,Math.max(count,people.length+1)):count,true);
-  assignResidents(place.id,people,contact);
+  if(!lives)assignResidents(place.id,people,contact);
  }
  function reset(player,minutes){
   vehicles=[];people=[];refresh=1;
+  if(lives)livesFrame(0,player,minutes,()=>false,null,true);
   populate(player,true,minutes<330||minutes>=1260);
  }
- function step(dt,player,minutes,wet=false,inView=()=>false){
+ function step(dt,player,minutes,wet=false,inView=()=>false,env=null){
   dt=clamp(dt,0,.1);time+=dt;refresh-=dt;
   // The player's speed, from where they were: a car that has stopped is an obstacle to be passed, one that is moving is traffic.
   if(dt>0){const moved=seenAt?Math.hypot(player.x-seenAt.x,player.z-seenAt.z)/dt:0;playerSpeed+=(Math.min(moved,40)-playerSpeed)*Math.min(1,dt*6);if(seenAt&&moved>.2)playerWay=(player.x-seenAt.x)*Math.sin(player.heading??0)+(player.z-seenAt.z)*Math.cos(player.heading??0)<0?-1:1;seenAt={x:player.x,z:player.z};}
@@ -301,6 +348,7 @@ export function createPlaceLife(place,boxes,terrain){
    }
    populate(player,false,night,inView);
   }
+  if(lives)livesFrame(dt,player,minutes,inView,env,false);
   if(bazaar)bazaarWalkers(people,vehicles,player,index,dt,time,playerSpeed*playerWay);
   else for(const a of people){
    if(talking(a,player)||a.keeper||a.fallen)continue;
@@ -316,6 +364,7 @@ export function createPlaceLife(place,boxes,terrain){
    a.s=clamp(a.s+dt*a.speed*a.dir,0,a.route.length);
    Object.assign(a,pose(a.route,a.s,a.dir));a.x+=a.dodge.x;a.z+=a.dodge.z;
   }
+  clearDoor(people,vehicles,player,index,dt);
   for(const v of vehicles){
    let end=v.route.length-v.s-v.length/2;
    if(end<1.35&&!v.noTurn&&!v.route.oneWay&&v.route.width>=4.6&&!v.route.turn){
@@ -464,5 +513,5 @@ export function createPlaceLife(place,boxes,terrain){
   }
   return {vehicles,people,time};
  }
- return {reset,step};
+ return {reset,step,lives};
 }

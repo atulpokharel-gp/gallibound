@@ -44,7 +44,7 @@ export const HEADWEAR=Object.freeze({
  driver:'topi',bus_driver:'topi',tempo_driver:'topi',businessman:'topi',mechanic:'bandana',vendor:'headscarf',rickshaw_driver:'headscarf'
 });
 export const HEADWEAR_KINDS=Object.freeze(['cap-navy','cap-khaki','topi','nurse-cap','helmet','sun-hat','bandana','headscarf']);
-export const headwearFor=profile=>HEADWEAR[profile?.role]??null;
+export const headwearFor=profile=>profile?.role==='nurse'&&profile.kind==='male'?null:HEADWEAR[profile?.role]??null; // the nurse's cap is a woman's
 
 function dhakaTexture(T){
  const c=document.createElement('canvas');c.width=128;c.height=64;const g=c.getContext('2d');

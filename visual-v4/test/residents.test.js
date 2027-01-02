@@ -57,8 +57,11 @@ test('every mapped spawn and the village generate actual conversational pedestri
   life.reset(start,600);
   const {people}=life.step(.1,start,600);
   assert.ok(people.length>0,place);
-  assert.ok(people.every(p=>p.profile?.placeId===place),place);
-  assert.equal(new Set(people.map(a=>a.profile.id)).size,people.length);
+  // Where residents live their own days (lives.js) the rest of the crowd is passers-by with no identity.
+  const named=people.filter(p=>p.profile);
+  assert.ok(life.lives?people.every(p=>p.profile?p.life:true):named.length===people.length,place);
+  assert.ok(named.every(p=>p.profile.placeId===place),place);
+  assert.equal(new Set(named.map(a=>a.profile.id)).size,named.length);
  }
 });
 

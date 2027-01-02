@@ -53,7 +53,7 @@ All four branches are merged on `aaa-upgrade` (not on `main`, not deployed). Aft
 
 ## Cycle 2 on `aaa-perf`: frame cost and hitches
 
-Cut from `aaa-upgrade`. Not merged, not deployed. Numbers and how they were taken are in [PERFORMANCE-BUDGET.md](PERFORMANCE-BUDGET.md), "Cycle 2".
+Merged into `aaa-upgrade`; not on `main`, not deployed. Numbers and how they were taken are in [PERFORMANCE-BUDGET.md](PERFORMANCE-BUDGET.md), "Cycle 2".
 
 | Item | What changed | Where |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ Shared-file edits: `drive.js` (one import; the `createDriverAids(...)` call; `..
 
 ## Cycle 2 on `aaa-block`: one street at walking distance
 
-Cut from `aaa-upgrade`. Not merged, not deployed. Feature switch `block` (`?gfx=-block` gives the stock fronts back).
+Merged into `aaa-upgrade`; not on `main`, not deployed. Feature switch `block` (`?gfx=-block` gives the stock fronts back).
 
 The stretch is Amrit Marg in mapped Thamel from (29.5, 43) to (80.5, -158): 212 m, 32 mapped footprints, the whole route of `?scenario=thamel-after-rain`. The rest of Thamel and every other district look as before.
 
@@ -166,7 +166,7 @@ Left as it is: on Amrit Marg the southbound lane's route ends a few metres behin
 
 ## Cycle 3 on `aaa-polish`: faults in the picture, and the lens
 
-Cut from `aaa-upgrade`. Not merged, not deployed.
+Merged into `aaa-upgrade`; not on `main`, not deployed.
 
 | Item | What changed | Where |
 | --- | --- | --- |
@@ -237,6 +237,41 @@ Script time at Detail: looks, poses and pieces 0.34 to 0.69 ms for all ten peopl
 
 Foot sliding, the drift of a planted foot: 0.05 to 0.14 m/s with it on, 0.10 to 0.15 m/s with it off. The walk clips had their hips flattened in place, which made every planted foot slide to and fro; `rigged.js` now keeps the sway and surge inside each step. Feet are steadier, not perfectly planted.
 
+## Cycle 3 on `aaa-lives`: residents with lives of their own
+
+Mapped Thamel only. How it works, what emerges and what is written by hand: [LIVING-WARDS.md](LIVING-WARDS.md).
+
+- **New:** `lives.js` (rules), `lives-nav.js` (pavement network), `lives-talk.js` (memory, trust, gossip, sentences, jobs), `lives-view.js` and `lives.css` (panel, `?lives=1`), `test/lives.test.js`, `tools/check-lives.py`.
+- **Replaced in Thamel:** residents used to be names handed to whichever walker was near, and stall keepers stood at their stalls day and night. Each of the 42 is now one person in one place with a day of their own.
+- **For the animator:** everyone in `frame.people` with `life` set, and every entry of `lives.residents`, has `activity`: walking, working, sitting, eating, talking, phone, carrying, sheltering, sleeping, and two more, watching and waiting. The anonymous crowd keeps its old words.
+- **Worked example:** `python tools/check-lives.py <shots-dir>` plays it with real keys and clicks. Its only shortcut is a debug skip by whole days through the same coarse tick.
+- **Found by playing it, and fixed:** most residents greeted in Nepali or Hindi from the stock phrases, so what they remembered was never said; a driver coming back from a fare waited for ever while the player looked at the kerb; residents crossing the road looked out for traffic but not for the player's car; a shift cut short by a crash went unpaid; someone on their way to work stood facing the player for as long as the player stood there; a jam of honking traffic kept people looking round for hours; a resident by the parked car kept its door from opening.
+- **Language model:** it now gets the finished line and may only rephrase it; the check answers in its place with false promises and compares wallet, respect, trust, memories and missions before and after. No real model was called.
+
+Cost in the browser (Thamel, Balanced, 1280x720, on foot at the default start, uncapped; two runs each):
+
+| Residents | Their own step, ms per frame | Whole AI step (traffic, crowd, residents) | fps |
+| --- | --- | --- | --- |
+| none (`lives=off`) | 0 | 2.1, 2.1 | 101, 105 |
+| 50 | 0.07, 0.06 | 2.2, 2.1 | 97, 101 |
+| 200 | 0.14, 0.14 | 2.0, 2.1 | 104, 103 |
+| 500 | 0.32, 0.30 | 2.5, 2.4 | 101, 100 |
+
+Off and on in alternating pairs with the usual 42: 101/102, 105/101, 99/103, 101/104 fps. Only 3 to 8 residents were near enough there to be simulated in full. Standing among the stalls, with 14, 26 and 43 in full, a Node run gives 0.03, 0.10 and 0.21 ms (median). Other levels were not measured. The save grows by 12.4 KB for 200 residents, 62 bytes each.
+
+`tools/check-milestone.py` is not reliable on this branch alone: passers-by with no identity walk in front of the car on the opening drive, with residents on (5 of 10 drives) or off (3 of 9). With the walker fix from `aaa-upgrade` in a throwaway combined copy it passed 20 of 20 four times running, and `check-lives.py` 11 of 11.
+
+## After the cycle 3 merge on `aaa-upgrade`
+
+Polish, people and lives are all merged on `aaa-upgrade` (not on `main`, not deployed). Two faults appeared only once they were together:
+
+- **Passers-by walked in front of the player's moving car**, which counts as hitting a pedestrian and ends the drive. They now wait at the kerb and step out of its way (`carStrip`, `mindCar` in `place-life.js`). In 60 simulated drives of the scenario route nobody is hit; before the walker rule and the residents it was 8 of 30.
+- **The parked car's door could not be opened while people stood beside it.** In 30 simulated waits at the door, 2 lasted over 8 seconds. Whoever is in the door's space now steps out while the player stands at it, and nobody walks in (`doorRoom`, `clearDoor` in `place-life.js`, `ctx.room` in `lives.js`). In 150 waits the longest is now 0.8 seconds. Traffic queueing beside the car can still block the road-side door; the button then says to try the other side, and either side works. That message has not been seen in a browser run.
+
+Also found by looking at the pictures and logs, and fixed: residents remembered a crash after hard braking or an uneven frame (they now go by the car's own count of what it struck); the driver introduced someone the player already knew when a stranger was available; male nurses wore a box-shaped cap that cut through the head; the speech box covered the health bars.
+
+`tools/check-milestone.py` and `tools/check-lives.py` need the machine to themselves: with three browsers open one run lost its page.
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:
@@ -247,7 +282,7 @@ The large missing pieces, in the order the roadmap recommends starting them:
 4. The in-game phone, and a save that restores position, vehicle and task.
 5. Positioned sound, horns, footsteps, ambience.
 6. Overtaking and horns in traffic; vendors and groups.
-7. Character lives that continue off-screen.
+7. Character lives that continue off-screen: done in Thamel (see `aaa-lives` above), not elsewhere.
 8. A tyre model with surfaces; visible damage.
 9. Background loading and two districts in memory.
 10. The Ultra preset, a velocity buffer, temporal antialiasing. (Heat haze and depth of field were added in cycle 3.)
@@ -256,7 +291,7 @@ The large missing pieces, in the order the roadmap recommends starting them:
 
 The next session should start with these, in this order. Each is small enough to finish and measure in one sitting.
 
-1. **Merges are done** (audit, road, paint, milestone, in that order). Re-measure the merged build on a quiet machine with `--profile`.
+1. **All three cycles are merged.** Re-measure the merged build on a quiet machine with `--profile`; nothing has been measured with people, lives and the lens passes together.
 2. **Done in cycle 2** (see above): the mirror for hidden water, level switches without a freeze, smaller character textures, fewer shadow casters.
 3. **Find what is in the first frame after a level switch.** It is 0.4 to 1.1 s under load with no shader left to build. Candidates, none separated: the driver compiling a shader's last stage on first draw, render targets and the 4096 x 2048 shadow atlas being allocated, shadow scenery being merged again, one-off bakes (skin thickness, contact shade, the colour table).
 4. **Fewer draw calls in the scene pass and the probe.** Script time is still the limit. The scene is about 300 calls and 3,270 objects in Thamel; building cells are split by material (about 40 of a probe face's 58 to 65 calls).

@@ -211,6 +211,9 @@ label.boot-option{cursor:pointer}
 .stop-direct select{flex:1;min-width:0}
 #action-toast,#walk-subtitle,#live-voice-status{position:absolute;z-index:4;bottom:calc(var(--floor) + 62px);left:50%;transform:translateX(-50%);background:#0d1720ed;border:1px solid var(--line);border-radius:9px;padding:10px 16px;max-width:min(48vw,610px);text-align:center;pointer-events:none}
 #walk-subtitle{bottom:var(--floor);font-size:16px}
+/* what people say sits between the health bars and the action buttons, never over them */
+@media(min-width:1180px){#walk-subtitle{left:476px;right:300px;width:fit-content;max-width:610px;margin-inline:auto;transform:none}}
+@media(min-width:901px) and (max-width:1179px){#walk-subtitle{bottom:calc(var(--floor) + 66px)}}
 #live-voice-status{bottom:calc(var(--floor) + 140px);color:var(--mint)}
 #live-voice-status[data-phase=recording]{background:#792b37}
 #travel{position:fixed;inset:0;z-index:20;display:grid;place-content:center;padding:20px;text-align:center;background:#090f15f5;color:#fff;font-size:clamp(18px,2vw,26px);font-weight:600;opacity:0;pointer-events:none;transition:opacity .4s}

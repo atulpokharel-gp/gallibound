@@ -226,7 +226,7 @@ export class StreetMemory{
    if(parsed&&typeof parsed==='object'&&parsed.players&&typeof parsed.players==='object')this.data=parsed;
   }catch{this.data={players:{}};}
  }
- save(){try{this.storage?.setItem(MEMORY_KEY,JSON.stringify(this.data));return true;}catch{return false;}}
+ save(){try{this.beforeSave?.();this.storage?.setItem(MEMORY_KEY,JSON.stringify(this.data));return true;}catch{return false;}} // beforeSave: a district's lives are written into the record (lives-talk.js)
  player(name){
   const key=String(name||'Traveler').toLowerCase().slice(0,24);
   if(!Object.hasOwn(this.data.players,key)){
@@ -274,6 +274,7 @@ export class StreetMemory{
  // rivals enjoy it. Each of them brings it up the next time you meet.
  ripple(name,about,kind){
   const touched=[];
+  if(this.spread?.(name,about,kind)){this.save();return touched;} // a district that simulates its residents lets word travel when they next talk
   const tell=(id,what,delta)=>{if(id===about)return;const r=this.rel(name,id);r.respect=clamp(r.respect+delta,-100,100);r.heard={about,what};r.news={about,what};touched.push({id,what,delta});};
   const friend=residentProfile(about)?.friendId;
   for(const id of FRIENDS[about]??(friend?[friend]:[]))tell(id,kind==='helped'?'helped':kind==='collision'?'collision':'hit',kind==='helped'?3:-10);

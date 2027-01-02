@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createPlaceLife,buildRoutes,bazaarWalkers,carStrip} from '../public/place-life.js';
+import {createPlaceLife,buildRoutes,bazaarWalkers,carStrip,clearDoor,doorRoom} from '../public/place-life.js';
+import {doorSweepClear} from '../public/walk-state.js';
 import {circuitStop} from '../public/road-network.js';
 import {createTerrain,drape} from '../public/place-terrain.js';
 import {pickSpawns,buildColliders} from '../public/places.js';
@@ -36,6 +37,7 @@ test('Thamel at night has passing scooters, pairs who chat then walk on, and bro
   for(const a of frame.people){
    activities.add(a.activity);
    assert.ok(Number.isFinite(a.x+a.z+a.heading+a.look));
+   if(a.life)continue; // residents with their own lives are covered by lives.test.js
    if(a.activity==='talk'){assert.ok(a.mate);talked.add(a.id);}
    if(talked.has(a.id)&&a.activity==='walk'&&a.speed>.5)resumed.add(a.id);
   }
@@ -71,6 +73,22 @@ test('walkers do not step in front of the player\'s moving car, and leave its pa
  }
  assert.equal(carStrip({x:0,z:8},{x:0,z:0,heading:0},0,.5).in,false,'a standing car threatens nobody');
  assert.equal(carStrip({x:0,z:8},{x:0,z:0,heading:0,parked:{}},5,.5).in,false,'nor does a player on foot');
+});
+
+test('people move out of the way of the car door when the player stands at it, and not before',()=>{
+ const open={clearance:()=>5},limits={minX:-99,maxX:99,minZ:-99,maxZ:99,radius:.28};
+ for(const heading of [0,1.1,-2.4])for(const side of [1,-1]){
+  const c=Math.cos(heading),s=Math.sin(heading),at=(lat,z)=>({x:5+lat*side*c+z*s,z:7-lat*side*s+z*c});
+  const car={id:'player-initial',type:'sedan',x:5,z:7,heading,width:1.9,length:4.5},me={...at(1.43,-.82),heading:0,width:.6,length:.6,parked:car};
+  const crowd=()=>[[1.5,.5],[1.6,1.8],[2.3,.1],[1.4,-1.6]].map(([l,z],i)=>({id:'p'+i,...at(l,z),engaged:i===0}));
+  const people=crowd();assert.equal(doorSweepClear(car,side,[],people,limits),false,'blocked to begin with');
+  for(let i=0;i<150;i++)clearDoor(people,[],me,open,.02);
+  assert.ok(doorSweepClear(car,side,[],people,limits),`door free, heading ${heading}, side ${side}`);
+  assert.ok(people.every(p=>Math.hypot(p.x-me.x,p.z-me.z)>.5),'nobody is pushed into the player');
+  const away=crowd(),was=JSON.stringify(away);clearDoor(away,[],{...me,...at(5,0)},open,.02);
+  assert.equal(JSON.stringify(away),was,'a player further off moves nobody');
+ }
+ assert.equal(doorRoom({x:0,z:0}),null,'nor does a driver');
 });
 
 test('every place has moving local traffic and walkers, clear of the player on entry and respawn',()=>{

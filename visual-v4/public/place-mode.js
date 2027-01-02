@@ -7,6 +7,7 @@ import {loadMaterialSet,buildPlaceWorld} from '/place-world.js';
 
 import {kantiJunction} from './kanti-path.js';
 import {createPlaceLife} from './place-life.js';
+import './lives-view.js'; // the panel for residents who have lives of their own (lives.js); it shows itself when one is near
 import {gatesFor,gatePosts,circuitStop} from './road-network.js';
 import {VILLAGE,createVillage,villageElevation} from './pipal-danda.js';
 import {createTerrain} from './place-terrain.js';
@@ -78,7 +79,7 @@ function pedestrianView(){
     const near=onFoot&&distance(a)<3.6;
     if(fx?.animate(rig,mesh,{heading:a.heading,speed:a.speed,talk:a.engaged||a.activity==='talk',activity:a.activity,lookYaw:a.look,look:near?{x:player.x,y:mesh.position.y+1.52,z:player.z}:null,ground,groundY:mesh.position.y,reacts:!onFoot,actor:a},dt)){ready++;if(contact&&shaded<BLOBS){spot.position.set(mesh.position.x,mesh.position.y-.028,mesh.position.z);spot.updateMatrix();blobs.setMatrixAt(shaded++,spot.matrix);}return;}
     if(slot.head&&slot.pose)slot.head.quaternion.copy(slot.pose);
-    rig.update(dt,a.speed,a.engaged||a.activity==='talk');
+    rig.update(dt,a.speed,a.engaged||a.activity==='talk'||a.activity==='talking');
     if(slot.head){
      slot.pose??=new T.Quaternion();slot.pose.copy(slot.head.quaternion);
      slot.look+=((a.look??0)-slot.look)*(1-Math.exp(-dt*6));
@@ -169,7 +170,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
     sphere.center.set(p.x,(terrain?.height(p.x,p.z)??0)+1,p.z);
     return frustum.intersectsSphere(sphere);
    };
-   const frame=state.frame=life.step(dt,player,minutes,wet,inView);
+   const frame=state.frame=life.step(dt,player,minutes,wet,inView,api.env);
    root.userData.blockFrame?.(dt,player,frame); // birds and dogs of the detailed block
    if(peopleHub.fx)for(const v of frame.vehicles)if(v.honk&&frame.time-v.honk<.12)peopleHub.fx.event('horn',v.x,v.z); // people flinch at a horn
    pedestrians.group.visible=true;
@@ -178,6 +179,7 @@ export function createPlaceMode({scene,renderer,camera,keep,obstacles,respawn,ge
    return frame;
   },
   roadName(x,z){return state?nearestRoadName(state.place,x,z):'';},
+  env:null, // rain, police and the day count, set by drive.js for the residents' lives
   get mapActors(){const frame=state?.frame;return frame?[...frame.vehicles,...frame.people]:[];}
  };
  return api;

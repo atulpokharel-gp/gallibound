@@ -118,6 +118,7 @@ function planFacade(place,bi,ctx){
     const last=e.ops.at(-1),wide=last?.kind==='shop'&&Math.abs(last.u1+.22-u0)<.01&&!last.wide&&r()<.42,name=wide?last.shop:ctx.shop();
     const op={f:0,u0:u0+.22,u1:u1-.22,y0:.14,y1:sh,kind:'shop',depth:1.25,e,wide,shop:name,open:wide?last.open:450+Math.floor(r()*165),close:wide?last.close:(ctx.names[name]?.late||late<.25?1350:1185)+Math.floor(r()*75)};
     e.ops.push(op);ctx.fronts.push(P((op.u0+op.u1)/2,.4));
+    if(!wide){const q=P((op.u0+op.u1)/2,.55);ctx.keeps.push({x:q[0],z:q[1],shop:name,open:op.open,close:op.close});} // where its keeper stands (lives.js)
     if(wide){const board=e.att.find(a=>a.kind==='fascia'&&a.shop===name&&a.u1===last.u1);if(board)board.u1=op.u1;}
     else if(levels[1]-sh>=.44)e.att.push({kind:'fascia',u0:op.u0,u1:op.u1,y0:sh+.07,y1:Math.min(levels[1]-.05,sh+.55),shop:name});
     if(!wide&&r()<.3&&free(op.u0-.1,op.u1+.1,1.05))e.att.push({kind:'awning',u0:op.u0-.1,u1:op.u1+.1,y:sh+.02,depth:1,hue:Math.floor(r()*6)});
@@ -184,7 +185,7 @@ function build(place,cfg){
  // Every name the map has here, so that no invented shop can be mistaken for a mapped one.
  const mapped=[...place.roads.map(w=>w.n),...(place.mappedNames??[]),place.name].filter(Boolean);
  const names=fictionalNames(96,hashStr(place.id+cfg.id+'names'),mapped);let shops=0;
- const ctx={track,ray,inside,roadAhead,names,doors:[],fronts:[],shop:()=>shops++%names.length,loomEdge:null};
+ const ctx={track,ray,inside,roadAhead,names,doors:[],fronts:[],keeps:[],shop:()=>shops++%names.length,loomEdge:null};
  const owned=new Map(),mine=near.filter(bi=>{const b=place.buildings[bi];if(b.pavilion||b.landmark)return false;const p=b.p;for(let i=0;i<p.length;i++){const a=p[i],q=p[(i+1)%p.length];for(const t of [0,.5]){const f=track.project(a[0]+(q[0]-a[0])*t,a[1]+(q[1]-a[1])*t);if(f.dist<=cfg.reach)return true;}}return false;});
  // The Loom doorway belongs to the wall nearest the scenario's gate that faces the same way.
  const loom=cfg.loom&&{x:cfg.loom.x,z:cfg.loom.z,face:cfg.loom.face,fx:Math.sin(cfg.loom.face),fz:Math.cos(cfg.loom.face)};
@@ -299,12 +300,14 @@ function build(place,cfg){
  if(loom?.wall)for(const k of [-1,1])boxes.push({x:+(loom.x+loom.ux*k*1.36+loom.nx*.25).toFixed(2),y:1.4,z:+(loom.z+loom.uz*k*1.36+loom.nz*.25).toFixed(2),width:.26,height:2.8,depth:.4,yaw:+(-Math.atan2(loom.uz,loom.ux)).toFixed(4)});
  // The stock street lamps and banners stand down where this block has its own poles (place-world.js asks).
  const covers=(x,z)=>{const f=track.project(x,z);return f.dist<cfg.reach&&f.s>.5&&f.s<track.length-.5;};
- return {id:cfg.id,covers,track,owned,furn,boxes,names,shops:Math.min(shops,names.length),loom,half,doors:ctx.doors,
+ return {id:cfg.id,covers,track,owned,furn,boxes,names,shops:Math.min(shops,names.length),loom,half,doors:ctx.doors,keeps:ctx.keeps,
   bounds:{x:(X0+X1)/2,z:(Z0+Z1)/2,r:Math.hypot(X1-X0,Z1-Z0)/2+cfg.reach}};
 }
 
 // Colliders for what stands in the street (place-mode.js), and the stall keepers (place-life.js).
 export const blockColliders=place=>planBlock(place)?.boxes??[];
+// One entry per signed shop: its doorstep, fictional name and opening hours.
+export const shopFronts=place=>{const b=planBlock(place);return (b?.keeps??[]).map(k=>({x:k.x,z:k.z,name:b.names[k.shop]?.en??'a shop',trade:b.names[k.shop]?.trade??'goods',open:k.open,close:k.close}));};
 export const stallKeepers=place=>(planBlock(place)?.furn.stalls??[]).map(s=>({...s.keeper,stall:s.id,kind:s.kind}));
 // Shutters: 0 open, 1 down. Each shop keeps its own hours; it takes a few minutes of game time to roll.
 export function shutterAt(op,minutes){

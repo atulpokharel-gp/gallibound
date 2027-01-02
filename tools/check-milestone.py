@@ -624,9 +624,24 @@ try:
         def car_there():
             assert "parked" in state and "door" in state, "never parked"
             go_to(lambda: state["door"], .9, 70)
-            wait(lambda: walk()["park"]["canEnter"], "door in reach", 8)
-            page.keyboard.press("f")
-            wait(lambda: walk() is None, "in the car", 25)
+            # What a player does: F at this door and, if something is standing in its way, round the car to the other one.
+            p, body = state["door"], walk()["park"]["body"]
+            h = body["heading"]
+            lat = (p["x"] - body["x"]) * math.cos(h) - (p["z"] - body["z"]) * math.sin(h)
+            other = {"x": p["x"] - 2 * lat * math.cos(h), "z": p["z"] + 2 * lat * math.sin(h)}
+            used = None
+            for name, door in (("the near door", None), ("the other door", other), ("the near door, second try", p)):
+                if door:
+                    go_to(lambda: door, .9, 40)
+                try:
+                    wait(lambda: walk()["park"]["canEnter"], "door in reach", 8)
+                    page.keyboard.press("f")
+                    wait(lambda: walk() is None, "in the car", 25)
+                    used = name
+                    break
+                except AssertionError:
+                    print("   ", name, "was blocked", flush=True)
+            assert used, "no door could be used"
             page.wait_for_timeout(600)
             t, p = tel(), state["parked"]
             off = math.hypot(t["pos"]["x"] - p["pos"]["x"], t["pos"]["z"] - p["pos"]["z"])
@@ -634,7 +649,7 @@ try:
             cond = t["damage"]["condition"]
             assert off < .15 and turn < .02, f"car moved {off:.2f} m, turned {turn:.3f} rad"
             assert cond == p["condition"], (cond, p["condition"])
-            return f"same car, {off * 100:.0f} cm and {turn:.3f} rad from where it was left, condition unchanged"
+            return f"by {used}: same car, {off * 100:.0f} cm and {turn:.3f} rad from where it was left, condition unchanged"
         step(17, car_there)
 
         # ---------------------------------------------------------------------------------------------------- 18

@@ -653,6 +653,7 @@ let walking=null,walkingPending=false,cityLoading=false,cityReady=false,cityProm
   const t=placeMode.terrain,d=vehicleDimensions(carState);
   const carBody={x:carState.position.x,z:carState.position.z,width:d.width,length:d.length,heading:yawFrom(carState.rotation)};
   const body=onFoot?{x:viewer.x,z:viewer.z,width:.6,length:.6,heading:viewer.heading,parked:carBody,contact:viewer.contact}:carBody;
+  placeMode.env={rain:weatherFx?.cur.rain,police:law.units,day:weatherDay,impacts:carState.damage?.impactCount}; // for the residents' lives (lives.js)
   const frame=placeMode.frame(dt,body,surface==='wet',cityBudget+2,visualMode==='low');
   if(onFoot){
    walking.setTraffic([...frame.vehicles,...law.units].map(toWalkObstacle),[currentVehicle()],frame.people);
@@ -890,9 +891,9 @@ function setVisualQuality(mode){if(doorTransition)return;if(levelWarm.take(mode)
  levelWarm.frame(); // before the lights and shadows are set for this frame, so a level never shows half applied
  const orbitX=Number(keys.lookRight)-Number(keys.lookLeft),orbitY=Number(keys.lookUp)-Number(keys.lookDown);if(orbitX||orbitY)orbitView(orbitX*dt*1.8,orbitY*dt*.8);
  if(walking?.active){prof.begin(now);setLens(52);car.visible=currentArt==='glb';syncAutoUi();visualLighting(walking.map());prof.lap('light');cityFrame(dt,walking.map(),snap,now,true);prof.lap('ai');mp?.frame(dt,now);weatherFrame(dt,now);prof.lap('world');walking.update(dt,keys,now,placeMode?.active?{vehicles:placeMode.vehicles}:trafficFrame);prof.lap('foot');if(policeFrame(dt,now,true))return;walking.camera(desired,look,dt);if(first){cp.copy(desired);first=false;}else cp.lerp(desired,1-Math.exp(-dt*7));camera.position.copy(cp);camera.lookAt(look);travelStop?.checkView(cp,walking.map());prof.lap('view');present();const reaction=walking.impactSnapshot();prof.lap('render');prof.end();if(reaction.impactCount>lastWalkImpactCount)gameAudio.pedestrianEvent?.('pedestrian-impact',reaction.lastImpact?.severity??.2,now);if(reaction.phase==='down'&&lastWalkPhase!=='down')gameAudio.pedestrianEvent?.('pedestrian-ground',reaction.lastImpact?.severity??.2,now);lastWalkImpactCount=reaction.impactCount;lastWalkPhase=reaction.phase;if(now-lastUi>180){lastUi=now;walking.street.refresh();travelStop?.update(null,false);let p=walking.map();renderMap(p,p.heading);updateInstruments(snap,true);
- const button=$('#foot-return'),entry=walking.entryCandidate();
+ const button=$('#foot-return'),entry=walking.entryCandidate(),doorGap=Math.hypot(p.x-p.park.exit.x,p.z-p.park.exit.z);
  button.hidden=false;button.disabled=!entry;
- button.textContent=entry?(entry.vehicle.occupied?'Ask driver':'Enter vehicle')+' · F':'Parked car · '+Math.round(Math.hypot(p.x-p.park.exit.x,p.z-p.park.exit.z))+' m';
+ button.textContent=entry?(entry.vehicle.occupied?'Ask driver':'Enter vehicle')+' · F':doorGap<1.1?'Door blocked · try the other side':'Parked car · '+Math.round(doorGap)+' m';
  $('#scene').dataset.walkTelemetry=JSON.stringify(walking.telemetry());$('#perf').textContent='Pedestrian / local characters';}driverAids?.hide();return;}
  const totalStart=performance.now();prof.begin(now);frames++;elapsed+=dt;visualLighting(snap.position);prof.lap('light');cityFrame(dt,snap.position,snap,now);prof.lap('ai');mp?.frame(dt,now);weatherFrame(dt,now);gateFrame(dt,now);prof.lap('world');
  travelStop?.update(snap,gameMenu.hidden&&!travelBusy&&!changingPreset&&!placeMode?.busy&&!doorTransition&&!walkingPending&&!walking?.active);
