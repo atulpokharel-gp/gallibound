@@ -47,6 +47,8 @@ test('focus is for looking at something, never for getting about',()=>{
  assert.equal(wantsFocus({foot:true,talking:true}),true,'speaking with someone');
  assert.equal(blurCircle(6,6),0);assert.equal(blurCircle(6.5,6),0,'a little either side stays sharp');
  assert.ok(blurCircle(60,6)>blurCircle(8,6)&&blurCircle(8,6)>0);
+ for(const z of [4,5,6,6.3])assert.equal(blurCircle(z,4,720,6),0,'both people in a conversation are sharp');
+ assert.ok(blurCircle(2,4,720,6)>0&&blurCircle(20,4,720,6)>0);
  assert.ok(blurCircle(1e6,2)<=DOF.maxPixels&&blurCircle(1e6,2,1440)<=DOF.maxPixels*2,'capped, and scaled with the picture');
 });
 
@@ -54,6 +56,7 @@ test('the eye compensates within a narrow range about what the hour expects, so 
  const noon=expectedKey({minute:720}),night=expectedKey({minute:1380});
  assert.equal(noon,ADAPT.dayKey);assert.ok(Math.abs(night-ADAPT.nightKey)<1e-9);assert.ok(expectedKey({minute:1080})<noon&&expectedKey({minute:1080})>night);
  assert.equal(expectedKey({minute:720,inside:true}),ADAPT.insideKey);
+ assert.ok(expectedKey({minute:720,cockpit:true})<noon,'a dark dashboard is not a dark street');
  assert.equal(adaptTarget(noon,noon),1,'the open street at noon is left alone');
  assert.equal(adaptTarget(night,night),1,'and so is the street at night: it is not lifted towards day');
  assert.equal(adaptTarget(night/50,night),ADAPT.hi);assert.equal(adaptTarget(noon*50,noon),ADAPT.lo);

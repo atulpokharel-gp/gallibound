@@ -287,7 +287,7 @@ export function createPost(T,renderer,pass,hooks,chunks={}){
   boxCentre:{value:new T.Vector3()},boxHalf:{value:new T.Vector3()},shape:{value:new T.Vector4()},texel:{value:new T.Vector2()},nearFar:{value:new T.Vector2()},
   aoMap:{value:null},aoDepth:{value:null},aoSize:{value:new T.Vector2()},aoNearFar:{value:new T.Vector2()}};
  const source=MOTION(chunks.aoApply??'',chunks.occluded??''),show=hooks.show?{GFX_BLUR_SHOW:1}:{};
- let motion=null,motionAo=null,target=null,blurFailed=false,blurChecked=new Set();
+ let motion=null,motionAo=null,target=null,blurFailed=false;
  const viewProj=new T.Matrix4(),prevViewProj=new T.Matrix4(),inverse=new T.Matrix4(),subjectNow=new T.Matrix4(),subjectPrev=new T.Matrix4(),m=new T.Matrix4(),forward=new T.Vector3(),probe=new T.Vector4();
  let pose=null,hadSubject=false,cutKey,quiet=0,cuts=0,streak=0,saidAt=0;
  const blurWanted=()=>!blurFailed&&!!hooks.wanted?.('blur');
@@ -326,7 +326,7 @@ export function createPost(T,renderer,pass,hooks,chunks={}){
      if(ao){for(const k of ['aoMap','aoDepth','aoSize','aoNearFar'])bu[k].value=ao[k].value;program=motionAo??=shader(source,bu,{TAPS:BLUR.taps,GFX_AO:1,...show});}
      else program=motion??=shader(source,bu,{TAPS:BLUR.taps,...show});
      pass(program,target);
-     if(!blurChecked.has(program)){blurChecked.add(program);if(!compiled(program))throw Error('motion blur shader failed to compile');}
+     if(!compiled(program))throw Error('motion blur shader failed to compile');   // every frame: a rehearsed shader (gfx-warm.js) is only known to work once it has really drawn
      drawn={texture:target.texture,occluded:!!ao};
     }
    }else streak=0;

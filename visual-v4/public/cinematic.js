@@ -34,6 +34,7 @@ uniform sampler2D zBuffer;
 uniform mat4 projection, inverseProjection;
 uniform vec2 pixel;
 uniform float wet;
+uniform float crease; // 0 when the picture that arrives is already occluded (blurred, or out of focus)
 vec3 positionAt(vec2 uv){
  vec4 v=inverseProjection*vec4(uv*2.-1.,textureLod(zBuffer,uv,0.).r*2.-1.,1.);
  return v.xyz/v.w;
@@ -89,11 +90,12 @@ ${GRADE_GLSL}void main(){
  vec3 n=geom/max(length(geom),1e-10);
  if(pos.z> -50.){
   #ifndef GFX_AO
+  if(crease>.5){
   vec2 a=pixel*clamp(80./max(-pos.z,1.),2.,14.);
   vec2 x=vec2(a.x,0.),y=vec2(0.,a.y);
   float ao=occlusion(pos,n,x)+occlusion(pos,n,-x)+occlusion(pos,n,y)+occlusion(pos,n,-y);
   ao+=occlusion(pos,n,a*.46)+occlusion(pos,n,-a*.46)+occlusion(pos,n,(x-y)*.46)+occlusion(pos,n,(y-x)*.46);
-  c*=max(.48,1.-ao*.21);
+  c*=max(.48,1.-ao*.21);}
   #endif
   if(wet>.5 && base.a<.98 && base.a>.05)
     c=roadBounce(c,pos,n,1.-base.a);
@@ -122,7 +124,7 @@ export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=n
  const material=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,defines,depthTest:false,depthWrite:false,toneMapped:false});
  const bright=material(BRIGHT,{map:{value:null},threshold:{value:1.25}});
  const blur=material(BLUR,{map:{value:null},step:{value:new T.Vector2()}});
- const final=material(FINAL,{map:{value:null},glow:{value:null},exposure:{value:1},bloom:{value:.20},wet:{value:0},pixel:{value:new T.Vector2()},projection:{value:null},inverseProjection:{value:null},zBuffer:{value:null},time:{value:0}});
+ const final=material(FINAL,{map:{value:null},glow:{value:null},exposure:{value:1},bloom:{value:.20},wet:{value:0},crease:{value:1},pixel:{value:new T.Vector2()},projection:{value:null},inverseProjection:{value:null},zBuffer:{value:null},time:{value:0}});
  // The occluded variants are separate programs, so the plain chain pays nothing when the pass is off.
  const aoUniforms={aoMap:{value:null},aoDepth:{value:null},aoSize:{value:new T.Vector2()},aoNearFar:{value:new T.Vector2()}};
  const brightAo=material(BRIGHT,{...bright.uniforms,aoMap:aoUniforms.aoMap},{GFX_AO:1}),finalAo=material(FINAL,{...final.uniforms,...aoUniforms},ao?.show?{GFX_AO:1,GFX_AO_SHOW:1}:{GFX_AO:1}); // show: the bare occlusion, for checks
@@ -131,9 +133,9 @@ export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=n
  const pass=(shader,target)=>{mesh.material=shader;renderer.setRenderTarget(target);renderer.render(quadScene,camera);};
  // gfx-post: motion blur sits between occlusion and bloom; the grade is a variant of the final program.
  const post=postHooks?createPost(T,renderer,pass,postHooks,{aoApply:AO_APPLY,occluded:OCCLUDED}):null;
- const lens=lensHooks?createLens(T,renderer,pass,lensHooks):null;
+ const lens=lensHooks?createLens(T,renderer,pass,lensHooks,{aoApply:AO_APPLY,occluded:OCCLUDED}):null;
  const finalGrade=post&&material(FINAL,{...final.uniforms,...post.gradeUniforms},{GFX_GRADE:1}),finalAoGrade=post&&material(FINAL,{...final.uniforms,...aoUniforms,...post.gradeUniforms},{GFX_AO:1,GFX_GRADE:1});
- let aoOn=false;const gradeChecked=new Set();
+ let aoOn=false;
  function say(info){const key=JSON.stringify(info);if(key!==aoSaid){aoSaid=key;ao?.report?.(info);}}
  const supported=renderer.capabilities.isWebGL2!==false&&(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'));
  function resize(){
@@ -190,10 +192,10 @@ export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=n
    const hazed=scattered(scene,view);   // volumetric light: after occlusion is worked out, before blur and bloom read the scene
    // gfx-post: blur hands back the colour the rest of the chain reads (already occluded when the occlusion
    // pass is on), or null when nothing moved. Order: scene, occlusion, blur, bloom, tone curve, grade.
-   const moved=post?.blur(hazed,sceneTarget.depthTexture,view,width,height,shade&&!ao?.show?aoUniforms:null)??null,blurred=moved?.texture??hazed,lit=!!shade&&!moved?.occluded;
+   const moved=post?.blur(hazed,sceneTarget.depthTexture,view,width,height,shade&&!ao?.show?aoUniforms:null)??null,blurred=moved?.texture??hazed;let lit=!!shade&&!moved?.occluded;
    // gfx-lens: heat haze, then depth of field, after motion blur and before bloom reads the picture. It hands back
    // the colour it was given when neither has anything to do. It also meters the frame for the exposure below.
-   const colour=lens&&depthOn&&!ao?.show?lens.apply(blurred,sceneTarget.depthTexture,view,width,height):blurred;
+   const seen=lens&&depthOn&&!ao?.show?lens.apply(blurred,sceneTarget.depthTexture,view,width,height,lit?aoUniforms:null):null,colour=seen?.texture??blurred;if(seen?.occluded)lit=false;
    const graded=!ao?.show&&post?.grade(),brightPass=lit?brightAo:bright,finalPass=graded?(lit?finalAoGrade:finalGrade):lit?finalAo:final;
    bright.uniforms.map.value=colour;pass(brightPass,glowA);
    for(let i=0;i<2;i++){
@@ -205,11 +207,12 @@ export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=n
    final.uniforms.projection.value=view.projectionMatrix;
    final.uniforms.inverseProjection.value=view.projectionMatrixInverse;
    final.uniforms.pixel.value.set(1/width,1/height);
-   final.uniforms.wet.value=wet?1:0;
+   final.uniforms.wet.value=wet?1:0;final.uniforms.crease.value=shade||seen?.soft?0:1;
    final.uniforms.map.value=colour;final.uniforms.glow.value=glowA.texture;
-   final.uniforms.exposure.value=renderer.toneMappingExposure*(lens?.exposure??1);   // eye adaptationfinal.uniforms.time.value=(performance.now()%1000)/1000;
+   final.uniforms.exposure.value=renderer.toneMappingExposure*(lens?.exposure??1);   // eye adaptation
+   final.uniforms.time.value=(performance.now()%1000)/1000;
    pass(finalPass,null);
-   if(graded&&!gradeChecked.has(finalPass)){gradeChecked.add(finalPass);post.checkGrade(finalPass);}
+   if(graded)post.checkGrade(finalPass);
    return true;
   }catch(err){
    // Never let a missing float-buffer extension take the game down: fall back to the plain renderer.
