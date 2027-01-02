@@ -6,7 +6,7 @@
 import * as T from '/vendor/three.module.js';
 import {planBlock,shutterAt,catenary,rng,blockSwitch} from './street-block.js';
 import {createFlock,createDogs} from './street-fauna.js';
-import {dress,vary} from '/gfx-surface.js';
+import {dress,vary,shade} from '/gfx-surface.js';
 import {roadSurface} from '/gfx-road.js';
 
 
@@ -397,8 +397,11 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
 
  // ---- Materials and meshes.
  const clone=(t,color)=>{const c=t.clone();c.wrapS=c.wrapT=T.RepeatWrapping;c.repeat.set(1,1);if(color)c.colorSpace=T.SRGBColorSpace;c.needsUpdate=true;return c;};
- const wallMat=set=>vary(new T.MeshStandardMaterial({map:clone(set.color,true),normalMap:clone(set.normal),roughnessMap:clone(set.rough),roughness:1,metalness:0,vertexColors:true,normalScale:new T.Vector2(.8,.8)}),{kind:'wall',tone:.1,damp:.3,grime:0,bleach:.08});
- const mats={plaster:wallMat(sets.PaintedPlaster017),brick:wallMat(sets.Bricks105),concrete:wallMat(sets.Concrete048),
+ // The walls get what the stock fronts get (gfx-surface.js), in the shader, so no mesh is added: tone and damp in
+ // patches, grime at the foot and bleaching above it measured up the wall's own V (metres over 2.4), the crease
+ // where wall meets ground, and on top of that age: soot streaks, and on painted render the paint lost in blots.
+ const wallMat=(set,look)=>shade(vary(new T.MeshStandardMaterial({map:clone(set.color,true),normalMap:clone(set.normal),roughnessMap:clone(set.rough),roughness:1,metalness:0,vertexColors:true,normalScale:new T.Vector2(1,1)}),{kind:'wall',height:'uv',base:2.4,grimeHeight:1.2,...look}),{kind:'wall',height:'uv',base:2.4,reach:.8});
+ const mats={plaster:wallMat(sets.PaintedPlaster017,{tone:.17,damp:.6,grime:.5,bleach:.2,streak:.6,flake:.55}),brick:wallMat(sets.Bricks105,{tone:.15,damp:.5,grime:.45,bleach:.1,streak:.45}),concrete:wallMat(sets.Concrete048,{tone:.17,damp:.65,grime:.55,bleach:.12,streak:.75}),
   trim:dress(new T.MeshStandardMaterial({vertexColors:true,roughness:.82,metalness:.02}),'plaster',{normal:.35,rough:.5}),
   open:new T.MeshStandardMaterial({map:openingsAtlas(false),vertexColors:true,roughness:.3,metalness:.05}),
   glow:new T.MeshBasicMaterial({map:openingsAtlas(true),vertexColors:true,blending:T.AdditiveBlending,transparent:true,depthWrite:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),

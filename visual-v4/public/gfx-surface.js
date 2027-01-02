@@ -135,8 +135,8 @@ normal=normalize(${local?'vGfxM*gR':'(viewMatrix*vec4(gR,0.)).xyz'});`:''}}`;
 }
 // Two samples of the macro texture at unrelated scales and skews, so no wall direction lines up with either
 // and the texture's own repeat never shows. gfxV = 1/scale1, 1/scale2, tone, damp. gfxH = grime, grime height,
-// bleach, ground level (world) or metres per UV unit (uv).
-function macroFragment(kind,height,roughOn){
+// bleach, ground level (world) or metres per UV unit (uv). gfxS (walls with age) = rain streaks, lost render.
+function macroFragment(kind,height,roughOn,aged=false){
  const y=height==='uv'?`
 #ifdef USE_MAP
 float gY=vMapUv.y*gfxH.w;
@@ -153,7 +153,15 @@ ${kind==='wall'?`${y}
 float gGrime=(1.-smoothstep(0.,gfxH.y,gY))*(.45+1.1*gC.a)*gfxH.x;
 diffuseColor.rgb*=mix(vec3(1.),vec3(.66,.61,.55),clamp(gGrime,0.,1.));
 float gBleach=smoothstep(gfxH.y*2.,gfxH.y*5.,gY)*(.4+1.2*gA.g)*gfxH.z;
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*1.06,clamp(gBleach,0.,1.));`:''}}`;
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*1.06,clamp(gBleach,0.,1.));${aged?`
+// Age. Rain runs: the same texture read tall and narrow, so soot hangs in streaks, thicker where the wall holds
+// damp. Lost render: the paint gone in blots low down and in the damp, down to grey cement.
+float gU=gQ.x*.83+gQ.z*.56,gRun=texture2D(gfxMacro,vec2(gU*.61,gQ.y*.043)).a*.55+texture2D(gfxMacro,vec2(gU*1.73+.4,gQ.y*.071+.3)).r*.45;
+float gStreak=smoothstep(.5,.78,gRun+(gA.g-.5)*.3)*gfxS.x*(.55+.45*smoothstep(gfxH.y,gfxH.y*3.,gY));
+diffuseColor.rgb*=mix(vec3(1.),vec3(.6,.575,.54),gStreak);
+float gLost=smoothstep(.66,.74,gC.r*.5+gA.a*.3+gDamp*.25+(1.-smoothstep(0.,gfxH.y*2.,gY))*.16)*gfxS.y;
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.32,.3)*(.75+.5*gC.a),gLost);
+${roughOn?'roughnessFactor=clamp(roughnessFactor+gStreak*.08+gLost*.1,.04,1.);':''}`:''}`:''}}`;
 }
 // Contact shade, applied as Three applies an aoMap: fully to ambient light, partly to direct light (with no
 // shadow map at night or on cheap levels, direct light would otherwise wash the crease out).
@@ -174,6 +182,7 @@ ${c.rect?'{float gE=min(min(vGfxW.x-gfxR.x,gfxR.z-vGfxW.x),min(vGfxW.z-gfxR.y,gf
 gAo=clamp(gAo,0.,1.);float gDirect=mix(1.,gAo,.6);
 reflectedLight.indirectDiffuse*=gAo;reflectedLight.indirectSpecular*=gAo;reflectedLight.directDiffuse*=gDirect;reflectedLight.directSpecular*=gDirect;}`;
 }
+const aged=v=>v.kind==='wall'&&(v.streak>0||v.flake>0);
 function patch(sh,cfg){
  // Three keeps one uniform set per material but a program per variant, and only rebuilds the set on a first
  // compile. Every variant therefore carries every uniform this material has ever been given.
@@ -187,12 +196,12 @@ function patch(sh,cfg){
  const local=!!d&&d.space==='local',world=!!v||(!!d&&!local)||(!!c&&(c.height==='world'||!!c.field||!!c.rect)),roughOn=fs.includes('#include <roughnessmap_fragment>');
  const vary=(world?'varying vec3 vGfxW;\n':'')+(local?'varying vec3 vGfxL;varying vec3 vGfxN;varying mat3 vGfxM;\n':'');
  sh.vertexShader=vs.replace('#include <common>','#include <common>\n'+vary).replace('#include <project_vertex>','#include <project_vertex>'+(world?VERT_WORLD:'')+(local?VERT_LOCAL:''));
- sh.fragmentShader=fs.replace('#include <common>','#include <common>\n'+vary+(d?'uniform sampler2D gfxDetail;uniform vec3 gfxD;\n':'')+(v?'uniform sampler2D gfxMacro;uniform vec4 gfxV;uniform vec4 gfxH;\n':'')+(c?'uniform vec4 gfxC;'+(c.field?'uniform sampler2D gfxField;uniform vec4 gfxF;':'')+(c.rect?'uniform vec4 gfxR;':'')+'\n':''))
-  .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>'+(d?detailFragment(local,d.normal>0,roughOn&&d.rough>0):'')+(v?macroFragment(v.kind,v.height,roughOn):''))
+ sh.fragmentShader=fs.replace('#include <common>','#include <common>\n'+vary+(d?'uniform sampler2D gfxDetail;uniform vec3 gfxD;\n':'')+(v?'uniform sampler2D gfxMacro;uniform vec4 gfxV;uniform vec4 gfxH;'+(aged(v)?'uniform vec2 gfxS;':'')+'\n':'')+(c?'uniform vec4 gfxC;'+(c.field?'uniform sampler2D gfxField;uniform vec4 gfxF;':'')+(c.rect?'uniform vec4 gfxR;':'')+'\n':''))
+  .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>'+(d?detailFragment(local,d.normal>0,roughOn&&d.rough>0):'')+(v?macroFragment(v.kind,v.height,roughOn,aged(v)):''))
   .replace('#include <aomap_fragment>','#include <aomap_fragment>'+(c?contactFragment(c):''));
  const own=cfg.uniforms;
  if(d){own.gfxDetail=recipe(d.name).uniform;own.gfxD={value:new T.Vector3(1/d.tile,d.normal,d.rough)};}
- if(v){own.gfxMacro=macroUniform().uniform;own.gfxV={value:new T.Vector4(1/v.scale,1/v.scale2,v.tone,v.damp)};own.gfxH={value:new T.Vector4(v.grime,v.grimeHeight,v.bleach,v.base)};}
+ if(v){own.gfxMacro=macroUniform().uniform;own.gfxV={value:new T.Vector4(1/v.scale,1/v.scale2,v.tone,v.damp)};own.gfxH={value:new T.Vector4(v.grime,v.grimeHeight,v.bleach,v.base)};if(aged(v))own.gfxS={value:new T.Vector2(v.streak,v.flake)};}
  if(c){own.gfxC={value:new T.Vector4(c.strength,1/c.reach,c.base,c.top??0)};
   if(c.field){c.field.used=true;c.field.ensure();own.gfxField=c.field.uniform;own.gfxF={value:c.field.rect};}
   if(c.rect)own.gfxR={value:new T.Vector4(...c.rect)};}
@@ -201,7 +210,7 @@ function patch(sh,cfg){
 // Programs are shared by structure only; scales and strengths are uniforms.
 function keyFor(cfg){
  const d=cfg.detail&&live('maps')?cfg.detail:null,v=cfg.macro&&live('noise')?cfg.macro:null,c=cfg.contact&&contactOn()?cfg.contact:null;
- return 'gfx'+(d?':d'+d.space[0]+(d.normal>0?'n':'')+(d.rough>0?'r':''):'')+(v?':v'+v.kind[0]+v.height[0]:'')+(c?':c'+c.kind[0]+c.height[0]+(c.top!==null?'t':'')+(c.field?'f':'')+(c.rect?'r':''):'');
+ return 'gfx'+(d?':d'+d.space[0]+(d.normal>0?'n':'')+(d.rough>0?'r':''):'')+(v?':v'+v.kind[0]+v.height[0]+(aged(v)?'a':''):'')+(c?':c'+c.kind[0]+c.height[0]+(c.top!==null?'t':'')+(c.field?'f':'')+(c.rect?'r':''):'');
 }
 function slot(material){
  let cfg=slots.get(material);if(cfg)return cfg;
@@ -222,9 +231,10 @@ export function dress(material,name,{space='world',tile=RECIPES[name]?.tile,norm
 }
 // Large-scale variation. kind 'ground' (tone + damp patches) or 'wall' (adds grime low down and bleaching
 // higher up; height:'uv' measures that from the facade's own V coordinate, base metres per V unit).
-export function vary(material,{kind='ground',scale=23,scale2=5.3,tone=.12,damp=.5,grime=.6,grimeHeight=1.3,bleach=.18,height='world',base=0}={}){
+// streak and flake age a wall whose photograph is clean: soot runs down it, and render lost in blots.
+export function vary(material,{kind='ground',scale=23,scale2=5.3,tone=.12,damp=.5,grime=.6,grimeHeight=1.3,bleach=.18,height='world',base=0,streak=0,flake=0}={}){
  if(!gfx||!material?.isMaterial)return material;
- slot(material).macro={kind,scale,scale2,tone,damp,grime,grimeHeight,bleach,height,base};material.needsUpdate=true;report();return material;
+ slot(material).macro={kind,scale,scale2,tone,damp,grime,grimeHeight,bleach,height,base,streak,flake};material.needsUpdate=true;report();return material;
 }
 
 // Contact shade (see contactFragment). kind 'wall': darker towards the foot, measured like vary()'s grime, and
