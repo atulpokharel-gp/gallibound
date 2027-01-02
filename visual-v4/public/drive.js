@@ -684,6 +684,7 @@ function returnToDrive(){
   walking.setActive(false);walking.setWorld(null);walkWorld=null;
   $('#foot-return').hidden=true;$('#place-respawn').disabled=!placeMode?.active;
   $('#place').disabled=false;$('#preset').disabled=hasSwitched;
+  sim?.syncTraffic?.(law.units.length?[...law.units,...allObstacles()]:allObstacles()); // traffic drove on while the car's physics stood still: put its bodies where it is now
   stopAuto('Manual control');currentPark=null;delete $('#scene').dataset.walkTelemetry;$('#walk-panel').hidden=true;$('#drive-hint').hidden=false;$('#drive-speed').hidden=false;$('.audio-controls').hidden=false;$('#audio-drawer').hidden=false;for(const id of ['camera','wet','reset'])$('#'+id).hidden=false;$('#camera').textContent=driveViews[cameraMode];focusGame();for(const b of document.querySelectorAll('[data-key="brake"]'))b.hidden=false;walkToggle.textContent='Exit car (F)';walkToggle.removeAttribute('aria-disabled');$('#keyhelp').textContent='WASD / arrows drive • Space brake • F exit • C camera • drag / J L I K look';Object.keys(keys).forEach(k=>keys[k]=false);last=performance.now();presentationClock.reset();gameAudio.resetTracking();$('#status').textContent='Entered the same parked car';modeInstruction.textContent='Same parked car • stop first to exit';
 }
 async function toggleWalk(){
