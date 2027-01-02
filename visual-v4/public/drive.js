@@ -1035,7 +1035,7 @@ const mpGroup=new T.Group();scene.add(mpGroup);let mp=null;
 async function startTrip(){
  const t=Date.now();while((!placeMode?.active||placeMode.place.id!==tripDef.place||placeMode.busy)&&Date.now()-t<30000)await sleep(100);
  const {createTrip}=await import('/trip.js');
- const made=createTrip(tripDef,{T,clock:()=>clockMinutes,setClock:m=>cityTime(m,true),addClock:m=>cityTime(clockMinutes+m),day:()=>weatherDay,setDay:d=>{weatherDay=d;},snap:()=>snap,exportCar:()=>sim?.exportVehicleState(),
+ const made=createTrip(tripDef,{T,clock:()=>clockMinutes,setClock:m=>cityTime(m,true),addClock:m=>cityTime(clockMinutes+m),day:()=>weatherDay,setDay:d=>{weatherDay=d;weatherFx?.restart();},snap:()=>snap,exportCar:()=>sim?.exportVehicleState(),
   // A saved car goes back through the same restore the travel gates use: pose and part-by-part condition.
   async placeCar(state){await loadWorld();carry=state;try{await respawnVehicle({x:state.position.x,z:state.position.z,heading:yawFrom(state.rotation)},activeGround);}finally{carry=null;}},
   walking:()=>walking,place:()=>placeMode,profile:()=>walking?.street.thamelProfile()??null,lamps:()=>lampLevel,sky:()=>weatherFx?{cloud:weatherFx.cur.cloud,rain:weatherFx.cur.rain}:null,wet:()=>surface==='wet',

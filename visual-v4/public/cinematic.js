@@ -169,7 +169,7 @@ export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=n
  // Volumetric light (gfx-shafts.js). Returns the texture bloom and the final pass read: the scene with the
  // scattered light added, or the scene untouched when the pass is off, idle or has failed.
  function scattered(scene,view){
-  if(!depthOn||!hazeWanted()){if(hazeSaid!=='off'){hazeSaid='off';haze?.dispose();shafts?.report?.({ready:false,mode:'off',steps:0,lamps:0,beams:0,size:undefined,why:undefined});}return sceneTarget.texture;}
+  if(!depthOn||!hazeWanted()){if(hazeSaid!=='off'){hazeSaid='off';haze?.dispose();if(!hazeFailed)shafts?.report?.({ready:false,mode:'off',steps:0,lamps:0,beams:0,size:undefined,why:undefined});}return sceneTarget.texture;}
   try{
    haze??=createShafts(T,renderer,pass,shafts);
    const lit=haze.render(sceneTarget.texture,sceneTarget.depthTexture,view,scene,width,height),info={ready:true,...haze.info,size:haze.size,why:undefined};
@@ -213,6 +213,7 @@ export function createCinematic(T,renderer,{ao=null,shafts=null,post:postHooks=n
    final.uniforms.time.value=(performance.now()%1000)/1000;
    pass(finalPass,null);
    if(graded)post.checkGrade(finalPass);
+   else if([brightPass,blur,finalPass].some(m=>renderer.properties.get(m).currentProgram?.diagnostics?.runnable===false))throw Error('finishing shader failed to compile');
    return true;
   }catch(err){
    // Never let a missing float-buffer extension take the game down: fall back to the plain renderer.

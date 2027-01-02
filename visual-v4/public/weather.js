@@ -104,5 +104,6 @@ export function createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group=sce
     }
     return cur;
   }
-  return {frame,cur,dispose(){group.remove(rain);group.remove(splash);geo.dispose();mat.dispose();sgeo.dispose();smat.dispose();},get rainMesh(){return rain;}};
+  // restart: a loaded save puts the clock somewhere else, and its weather is there at once, not blown in from the old hour.
+  return {frame,cur,restart(){begun=false;},dispose(){group.remove(rain);group.remove(splash);geo.dispose();mat.dispose();sgeo.dispose();smat.dispose();},get rainMesh(){return rain;}};
 }

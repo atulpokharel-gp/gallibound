@@ -43,4 +43,6 @@ test('the day starts in its weather and only later changes blend',async()=>{
  assert.equal(fx.cur.rain,.55);assert.equal(fx.cur.cloud,.85);
  fx.frame(1,{cloud:.05,rain:0});
  assert.ok(fx.cur.rain<.55&&fx.cur.rain>.3,'a change eases over seconds');
+ fx.restart();fx.frame(.016,{cloud:.05,rain:0});
+ assert.equal(fx.cur.rain,0,'a loaded save starts in its own weather');
 });
