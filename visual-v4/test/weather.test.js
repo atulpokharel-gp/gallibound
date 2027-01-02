@@ -32,3 +32,15 @@ test('weather audio is inert without an audio context and builds nodes with one'
   const a=createWeatherAudio(()=>({context:ctx,bus:{}}));a.rain(.5);a.thunder(1);assert.ok(calls.includes('start')&&calls.some(c=>c.startsWith('g')));
   assert.deepEqual([...MODES],['auto','clear','overcast','rain','monsoon']);
 });
+
+test('the day starts in its weather and only later changes blend',async()=>{
+ const {createWeatherFx}=await import('../public/weather.js');
+ const attr=()=>({setUsage(){return this;},needsUpdate:false});
+ const T={BufferGeometry:class{constructor(){this.attributes={};}setAttribute(k,v){this.attributes[k]=v;}setDrawRange(){}dispose(){}},BufferAttribute:class{constructor(){Object.assign(this,attr());}},DynamicDrawUsage:1,
+  LineBasicMaterial:class{dispose(){}},PointsMaterial:class{dispose(){}},LineSegments:class{},Points:class{}};
+ const fx=createWeatherFx({T,scene:{fog:null},camera:{position:{x:0,y:0,z:0}},renderer:{toneMappingExposure:1},sunlight:{intensity:1},hemi:{intensity:1},group:{add(){},remove(){}},drops:4,random:()=>.5});
+ fx.frame(.016,{cloud:.85,rain:.55});
+ assert.equal(fx.cur.rain,.55);assert.equal(fx.cur.cloud,.85);
+ fx.frame(1,{cloud:.05,rain:0});
+ assert.ok(fx.cur.rain<.55&&fx.cur.rain>.3,'a change eases over seconds');
+});

@@ -62,7 +62,9 @@ export function createWeatherFx({T,scene,camera,renderer,sunlight,hemi,group=sce
     const out=st.base*factor;obj[key]=out;st.last=obj[key];tracked.set(k,st);
   };
   const fogBase={obj:null,hex:0,out:-1};
+  let begun=false;
   function frame(dt,target,groundY=0){
+    if(!begun){begun=true;cur.cloud=target.cloud;cur.rain=target.rain;} // the day starts in its weather; only changes blend
     const k=1-Math.exp(-dt/5);cur.cloud+=(target.cloud-cur.cloud)*k;cur.rain+=(target.rain-cur.rain)*k;
     const c=cur.cloud,r=cur.rain;t+=dt;wind=Math.sin(t*.13)*2.2;
     if(lit()){

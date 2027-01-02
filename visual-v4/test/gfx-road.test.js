@@ -231,3 +231,19 @@ test('the road-edge map marks the inside of a road by its distance to the edge a
  assert.ok(at(10,3.6)[0]>at(10,0)[0]||at(10,3.6)[0]!==at(10,0)[0],'the edge reads differently from the crown');
  assert.notEqual(at(10,4.8)[1],at(10,30)[1],'just outside the kerb is verge, far away is not');
 });
+
+test('a weather picked by hand drains the road at once and holds it dry while the rain blends away',async()=>{
+ const {settleWater}=await import('../public/road-relief.js');
+ const s={wet:1,mud:1};
+ assert.equal(settleWater(s,.1,{picked:null,rain:.5}),false,'the sky decides: the ordinary step runs');
+ assert.equal(s.wet,1);
+ let rain=.5;for(let t=0;t<20;t++){assert.equal(settleWater(s,.1,{picked:0,rain}),true);rain*=.98;}   // two seconds
+ assert.equal(s.wet,0);assert.equal(s.mud,0);
+ assert.equal(settleWater(s,.1,{picked:0,rain:.3}),true,'held dry while rain is still in the air');
+ assert.equal(s.wet,0);
+ assert.equal(settleWater(s,.1,{picked:0,rain:.01}),false,'the sky has arrived: drying and wetting are natural again');
+ const up={wet:0,mud:0};
+ assert.equal(settleWater(up,.1,{picked:.55,rain:.2}),false,'a wetter weather fills the road at the rain\'s own pace');
+ const part={wet:.9,mud:.9};settleWater(part,.1,{picked:.1,rain:.5});
+ assert.ok(part.wet<.9&&part.wet>=wetTarget(.1),'down towards what the chosen weather would leave, not below it');
+});
