@@ -229,6 +229,7 @@ const LEAF_TINTS=[[.36,.48,.18],[.5,.52,.16],[.72,.6,.18],[.62,.4,.16],[.45,.3,.
 export function createParticles({T,scene,group=scene,camera,renderer,gfx,sunlight,hemi,quarter=null,presets=null,state,query=''}){
  const asked=new URLSearchParams(query).get('gfxpart'),boost=Math.max(0,Number(asked)||1),tally=asked!==null; // tally: the report also counts each kind
  let pool=null,mesh=null,geo=null,mat=null,atlas=null,props=null,buffers=null,failed=null;
+ const hot=[];   // the steam and smoke sources emitting this frame
  let last=0,clock=0,frameNo=0,reportAt=0,district=null,sites={lamps:[],trees:[],sources:[]},rescanAt=0,markerCount=-1,density=1,emitters=0;
  let oldSplash=null,lastImpacts=-1,lastWalkImpacts=-1,lastWalkPhase='',walkLast=null,walkDist=0,kettle=null,kettleRoom=null,kettleAt=0;
  const tracks=new Map(),wind={x:0,z:0},fwd=new T.Vector3(),tmp=new T.Vector3(),m4=new T.Matrix4(),size=new T.Vector2(),col=new T.Color();
@@ -397,7 +398,7 @@ export function createParticles({T,scene,group=scene,camera,renderer,gfx,sunligh
   for(const s of sites.sources){
    const dx=s.x-cam.x,dz=s.z-cam.z;if(dx*dx+dz*dz>s.range*s.range)continue;
    const rate=s.rate*(s.cook?lv.cooking:s.prop&&s.kind==='steam'?lv.open:1)*(s.kind==='incense'?1-.7*clamp(env.rain):1)*(s.kind==='smoke'?density:1);if(rate<=0)continue;
-   s.src??={};emitters++;
+   s.src??={};emitters++;if(s.kind==='steam'||s.kind==='smoke')hot.push(s); // gfx-lens.js: the air over these shimmers
    for(let n=due(s.src,rate*boost,dt);n>0;n--)pool.spawn(s.kind,s.x+R(-.06,.06),s.y,s.z+R(-.06,.06),R(-.08,.08),s.kind==='smoke'?R(.5,.9):R(.2,.5),R(-.08,.08),-1e6,s.scale??1);
   }
  }
@@ -421,7 +422,7 @@ export function createParticles({T,scene,group=scene,camera,renderer,gfx,sunligh
   const now=performance.now(),gap=last?(now-last)/1000:0;last=now;
   const dt=gap>.25?0:Math.min(gap,.05); // a long gap was a pause, not a frame: do not fast-forward through it
   try{
-   const S=state();frameNo++;clock+=dt;emitters=0;
+   const S=state();frameNo++;clock+=dt;emitters=0;hot.length=0;
    oldSplash??=group.children.find(o=>o.isPoints&&o.material?.isPointsMaterial)??null;if(oldSplash)oldSplash.visible=false; // weather.js switches it back on by itself when this system is off
    survey(S);
    const cam=camera.position,terrain=S.place?.terrain,indoors=cam.y<(terrain?terrain.height(cam.x,cam.z):0)-15,rain=S.weather?.rain??0,hour=(S.minutes??720)/60;
@@ -460,5 +461,5 @@ export function createParticles({T,scene,group=scene,camera,renderer,gfx,sunligh
   const built=rooms.buildRoom(econ.venueById('tea-room')),pot=built.pieces.find(p=>p.color===0xb08a3c&&p.y>=1);
   if(pot)kettle={x:pot.x,y:built.floorY+pot.y+pot.h+.04,z:pot.z};
  }).catch(()=>{});
- return {frame,dispose(){off();dispose();},get pool(){return pool;}};
+ return {frame,dispose(){off();dispose();},get pool(){return pool;},get hot(){return hot;}};
 }

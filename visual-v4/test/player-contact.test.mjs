@@ -14,7 +14,8 @@ test('remote body blocks sustained throttle without duplicate damage and disappe
   for(let i=0;i<180;i++)car.step(1/60,{throttle:1,remotePlayers:[]});
   assert.ok(car.getSnapshot().position.z>14);
   car.reset();
-  for(let i=0;i<160;i++)car.step(1/60,{throttle:1,remotePlayers:[{...peer,solid:false}]});
+  // The sedan pulls away on its two front tyres now, so it is given a little longer to pass the spot.
+  for(let i=0;i<180;i++)car.step(1/60,{throttle:1,remotePlayers:[{...peer,solid:false}]});
   assert.ok(car.getSnapshot().position.z>14);
  }finally{car.dispose();}
 });

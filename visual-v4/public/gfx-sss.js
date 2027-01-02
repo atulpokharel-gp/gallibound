@@ -183,7 +183,7 @@ ${split?'if(gl_FragCoord.x<=gfxSssSplit)':''}reflectedLight.indirectDiffuse+=irr
   cfg={profile};slots.set(material,cfg);
   const before=material.onBeforeCompile,ownKey=material.customProgramCacheKey!==T.Material.prototype.customProgramCacheKey?material.customProgramCacheKey:null,beforeKey=before.toString();
   material.onBeforeCompile=function(sh,r){before.call(this,sh,r);try{patch(sh,cfg);}catch(err){console.warn('Scatter patch skipped',err);}};
-  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+'|sss:'+(live()?cfg.profile[0]+(PROFILES[cfg.profile].baked?'b':'')+(show?'!':split?'/':'')+(T.ShaderChunk.shadowmap_pars_fragment.includes('gfxSunShadow')?'c':''):'-');};
+  material.customProgramCacheKey=function(){return (ownKey?ownKey.call(this):beforeKey)+(live()?'|sss:'+cfg.profile[0]+(PROFILES[cfg.profile].baked?'b':'')+(show?'!':split?'/':'')+(T.ShaderChunk.shadowmap_pars_fragment.includes('gfxSunShadow')?'c':''):'');};   // off: the key it had before, so no second copy of an unchanged shader is built
   patched.add(material);material.addEventListener('dispose',()=>{patched.delete(material);report();});
   material.needsUpdate=true;report();return material;
  }

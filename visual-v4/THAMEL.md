@@ -25,6 +25,25 @@ The touch arrows move the player. Moving manually cancels a guided walk. Use **B
 3. Return it to Tara at Padma. A hot stone session costs 40 game rupees. Choose **Walk to table** or go around the left end of the partition and press E by the bed. The session is a seated camera and sound effect.
 4. Bring Tara’s request to Roshan in the DJ booth at Pulse. Earn 50 game rupees and two street cred once. Arjun, the door host, also talks to visitors.
 
+## Thamel After Rain: one evening, one session
+
+[Start the evening](http://127.0.0.1:8791/?scenario=thamel-after-rain), or choose **Thamel After Rain** on the start screen or under **H → World**. It is the mapped Thamel district and this lane played as one continuous session. The ordinary addresses behave as before.
+
+1. You are in the driver's seat on Amrit Marg at 16:50 in steady rain. Press **E** to start the engine. The car does not move until you do.
+2. Drive north, keeping left. The rain thins as evening falls and the shop lights come up with the clock. The road stays wet.
+3. Stop by the **LOOM** board on the left kerb. Press **F** to step out. The engine switches off.
+4. Walk to the gold ring under the board and press **E**. This opens the lane at Loom with your wallet and street memory.
+5. Follow the errand from Milan to Nima, Tara and Roshan. **Menu → Return to drive** puts you back on the pavement where you went in. The clock has moved on by the time you spent inside.
+6. Your car is where you parked it. Press **F** at the gold door marker, then **E** for the engine, and drive on.
+
+The box at the top left names the next step. The evening clock runs 2.7 times faster than usual until 20:15, so afternoon to night takes about three minutes of play.
+
+**Saving.** The game saves when you park, when you get back in, when you leave the lane and when the page closes. **H → World → Save game** saves on demand. The save holds the car's position, heading and part-by-part condition, the clock, the day and the step you are on. It sits in the same browser record as your money, purchases, errand and relationships, under your fictional name. Opening the scenario address again resumes it: you are in the parked car with the engine off. **Start this evening again** clears the trip and keeps your money and street memory. Saves made before this feature load unchanged.
+
+`python tools/check-milestone.py [screenshot-dir]` plays all of this in headless Chrome with real keys and prints a pass or fail line for each of twenty steps. Rules and the save format are in `public/scenario.js`, covered by `test/scenario.test.js`. `public/trip.js` connects them to the game.
+
+Limits: the lane is a separate scene, so entering it is a cut and not a walk through a door. The lane keeps its own evening light and does not show the district clock or weather. A save made on foot or in the lane resumes in the parked car. The gate has no collision shape. Spray comes from the whole wet road at speed, not from individual puddles.
+
 ## Character conversations
 
 Type a message and press Enter. The default offline classifier matches words and character trigrams to example questions. Answers use authored character histories, previous purchases and the current errand. Try “Where are you from?”, “Tell me more”, “Do you remember me?” or “Where is the spa?”. Use the action buttons to transact. Free text cannot spend money or grant a reward.

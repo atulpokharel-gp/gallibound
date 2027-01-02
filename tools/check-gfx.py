@@ -1,9 +1,10 @@
 """Load the game at a graphics level, report which rendering features are on, the frame rate, and save screenshots.
 
   python tools/check-gfx.py <shots-dir> [--place kathmandu-thamel] [--level cinematic] [--gfx only:shafts]
-                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--snap] [--cam 4,1.5,2,8,1,6] [--cut] [--uncapped] [--query gfxao=show] [--resize 960x540] [--eval JS] [--name tag]
+                            [--time evening] [--weather rain] [--wet] [--walk] [--drive 4] [--keys a:1.5,w:2] [--snap] [--cam 4,1.5,2,8,1,6] [--cut] [--uncapped] [--profile] [--query gfxao=show] [--resize 960x540] [--eval JS] [--name tag]
 
-Prints one JSON line: {"gfx": {...}, "fps": n, "errors": [...]}. Exit code 1 on page errors.
+Prints one JSON line: {"gfx": {...}, "fps": n, "errors": [...]}; with --profile also "profile": the live profiler's
+numbers (frame, CPU and GPU time, draw calls and triangles by pass, memory estimate, people, vehicles, physics, AI). Exit code 1 on page errors.
 """
 import argparse
 import json
@@ -32,6 +33,7 @@ ap.add_argument("--query", default="", help="extra address parameters, e.g. gfxa
 ap.add_argument("--resize", default="", help="change the window to WxH once the level is set, e.g. 960x540 (render targets must follow)")
 ap.add_argument("--cut", action="store_true", help="with --drive: switch camera at speed and shoot the very next frames (nothing may smear)")
 ap.add_argument("--uncapped", action="store_true", help="lift the display-rate cap so fps shows the real frame cost")
+ap.add_argument("--profile", action="store_true", help="switch the performance overlay on (gfx-profiler.js) and print what it measured under \"profile\"")
 ap.add_argument("--snap", action="store_true", help="also save <tag>-<key>.png at the end of each --keys hold, before the key is released")
 ap.add_argument("--eval", default="", help="JavaScript to run in the page before the screenshot; its value is printed under \"eval\"")
 ap.add_argument("--name", default="")
@@ -57,7 +59,7 @@ try:
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/favicon.ico") else None)
         page.set_default_timeout(90000)
-        query = "&".join(x for x in [args.place and "place=" + args.place, args.gfx and "gfx=" + args.gfx, args.cam and "gfxcam=" + args.cam, args.query] if x)
+        query = "&".join(x for x in [args.place and "place=" + args.place, args.gfx and "gfx=" + args.gfx, args.cam and "gfxcam=" + args.cam, args.profile and "profiler=1", args.query] if x)
         page.goto(f"http://127.0.0.1:{port}/" + ("?" + query if query else ""), wait_until="domcontentloaded")
         page.wait_for_function("() => document.querySelector('#scene canvas') && document.querySelector('#scene').dataset.gfx", timeout=90000)
         page.wait_for_selector("#start-drive:not([disabled])", state="visible")
@@ -72,6 +74,8 @@ try:
 
         for level in args.level.split(","):  # several levels in turn (low,detail) exercise switching effects off and back on
             pick("#visual-quality", level)
+            # A new level is applied once its shaders are built (gfx-warm.js), not at once: wait for it to be in force.
+            page.wait_for_function("l => { const s = document.querySelector('#scene').dataset, w = JSON.parse(s.warm || '{}').phase; return JSON.parse(s.gfx || '{}').level === l && w !== 'dry' && w !== 'wait'; }", arg=level, timeout=90000)
             page.wait_for_timeout(1500 if "," in args.level else 0)
         if args.resize:
             w, _, h = args.resize.partition("x")
@@ -83,7 +87,7 @@ try:
             pick("#weather-mode", args.weather)
         if args.wet:
             page.evaluate("() => document.querySelector('#wet').click()")
-        page.locator("#scene canvas").click(position={"x": 640, "y": 360})
+        page.locator("#scene canvas").click(position={"x": page.viewport_size["width"] // 2, "y": page.viewport_size["height"] // 2})  # the middle, whatever --resize made of the window
         moving = None
         if args.drive:
             page.keyboard.down("w")
@@ -115,6 +119,8 @@ try:
         page.screenshot(path=str(shots / f"{tag}.png"))
         gfx = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'"))
         extra = {"eval": page.evaluate(args.eval)} if args.eval else {}
+        if args.profile:
+            extra["profile"] = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.profile || 'null'"))
         print(json.dumps({"shot": str(shots / f"{tag}.png"), "gfx": gfx, "moving": moving and {k: moving.get(k) for k in ("blur", "grade", "afterCut", "fps")}, "fps": fps, "errors": errors, **extra}))
         browser.close()
         sys.exit(1 if errors else 0)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stepWetness,wetTarget,obliqueNear,choosePlane,planeInView,bakePuddles,REFLECT,WET} from '../public/gfx-reflect.js';
+import {stepWetness,wetTarget,obliqueNear,choosePlane,planeInView,waterShown,bakePuddles,REFLECT,WET} from '../public/gfx-reflect.js';
 
 const run=(w,seconds,input)=>{for(let t=0;t<seconds;t+=1/60)w=stepWetness(w,1/60,input);return w;};
 
@@ -69,4 +69,11 @@ test('the puddle mask wraps and floods an even share of the road at each level',
   assert.ok(Math.abs(low/(size*size)-.4)<.01,'channel '+c+' share '+low/(size*size));
   assert.ok(jump<=inner+8,'no seam at the wrap: '+jump+' vs '+inner);
  }
+});
+
+test('a pond claims the mirror only while a query has lately seen it, so hidden water costs no second pass',()=>{
+ assert.equal(waterShown(-1e9,5000),false,'never seen: hidden behind the houses');
+ assert.equal(waterShown(5000,5000+REFLECT.waterHold-1),true,'a lamp post passing in front does not switch it off');
+ assert.equal(waterShown(5000,5000+REFLECT.waterHold),false);
+ assert.equal(choosePlane(0,null,0),null,'dry road, no pond in sight: no mirror at all');
 });

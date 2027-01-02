@@ -18,6 +18,15 @@ export const FEATURES={
  shafts:   {level:'cinematic',label:'Volumetric light'},
  blur:     {level:'cinematic',label:'Motion blur'},
  grade:    {level:'cinematic',label:'Colour grade'},
+ road:     {level:'low',      label:'Road surface and water'},
+ paint:    {level:'detail',   label:'Vehicle paint'},
+ probe:    {level:'detail',   label:'Reflection probe'},
+ block:    {level:'low',      label:'Street block detail'},
+ haze:     {level:'cinematic',label:'Heat haze'},
+ dof:      {level:'cinematic',label:'Depth of field'},
+ adapt:    {level:'cinematic',label:'Eye adaptation'},
+ people:   {level:'low',      label:'People: looks and movement'},
+ alive:    {level:'detail',   label:'People nearby: faces and footing'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

@@ -10,6 +10,8 @@ import {buildFlora} from './place-flora.js';
 import {createRoofKit} from './place-roofs.js';
 import {shade,groundField,dress,vary,applyMaps} from '/gfx-surface.js';
 import {reflective} from '/gfx-reflect.js';
+import {roadSurface} from '/gfx-road.js';
+import {createStreetBlock} from './place-block.js';
 const CHUNK=96,STOREY=3.2,TILE_W=8;
 const rng=seed=>{let s=seed>>>0||1;return()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};};
 const hashStr=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h>>>0;};
@@ -456,10 +458,12 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  mkMesh(gGeo.grass,grass,'green');mkMesh(gGeo.wood,forest,'wood');
  // Wet roads and paths mirror the street in their puddles; a pond mirrors its banks (gfx-reflect.js).
  reflective(asph);reflective(walk,{cover:.3,tile:9,damp:.7});reflective(waterMat,{kind:'water',bodies:place.water.map(w=>w.p),height});
+ roadSurface(asph);roadSurface(walk,{kind:'pave'});roadSurface(groundMat,{kind:'ground'});roadSurface(lineMat,{kind:'paint'}); // gfx-road.js
  const wGeo=place.water.map(w=>flatGeometry(w.p,.02)).filter(Boolean);for(const w of place.waterways)wGeo.push(ribbon(w.p,w.w,.02,6));mkMesh(wGeo,waterMat,'water');
  // Buildings: chunked, per-material merged. Ground storey = shopfront, upper storeys = window bays.
  const buckets=new Map();
  const add=(cx,cz,matKey,geo)=>{if(!geo)return;const k=Math.floor(cx/CHUNK)+':'+Math.floor(cz/CHUNK)+':'+matKey;(buckets.get(k)??buckets.set(k,[]).get(k)).push(geo);};
+ const block=createStreetBlock(place,sets,{height,root,disposables});if(block)disposables.push({dispose:()=>block.dispose()}); // the street built to walking distance
  const roofKit=createRoofKit({sets,region:regionOf(terrain),rand:rng(hashStr(place.id)^0x2f1e)});disposables.push({dispose:()=>roofKit.dispose()});
  // Projecting shop canopies and ledges share one draw per district.
  const trim=streetGrid(),matrix=new T.Matrix4();let trimCount=0;
@@ -483,6 +487,8 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  place.buildings.forEach((b,bi)=>{const r=rng(hashStr(place.id)+bi*7919),mi=Math.floor(r()*walls.upper.length),h=b.h,floors=Math.max(1,Math.round(h/STOREY)),gh=Math.min(h,STOREY);
   const cx=b.p[0][0],cz=b.p[0][1];
   const levels=b.p.map(([x,z])=>height(x,z)),base=Math.max(...levels);
+  const own=block?.take(bi,base,Math.min(...levels)-(terrain?.25:0)); // place-block.js draws this front itself
+  if(!own){
   ledges(b,base,h,mi);
   if(h>4.8&&!b.pavilion&&r()<style.density)market.frontage(b,base,(bi+mi*3)%8);
   const ground=wallGeometry(b.p,Math.min(...levels)-(terrain?.25:0),gh+base,TILE_W,STOREY);
@@ -499,7 +505,9 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
     add(cx,cz,'u'+mi,upper.translate(0,base,0));
    }
   }
-  if(roofKit.add(b,base,h))return;
+  }
+  const pitched=roofKit.add(b,base,h);if(own)block.roof(bi,base,pitched);
+  if(pitched)return;
   const roof=flatGeometry(b.p,base+h+.02);if(roof){roofGeos.push(roof);}
   if(h>=5){const rim=wallGeometry(b.p,base+h,base+h+.7,4,4);if(rim)roofGeos.push(rim);} });
  if(trimCount){
@@ -520,7 +528,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
   root.add(details);disposables.push(details,details.material);
  }
  market.finish();
- roofKit.finish(root);
+ roofKit.finish(root);block?.finish();
  for(const [k,geos] of buckets){const [,,tag]=k.split(':'),i=Number(tag.slice(1)),m=new T.Mesh(mergeGeometries(geos),tag[0]==='s'?walls.shop[i]:walls.upper[i]);m.castShadow=m.receiveShadow=true;m.name='buildings:'+k;m.userData.wall=true;root.add(m);geos.forEach(g=>g.dispose());}
  if(roofGeos.length){for(let i=0;i<roofGeos.length;i+=800){const m=new T.Mesh(mergeGeometries(roofGeos.slice(i,i+800)),roofMat);m.name='roofs';m.receiveShadow=true;root.add(m);}roofGeos.forEach(g=>g.dispose());}
  // Trees (OSM nodes + seeded scatter inside wooded areas)
@@ -533,12 +541,12 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
  // Street lamps on drivable roads (pole + emissive head), every ~34 m
  let lampHeads=null;root.userData.lamps=[];
  if(lamps){const spots=[];for(const r of place.roads){if(r.w<5)continue;let acc=0;for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;const dx=(b[0]-a[0])/L,dz=(b[1]-a[1])/L;for(let s=acc?34-acc:6;s<L;s+=34){spots.push([a[0]+dx*s-dz*(r.w/2+.8),a[1]+dz*s+dx*(r.w/2+.8),Math.atan2(dx,dz)]);}acc=(acc+L)%34;}}
-  const list=spots.filter(p=>Math.abs(p[0])<H-3&&Math.abs(p[1])<H-3&&(!junction||Math.hypot(p[0]-junction.spawn.x,p[1]-junction.spawn.z)>56)).slice(0,500);
+  const list=spots.filter(p=>Math.abs(p[0])<H-3&&Math.abs(p[1])<H-3&&(!junction||Math.hypot(p[0]-junction.spawn.x,p[1]-junction.spawn.z)>56)&&!block?.covers(p[0],p[1])).slice(0,500);
   if(list.length){
    addDistrictBanners(list,style,height,root,disposables);
    const poles=new T.InstancedMesh(new T.CylinderGeometry(.06,.09,6,6),new T.MeshStandardMaterial({color:0x3b3f42,roughness:.6,metalness:.5}),list.length);lampHeads=new T.InstancedMesh(new T.SphereGeometry(.28,8,6),new T.MeshStandardMaterial({color:0xfff2d0,emissive:0xffd9a0,emissiveIntensity:0,roughness:.4}),list.length);const m=new T.Matrix4();
    list.forEach((p,i)=>{root.userData.lamps.push(new T.Vector3(p[0],height(p[0],p[1])+5.7,p[1]));m.makeTranslation(p[0],height(p[0],p[1])+3,p[1]);poles.setMatrixAt(i,m);m.makeTranslation(p[0],height(p[0],p[1])+6.1,p[1]);lampHeads.setMatrixAt(i,m);});dress(poles.material,'metal');poles.name='lamp-poles';lampHeads.name='lamp-heads';root.add(poles,lampHeads);disposables.push(poles.material,poles.geometry,lampHeads.material,lampHeads.geometry);}}
- market.addLightSources(root.userData.lamps);
+ market.addLightSources(root.userData.lamps);block?.addLightSources(root.userData.lamps);
  const junctionLights=junction&&buildJunction(T,junction,root,height,disposables);
  // Night/day: windows and lamps glow after dusk. minutes = clock minutes.
  let lastMinute=-1;
@@ -546,7 +554,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
   const minute=Math.floor(minutes);
   if(minute===lastMinute)return;
   lastMinute=minute;
-  const n=lightAt(minutes).lamps;market.night(n);junctionLights?.(n);
+  const n=lightAt(minutes).lamps;market.night(n);junctionLights?.(n);block?.night(minutes,n);
   for(const m of walls.upper)m.emissiveIntensity=n*1.05;
   for(const m of walls.shop)m.emissiveIntensity=.02+n*(style.kind==='night'?1.05:.54);
   if(lampHeads)lampHeads.material.emissiveIntensity=n*4.2;
@@ -560,6 +568,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
   for(const lamp of root.userData.lamps)lightGrid.add(lamp.x,lamp.z,lamp);
   root.userData.updateTrim=(p,low=false)=>{
    if(!market.update(p,low))return;
+   block?.update(p,low);
    trimUpdate?.(p,low);
    root.userData.lamps=Array.from(lightGrid.near(p.x,p.z,30));
    for(const mesh of blocks){
@@ -568,7 +577,7 @@ export function buildPlaceWorld(place,sets,{lamps=true,terrain=null,satellite=nu
    }
   };
  }
- root.userData.setNight=setNight;
+ root.userData.setNight=setNight;if(block)root.userData.blockFrame=block.frame;
  root.userData.dispose=()=>{root.traverse(o=>{if(o.geometry&&!disposables.includes(o.geometry))o.geometry.dispose();});for(const d of disposables){for(const key of ['map','emissiveMap','normalMap','roughnessMap'])d[key]?.dispose();d.dispose?.();}};
  return root;
 }

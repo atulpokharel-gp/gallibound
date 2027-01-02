@@ -31,6 +31,7 @@ export function classify(line){
   }
   return match;
 }
+const ERRAND={loom:'You took my ribbon across the lane to Nima.',summit:'You brought Milan’s ribbon and carried the strap on to Tara.',padma:'You brought my strap back and took my request up to Pulse.',pulse:'You carried Tara’s request up to the booth. I played it for her.'};
 export function startVisit(memory,name){
   const player=memory.player(name);
   const bag=player.thamel??={stage:0,items:{},visited:{}};
@@ -70,7 +71,11 @@ export function startVisit(memory,name){
           rel.discount=5;memory.save();return 'For you, Rs '+price()+'. That’s as low as I can go.';
         }
         return offer();
-      case 'memory':return name+', '+(rel.meets>1?'I remember your last visit. ':'I know you now. ')+(bag.items[person.id]?'You picked the '+person.item.toLowerCase()+'.':rel.chapter?'I told you a little of my story.':person.intro);
+      case 'memory':{
+        // What this person saw you do, from the saved errand and purchases. Nothing typed is stored.
+        const ran=bag.stage>['loom','summit','padma','pulse'].indexOf(person.id)&&ERRAND[person.id];
+        return (name+', '+(rel.meets>1?'I remember your last visit. ':'I know you now. ')+(bag.items[person.id]?'You picked the '+person.item.toLowerCase()+'. ':'')+(ran||(bag.items[person.id]?'':rel.chapter?'I told you a little of my story.':person.intro))).trim();
+      }
       case 'task':return task()+'.';
       case 'hello':return 'Namaste! '+person.intro;
       case 'bye':return 'See you again, '+name+'. Take care on the lane.';
