@@ -139,3 +139,12 @@ test('paint and probe are switchboard features that start at Detail',()=>{
  g.setLevel('detail');assert.equal(g.on('paint'),true);assert.equal(g.on('probe'),false);
  g.setLevel('cinematic');assert.equal(g.on('paint'),true);
 });
+
+test('the probe faces get only the copies of instanced scenery that stand near the car',async()=>{
+ const {nearCopies}=await import('../public/gfx-probe.js');
+ const centres=new Float32Array([0,0,5, 0,0,300, 40,0,0, 0,0,-59, 61,0,0, 1,0,1]);
+ assert.deepEqual(nearCopies(centres,6,0,0,0),[5,0,2,3],'within reach, nearest first; the far tree and the one just past the reach are left');
+ assert.deepEqual(nearCopies(centres,6,0,0,0,60,2),[5,0],'no more than the stand-in can hold');
+ assert.deepEqual(nearCopies(centres,2,0,0,0),[0],'only as many copies as the mesh is drawing');
+ assert.ok(PROBE.around<=PROBE.far&&PROBE.keep>=PROBE.many);
+});
