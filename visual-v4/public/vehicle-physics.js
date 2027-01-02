@@ -20,6 +20,8 @@ import {roadGround} from './road-relief.js';
 import {surfaceGrip,solveWheel,loadFactor,sideShare,slideLoss} from './tyre-model.js';
 import {DRIVETRAINS,engineTorque,engineBrake,overall,autoGear,manualGear,dragForce,fuelRate,fuelUnit} from './powertrain.js';
 export {VEHICLE_PRESETS};
+// Metres a traffic body may move in one frame of `dt` seconds and still count as driving (45 m/s and a metre of slack).
+export const trafficSweepLimit=dt=>1+45*dt;
 const CORNERS=['FL','FR','RL','RR'];
 const PARTS=['frontBumper','rearBumper','hood','trunk','leftBody','rightBody','chassis','engine','radiator','transmission','steering','frontBrakes','rearBrakes',...CORNERS.flatMap(c=>['wheel'+c,'tyre'+c,'suspension'+c])];
 const healthy=()=>Object.fromEntries(PARTS.map(p=>[p,100]));
@@ -199,7 +201,9 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
     recordImpact(zone,dv,dv*mass,100*Math.pow(clamp((dv-.4)/17.5,0,1),1.35),ZONES[zone]);
   }
   const trafficBodies=new Map();
-  function prepareTraffic(input,steps){
+  // reach: how far a body may be swept this frame. Traffic drives on while this world stands still (the player on
+  // foot, a long hitch); a body further than that from its vehicle is put there, not dragged through what lies between.
+  function prepareTraffic(input,steps,reach=Infinity){
     if(!Array.isArray(input))return [];
     const targets=[];
     const seen=new Set();
@@ -217,6 +221,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
       }
       const from=vec(body.translation()),r=body.rotation(),yaw=2*Math.atan2(r.y,r.w);
       const dyaw=Math.atan2(Math.sin(v.heading-yaw),Math.cos(v.heading-yaw));
+      if(Math.hypot(target.x-from.x,target.y-from.y,target.z-from.z)>reach){body.setTranslation(target,true);body.setRotation(q,true);continue;}
       targets.push({body,from,target,yaw,dyaw,steps});
     }
     for(const [id,body] of trafficBodies)if(!seen.has(id)){world.removeRigidBody(body);trafficBodies.delete(id);}
@@ -302,7 +307,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
     if(typeof ctrl.manual==='boolean')manual=ctrl.manual&&!drv.electric;
     if(ctrl.shift===1||ctrl.shift===-1)pendingShift=ctrl.shift;
     if(drivers.size||ctrl.remotePlayers?.length)syncDrivers(ctrl.remotePlayers);
-    const trafficTargets=prepareTraffic(ctrl.trafficVehicles,Math.floor((acc+1e-10)/fixed));
+    const trafficTargets=prepareTraffic(ctrl.trafficVehicles,Math.floor((acc+1e-10)/fixed),trafficSweepLimit(dt));
     while(acc+1e-10>=fixed){
       moveTraffic(trafficTargets,lastSteps+1);
       const velocity=vec(chassis.linvel()),speed=Math.hypot(velocity.x,velocity.z);
@@ -475,7 +480,7 @@ export async function createVehicleSimulation({spawn={},obstacles=[],groundSize=
   function exportVehicleState(){const s=getSnapshot();return {preset:s.preset,position:s.position,rotation:s.rotation,surface:s.surface,damage:s.damage,dimensions:s.dimensions,fuel};}
   // amount: litres (kWh) to add; nothing given fills the tank.
   function refuel(amount=Infinity){assertLive();fuel=clamp(fuel+(amount>0?amount:0),0,drv.tank);return getSnapshot();}
-  return {step,applyPlayerImpact,getSnapshot,getRenderPoses,exportVehicleState,refuel,repair(){assertLive();parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];torque=0;rpm=idleRpm;regenActive=false;return getSnapshot();},reset(){assertLive();destroy();build();return getSnapshot();},dispose(){if(!disposed){destroy();disposed=true;}}};
+  return {step,syncTraffic(vehicles){assertLive();prepareTraffic(vehicles,0,0);},applyPlayerImpact,getSnapshot,getRenderPoses,exportVehicleState,refuel,repair(){assertLive();parts=healthy();impactCount=0;lastImpact=null;impactEvents=[];torque=0;rpm=idleRpm;regenActive=false;return getSnapshot();},reset(){assertLive();destroy();build();return getSnapshot();},dispose(){if(!disposed){destroy();disposed=true;}}};
 }
 
 

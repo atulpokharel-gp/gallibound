@@ -153,6 +153,17 @@ Not done, or not checked:
 - Colliders on Amrit Marg now clear the centre line by at least 1.77 m, but the boxes still overhang L-shaped footprints in places (`decomposeFootprint`).
 - The trimming of footprints was looked at in Thamel only; other districts were covered by the unit tests alone.
 
+## After the cycle 2 merge on `aaa-fix`: the parked car that moved
+
+On the merged build the playthrough failed 2 runs in 3 at step 17 ("Car exactly where it was parked"). Two faults, both only visible once traffic could pass a stopped car:
+
+- **Stale traffic bodies** (`vehicle-physics.js`, `drive.js`). On foot the car's physics world is not stepped, but local traffic drives on. Back in the seat, every kinematic traffic body was dragged in one frame from where it stood at parking time to where its vehicle is now (4 to 35 m, 16 bodies in the traced run), through whatever lay between; the car was thrown 12 m within 40 ms of the first frame. A body further from its vehicle than a frame of driving (`trafficSweepLimit`, 45 m/s plus a metre) is now placed, not swept, and `sim.syncTraffic()` places them all on re-entering the car. The car's height of about -2.5 there is the terrain, not a fall.
+- **Traffic round the standing car** (`place-life.js`, `traffic-passing.js`). A motorcycle meeting a vehicle that was out passing went round it on the kerb side and slid sideways into the parked car (0.2 to 0.6 m shove on return, then a jam the player could not leave). Sideways moves are now checked against the player's car and other vehicles; oncoming traffic is placed from the lane where it is, so a bend no longer hides it; a vehicle meeting one that is out of its lane stays back and backs away until it is through; a pass carries on past the next thing standing in the lane; a U-turn at a lane's end waits while the other lane is taken.
+
+Measured: 6 consecutive runs of `tools/check-milestone.py` at 20 of 20, the car 0 cm and 0.000 rad from where it was left each time; `tools/check-estate.py` passes. On sixteen synthetic narrow streets (5 to 7 m, straight and bending, driver away or in the seat) the old rules left traffic standing for good in 9, the new ones in none, with no contact in either.
+
+Left as it is: on Amrit Marg the southbound lane's route ends a few metres behind where the scenario parks, so while the car stands there a queue forms on both sides of it (nobody can pass a standing oncoming queue on a 5 m street). It clears when the player drives off.
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:
