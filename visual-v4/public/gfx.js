@@ -22,6 +22,9 @@ export const FEATURES={
  paint:    {level:'detail',   label:'Vehicle paint'},
  probe:    {level:'detail',   label:'Reflection probe'},
  block:    {level:'low',      label:'Street block detail'},
+ haze:     {level:'cinematic',label:'Heat haze'},
+ dof:      {level:'cinematic',label:'Depth of field'},
+ adapt:    {level:'cinematic',label:'Eye adaptation'},
 };
 export const LEVELS=['low','balanced','detail','cinematic'];
 

@@ -49,15 +49,20 @@ Shadows are drawn inside the scene's own render call, by Three's shadow-map code
 | 2 | Ambient occlusion, estimate then depth-aware blur (`gfx-ao.js`) | half | `ao` |
 | 3 | Volumetric light: sun shafts and lamp and headlight cones, then blur and upsample onto the scene (`gfx-shafts.js`) | half | `shafts` |
 | 4 | Camera motion blur from depth and last frame's camera; the driven car is kept sharp (`gfx-post.js`) | full | `blur`, and only while something moved |
+| 4a | Light meter: the scene at 32 x 18 as log luminance, read back without waiting, every fourth frame (`gfx-lens.js`) | 32 x 18 | `adapt` |
+| 4b | Heat haze: bends the picture up to 2.6 pixels over the driven car's exhaust and warm bonnet, over steam and smoke sources, and low over dry sunlit asphalt in the distance (`gfx-lens.js`) | full | `haze`, and only while something hot is in view |
+| 4c | Depth of field: a 16-tap gather focused on the car or the person spoken to (`gfx-lens.js`) | full | `dof`, and only at rest with the view turned, or in a conversation on foot |
 | 5 | Bright pass for bloom, capped so a sun glint cannot wash the picture | quarter | always |
 | 6 | Two rounds of separable blur (four passes) | quarter | always |
-| 7 | Final: apply occlusion, screen-space bounce on wet road, add bloom, ACES-fit tone curve, colour grade table, contrast and split tone, vignette, grain | full | always; the grade needs `grade` |
+| 7 | Final: apply occlusion, screen-space bounce on wet road, add bloom, ACES-fit tone curve (exposure times the eye adaptation), colour grade table, contrast and split tone, vignette, grain | full | always; the grade needs `grade` |
 
 Notes on the final pass:
 
 - With `ao` off it still darkens creases with a small eight-tap depth test, so Cinematic never looks flatter than Detail.
 - Wet road reflection there is screen-space: a 21-step ray march, used only where the road shader wrote a wet film into the alpha channel. It can only reflect what is on screen. The planar mirror in step 3 of `present()` covers the rest.
 - The grade is a 32-cubed table mixed from baked looks by hour, weather and indoors (`gfx-post.js`).
+- Haze comes after motion blur and before focus: it is in the world, focus is in the lens, and both come before bloom so that a glow is of what is finally on screen. Haze is off indoors and whenever the system asks for reduced motion.
+- Eye adaptation moves the exposure by a factor between 0.80 and 1.38 about what the hour already sets, easing over roughly 0.7 s towards dark and 1.5 s towards bright. It compares the frame with what that hour is expected to read (measured on the open street at noon and at 23:00), so night is not lifted towards day.
 - The tone curve is an ACES fit applied in the shader. The other levels use Three's built-in ACES tone mapping. The two are close, not identical.
 
 ## The switchboard
@@ -77,6 +82,9 @@ Notes on the final pass:
 | `shafts` | `gfx-shafts.js` | Cinematic | Volumetric light |
 | `blur` | `gfx-post.js` | Cinematic | Camera motion blur |
 | `grade` | `gfx-post.js` | Cinematic | Colour grade by hour and weather |
+| `haze` | `gfx-lens.js` | Cinematic | Heat haze from real sources (`?gfxhaze=show` paints where, `?gfxhaze=hot` starts with a warm engine) |
+| `dof` | `gfx-lens.js` | Cinematic | Depth of field for looking, never for getting about (`?gfxdof=on` forces it, `?gfxdof=show` paints the blur circle) |
+| `adapt` | `gfx-lens.js` | Cinematic | Eye adaptation |
 
 Address switches, for checks and for measuring one feature:
 
