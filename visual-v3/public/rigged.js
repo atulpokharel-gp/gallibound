@@ -13,7 +13,10 @@ function nodeByRig(root,name){let n=null;root.traverse(x=>{if(x.isBone&&bare(x.n
 // Only the hips move and nothing is scaled in these clips: the other 159 of a clip's 240 tracks hold each bone at
 // its rest length every frame. Dropping them is a third of the mixer's work, and leaves bone scale free for builds.
 const lean=t=>t.name.endsWith('.quaternion')||(t.name.endsWith('.position')&&bare(t.name.slice(0,-9))==='Hips');
-function inPlace(clip,root){let out=clip.clone(),baseSpeed=1.0;out.tracks=out.tracks.filter(lean);const hips=nodeByRig(root,'Hips');for(let track of out.tracks)if(track.name.endsWith('.position')&&bare(track.name.slice(0,-9))==='Hips'){let val=track.values,first=[val[0],val[1],val[2]],last=[val[val.length-3],val[val.length-2],val[val.length-1]];baseSpeed=Math.hypot(first[0]-last[0],first[2]-last[2])/clip.duration||1;for(let i=0;i<val.length;i+=3){val[i]=hips?.position.x||0;val[i+2]=hips?.position.z||0;}}return {clip:out,speed:Math.max(.7,Math.min(2.4,baseSpeed))};}
+function inPlace(clip,root){let out=clip.clone(),baseSpeed=1.0;out.tracks=out.tracks.filter(lean);const hips=nodeByRig(root,'Hips');for(let track of out.tracks)if(track.name.endsWith('.position')&&bare(track.name.slice(0,-9))==='Hips'){let val=track.values,first=[val[0],val[1],val[2]],last=[val[val.length-3],val[val.length-2],val[val.length-1]];baseSpeed=Math.hypot(first[0]-last[0],first[2]-last[2])/clip.duration||1;const goes=Math.hypot(first[0]-last[0],first[2]-last[2])>.5,T0=track.times[0],span=track.times.at(-1)-T0||1;
+  // A walk leaves the steady travel to the game but keeps the sway and surge of the hips inside each step: with those
+  // flattened too, a planted foot slid to and fro under the body.
+  for(let i=0;i<val.length;i+=3){const u=goes?(track.times[i/3]-T0)/span:0;for(const k of [0,2])val[i+k]=(hips?.position[k?'z':'x']||0)+(goes?val[i+k]-first[k]-(last[k]-first[k])*u:0);}}return {clip:out,speed:Math.max(.7,Math.min(2.4,baseSpeed))};}
 // Relative local joint rotations mapped between two derivative conversions of the same Rocketbox Biped.
 // Exclude root translation/XZ and unmapped face/fingers; renderer never moves the game actor.
 function retargetRun(g,root){if(!g)return null;let src=g.animations.find(a=>a.name==='run');if(!src)return null;

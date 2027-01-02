@@ -164,6 +164,41 @@ Measured: 6 consecutive runs of `tools/check-milestone.py` at 20 of 20, the car 
 
 Left as it is: on Amrit Marg the southbound lane's route ends a few metres behind where the scenario parks, so while the car stands there a queue forms on both sides of it (nobody can pass a standing oncoming queue on a 5 m street). It clears when the player drives off.
 
+## Cycle 3 on `aaa-people`: how people look and move
+
+Two feature keys: `people` (every level) and `alive` (Detail and up, the nearest 4 people, 6 at Cinematic). No model, texture file or clip was added: everything is made from the two rigged bodies, their thirteen clips and the run clip.
+
+| Item | What it does | Where |
+| --- | --- | --- |
+| Looks | From a person's id: age, height, build, seven skin tones matched across head and arms, hair colour, greying, beard, moustache or stubble, hair loose, in a bun or a braid. Daura suruwal with waistcoat and topi, kurta, sari, shawl, dupatta, school uniform, suit, jacket, shirts, apron. | `people-look.js` |
+| Clothing | Apron, shawl, pallu, dupatta, waistcoat and tie are regions of the garment's own surface, coloured and lifted in its shader, so they bend with the body and add no draw call. Tunic hems, skirts and apron fronts are instanced shapes that the shader opens round the knees and shins. At most one draw call per kind of piece (32 of a kind). | `people.js` |
+| Walking | Measured stride speed per clip; idle, walk and run share one cycle; turning on the spot; short steps in a sari. | `people-motion.js` |
+| Near faces and feet | Blinking, eyes and head on whoever they are with, breathing, weight shift, expressions, lips, two-bone leg IK on the ground height under each foot. | `people.js` |
+| Activities | Read from a plain `activity` string; unknown or absent changes nothing. Clips (chest, arms and head over the legs): talk, argue, laugh, drink or tea, phone, browse or think, shrug, wave, clap, cheer. Procedural poses: work or vend, sit, rest, sleep, eat, carry, shelter, umbrella, dance, yield, drive, getting in and out. | `ACTIVITY`, `POSES` |
+| Reactions | Knocked over by the player's car, carried clear of it, lying still, getting up, walking back; stepping back from a close pass; flinching at a horn; looking at a crash; umbrella or a hunch in rain. No injury is shown. | `people-motion.js` |
+| The player | Same walking and footing. Sits into and out of the car through its real separate door. From outside, the starting car has a driver with both hands on the rim that follow the steering (Detail and up). | `walking.js`, `people.js` |
+| Cost | Bone positions read from local values, not rebuilt matrices; the garments of a person share one skeleton (each had its own copy, uploaded every frame); people further off are posed 18 to 45 times a second. | `people.js` |
+
+Approximations, stated plainly: lips are timed from the text (corrected by the speech engine's word events where the browser sends them), not from sound. A fall is one stiff body tipping over plus limb poses, not a ragdoll. Cloth does not simulate. All faces are two faces: age, hair and colour vary, features do not. The driver figure is only in the starting sports car (its one middle seat is low, so he is drawn at 85 %); other cars have opaque glass. Nobody hurries in rain: walking speed belongs to the resident system.
+
+Known gaps: for an instant at impact the person is inside the bonnet; other walkers do not step round someone lying down; walkers and the steps of the hand-built street were not filmed; hands can pass through the side of a wide hem; the phone is hidden behind the hand from some sides.
+
+Shared-file edits: `visual-v3/public/rigged.js` (drops tracks that never change, keeps hip sway in the walk, run clip on both bodies, hands over clips), `drive.js` (import, `createPeople`, one block in `present()`, `peopleFx?.group` in `keep`, steering wheel in the cabin parts, `rideAlong` calls), `gfx.js` (two keys), `place-life.js` (someone knocked over stays put), `place-mode.js` (dress and animate walkers, pack on the back bone, fallen people stay drawn, horns), `walk-state.js` (`seat` in the door motion), `walking.js` (dress and animate, lips, `rideAlong`), `serve.mjs` (three routes).
+
+Checking: `python tools/check-people.py <shots-dir> --scene crowd|face|side|stall|impact|rain|horn|foot|door|doing [--off]`. Tests: `visual-v4/test/people.test.js`.
+
+Measured in Thamel with 10 people on screen, switched on and off in turn, frame rate uncapped, on a machine other sessions were loading (so compare within a level only):
+
+| Level | On | Off |
+| --- | --- | --- |
+| Low | 91, 71, 61 fps | 80, 62, 53 fps |
+| Balanced | 70, 67 fps | 53, 65 fps |
+| Detail | 25, 24 fps (heavily loaded) | 32, 27 fps |
+
+Script time at Detail: looks, poses and pieces 0.34 to 0.69 ms for all ten people, faces and footing of the nearest 0.11 to 0.23 ms; playing the clips (0.4 to 0.8 ms) is separate and was there before. Pieces cost 4 to 6 draw calls for 14 to 21 pieces. Estimated GPU memory in that view at Detail: 587 MB against 485 MB, because garments the two models already carried are now worn and uploaded. Detail did measure slower with the feature on; it needs repeating on a quiet machine.
+
+Foot sliding, the drift of a planted foot: 0.05 to 0.14 m/s with it on, 0.10 to 0.15 m/s with it off. The walk clips had their hips flattened in place, which made every planted foot slide to and fro; `rigged.js` now keeps the sway and surge inside each step. Feet are steadier, not perfectly planted.
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:

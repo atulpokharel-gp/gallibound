@@ -1,6 +1,6 @@
 """Look at the people: launch the game, park a camera on somebody and save what they look like and how they move.
 
-  python tools/check-people.py <shots-dir> --scene crowd|face|side|stall|impact|rain|horn|foot|door [--off] [--level detail]
+  python tools/check-people.py <shots-dir> --scene crowd|face|side|stall|impact|rain|horn|foot|door|doing [--off] [--level detail]
                                [--place kathmandu-thamel] [--time noon] [--weather rain] [--pick ID] [--name tag]
 
   crowd   the street as the game opens, with the profiler's numbers
@@ -11,6 +11,7 @@
   rain    the crowd in rain
   horn    sound the horn beside people (before, during, after)
   door    get out of the car and back in, as the game shows it
+  doing   a stall keeper put through the things residents can be doing, one picture each
   foot    the player walking, then running, from the side
 --off switches the people features off (?gfx=-people,-alive) for a matching "before" from the same camera.
 Prints one JSON line: what the features report, frame rate, page errors and the scene's own measurements.
@@ -31,7 +32,7 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ap = argparse.ArgumentParser()
 ap.add_argument("shots")
-ap.add_argument("--scene", default="crowd", choices=["crowd", "face", "side", "stall", "impact", "rain", "horn", "foot", "door"])
+ap.add_argument("--scene", default="crowd", choices=["crowd", "face", "side", "stall", "impact", "rain", "horn", "foot", "door", "doing"])
 ap.add_argument("--off", action="store_true")
 ap.add_argument("--place", default="kathmandu-thamel")
 ap.add_argument("--level", default="detail")
@@ -78,7 +79,7 @@ try:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Failed to load resource" not in m.text else None)
         page.set_default_timeout(90000)
-        scenario = args.scene == "stall"
+        scenario = args.scene in ("stall", "doing")
         query = "&".join(x for x in ["scenario=thamel-after-rain" if scenario else "place=" + args.place, "gfx=-people,-alive" if args.off else "", "profiler=1", args.query] if x)
         page.goto(f"http://127.0.0.1:{port}/?{query}", wait_until="domcontentloaded")
         page.wait_for_function("() => document.querySelector('#scene canvas') && document.querySelector('#scene').dataset.gfx", timeout=90000)
@@ -177,6 +178,16 @@ try:
                 page.wait_for_timeout(900)
                 out["shots"].append(shot(f"{i}"))
             strip(out["shots"], shots / f"{tag}.png", box=(.2, .05, .8, .95))
+        elif args.scene == "doing":
+            who = wait_for(lambda s: nearest(s["people"], s["car"] or car, lambda r: r["id"] == args.pick if args.pick else r["id"].startswith("stall-")), 25)
+            out["who"] = who and who["id"]
+            camera({"id": who["id"], "eye": [1.5, 1.35, 2.2], "at": [0, .85, .1]})
+            out["shots"], out["doing"] = [], ["working", "talking", "sitting", "eating", "drinking", "phone", "carrying", "sheltering", "resting", "sleeping", "dance", "umbrella"]
+            for name in out["doing"]:
+                page.evaluate("([id, name]) => globalThis.gbPeople.testActivity(id, name)", [who["id"], name])
+                page.wait_for_timeout(2200)
+                out["shots"].append(shot(name))
+            strip(out["shots"], shots / f"{tag}.png", box=(.25, .05, .75, .95), height=340)
         elif args.scene == "side":
             # Somebody walking steadily, seen square on from three metres; the camera stays where it is put.
             def walker(s):
@@ -231,22 +242,30 @@ try:
                 c = s["car"]
                 if not c:
                     return None
-                return nearest(s["people"], c, lambda r: 6 < (r["x"] - c["x"]) * math.sin(c["heading"]) + (r["z"] - c["z"]) * math.cos(c["heading"]) < 40 and not r["id"].startswith("stall-"))
-            who = wait_for(ahead, 25)
+                fwd = lambda r: (r["x"] - c["x"]) * math.sin(c["heading"]) + (r["z"] - c["z"]) * math.cos(c["heading"])
+                side = lambda r: abs((r["x"] - c["x"]) * math.cos(c["heading"]) - (r["z"] - c["z"]) * math.sin(c["heading"]))
+                # Close to the line of the road, or the car meets a wall first.
+                return nearest(s["people"], c, lambda r: 12 < fwd(r) < 40 and side(r) < .22 * fwd(r) and not r["id"].startswith("stall-"))
+            who = wait_for(ahead, 60)
             out["who"] = who["id"]
-            camera({"id": who["id"], "eye": [4.2, 1.5, 2.4], "at": [0, .6, .8], "yaw": car["heading"], "falling": True})
+            camera({"id": who["id"], "eye": [2.6, 2.3, 7.5], "at": [.3, .5, 1], "yaw": car["heading"], "falling": True})
             film(8, 600, "fall")
             page.keyboard.down("w")
             held, hit = None, None
-            for _ in range(140):
+            for _ in range(220):
                 s = people()
                 c, p = s["car"], next((r for r in s["people"] if r["id"] == who["id"]), None)
                 hit = next((r for r in s["people"] if r["fall"]), None)
-                if hit or not c or not p:
+                if hit or not c:
                     break
+                if not p:
+                    who = ahead(s) or who
+                    page.wait_for_timeout(50)
+                    continue
                 along = (p["x"] - c["x"]) * math.sin(c["heading"]) + (p["z"] - c["z"]) * math.cos(c["heading"])
                 if along < -3:
-                    break
+                    who = ahead(s) or who  # missed: on to the next one
+                    continue
                 err = math.atan2(math.sin(math.atan2(p["x"] - c["x"], p["z"] - c["z"]) - c["heading"]), math.cos(math.atan2(p["x"] - c["x"], p["z"] - c["z"]) - c["heading"]))
                 want = "a" if err > .03 else "d" if err < -.03 else None
                 if want != held:
@@ -261,6 +280,10 @@ try:
             page.keyboard.up("w")
             out["hit"] = bool(hit)
             out["carSpeed"] = round((people()["car"] or {}).get("speed", 0), 1)
+            out["down"] = []
+            for _ in range(8 if hit else 0):
+                out["down"] += [[r["id"], r["fall"], round(r["x"] - hit["x"], 1), round(r["z"] - hit["z"], 1)] for r in people()["people"] if r["fall"]][:2]
+                page.wait_for_timeout(500)
             out["shots"] = develop(8, box=(0, 0, 1, 1)) if hit else []
         elif args.scene in ("door", "foot"):
             if args.scene == "door":
@@ -275,11 +298,20 @@ try:
                 out["shots"] += develop(8)
             else:
                 page.wait_for_timeout(5000)
-                page.keyboard.down("s")  # clear of the car first
-                page.wait_for_timeout(1500)
-                page.keyboard.up("s")
+                # Whichever way is open: traffic stops round a car standing in the road.
+                me = lambda: next(r for r in people()["people"] if r["id"] == "player")
+                way = "s"
+                for key in "sdaws":
+                    a = me()
+                    page.keyboard.down(key)
+                    page.wait_for_timeout(1400)
+                    page.keyboard.up(key)
+                    b = me()
+                    if math.hypot(a["x"] - b["x"], a["z"] - b["z"]) > 1:
+                        way = key
+                        break
                 camera({"id": "player", "eye": [2.9, .95, 0], "at": [0, .88, 0], "follow": True})
-                page.keyboard.down("s")
+                page.keyboard.down(way)
                 page.wait_for_timeout(700)
                 film(4, 150)
                 page.wait_for_timeout(900)
@@ -291,7 +323,7 @@ try:
                 page.evaluate("() => { globalThis.__film = globalThis.__walk.concat(globalThis.__film); }")
                 out["shots"] = develop(8)
                 page.keyboard.up("Shift")
-                page.keyboard.up("s")
+                page.keyboard.up(way)
         out["gfx"] = {k: v for k, v in json.loads(page.evaluate("() => document.querySelector('#scene').dataset.gfx || '{}'")).items() if k in ("level", "people", "alive")}
         prof = json.loads(page.evaluate("() => document.querySelector('#scene').dataset.profile || 'null'")) or {}
         out["profile"] = {k: prof.get(k) for k in ("fps", "cpuMs", "gpuMs", "draws", "triangles", "aiMs", "skinned")}

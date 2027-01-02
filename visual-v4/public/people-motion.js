@@ -9,7 +9,7 @@ export const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 // `rate` it covers rate x that; blended `w` with standing it covers about w x that. So for any speed there is
 // a blend and a rate whose feet keep up with the body exactly: short slow steps when creeping, the full stride
 // at a walk, and a walk-run mix in one shared cycle above that.
-export const GAIT={low:.72,high:1.3,runLow:.72,rateMax:1.7,still:.04};
+export const GAIT={low:.72,high:1.55,runLow:.72,rateMax:1.7,still:.04};
 // z[i], y[i]: a foot's forward position and height at evenly spaced times over one cycle, in metres.
 export function strideSpeed(z,y,duration){
  const n=z.length,floor=Math.min(...y);let sum=0,count=0;

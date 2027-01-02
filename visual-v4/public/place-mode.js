@@ -44,7 +44,7 @@ function pedestrianView(){
  }
  function update(people,player,terrain,dt,budget,inView){
   const distance=a=>Math.hypot(a.x-player.x,a.z-player.z);
-  const visible=people.filter(a=>distance(a)<42&&(!a.activity||a.fallen||distance(a)<5||inView(a))).sort((a,b)=>distance(a)-distance(b)).slice(0,budget);
+  const visible=people.filter(a=>distance(a)<42&&(!a.activity||a.fallen||distance(a)<5||inView(a))).sort((a,b)=>!!b.fallen-!!a.fallen||distance(a)-distance(b)).slice(0,budget);
   const wanted=new Set(visible);
   for(const slot of slots){
    if(slot.actor&&!wanted.has(slot.actor)){delete slot.actor.view;slot.actor.fallen=false;slot.actor=null;}
