@@ -53,6 +53,44 @@ All four branches are merged on `aaa-upgrade` (not on `main`, not deployed). Aft
 
 Found and not fixed: building colliders intrude into Amrit Marg near (33, 25) and (77, -90); mapped districts show real business names from the map on doors (the rule is that real businesses are never for sale or hiring in the game; whether their names should show at all is the owner's call).
 
+## Cycle 2 on `aaa-block`: one street at walking distance
+
+Cut from `aaa-upgrade`. Not merged, not deployed. Feature switch `block` (`?gfx=-block` gives the stock fronts back).
+
+The stretch is Amrit Marg in mapped Thamel from (29.5, 43) to (80.5, -158): 212 m, 32 mapped footprints, the whole route of `?scenario=thamel-after-rain`. The rest of Thamel and every other district look as before.
+
+| Item | Where |
+| --- | --- |
+| The plan, from seeds, with no drawing code: storeys, window and shop bays, balconies, shop hours, roof clutter; poles and the cables between them; kerb and drain; parked motorcycles; three stalls and their keepers; a shrine; a building site; a crossing; prayer flags; litter; where pigeons feed and dogs may walk. Every placement is tested against the real footprints and the centre line | `visual-v4/public/street-block.js` |
+| The drawing: walls with real recesses (three merged meshes), detail in chunks along the street, one mesh each for openings, signs, sheet metal, cables, flags and night glow; shutters and lit rooms follow the clock | `visual-v4/public/place-block.js` |
+| Pigeons that fly up to a parapet when the car or the player comes close, and two dogs that keep to the footways and cross only when nothing is coming | `visual-v4/public/street-fauna.js` |
+| 96 invented shop names in Nepali and English, checked against every road, place, landmark and business name in the map data | `fictionalNames`, `clashes` in `street-block.js`; the check is a test |
+| Vendors at the stalls are residents with the vendor trade, so they keep their memory and speech | `place-life.js` |
+| The Loom doorway is part of a house front in mapped Thamel, in or out of the scenario, with solid posts; the scenario adds only its gold ring | `place-block.js`, `trip.js` |
+| House corners mapped inside a road ribbon are trimmed back to the road edge on entering any district (541 of 2,984 footprints in Thamel). The worst clearance from the centre line of Amrit Marg to a collider went from 0.21 m to 1.77 m | `clearCarriageways` in `places.js` |
+| Ten tests | `visual-v4/test/street-block.test.js` |
+
+Cost, measured at the scenario's start, noon, clear, 1280 x 720, frame cap lifted, block on against block off in the same build (counts are exact; frame rates were taken with two other sessions running browsers and are given as measured):
+
+| Level | Draw calls, on / off | Triangles, on / off | fps on | fps off |
+| --- | --- | --- | --- | --- |
+| Balanced | 379 / 381 | 634 k / 569 k | 116, 84 | 101, 102 |
+| Detail, every pass | 992 / 996 | 2.31 M / 2.14 M | 32, 45, 45, 34, 58 | 62, 55, 53, 54, 42 |
+| Cinematic, every pass | 1005 / 1016 | 2.31 M / 2.14 M | 46, 54 | 51, 46 |
+
+Balanced stays well above 60 fps either way. Detail and Cinematic did not hold 60 fps here with the block or without it (the audit found the same before this work); over five pairs Detail's median was 45 fps with the block and 54 without, while the two Cinematic pairs showed no difference, so the cost at Detail is somewhere between nothing and about a sixth and needs measuring on a quiet machine.
+
+The block adds about 82,000 triangles to the scene (walls 16 k, shadow-casting detail 25 k, fine detail 35 k, the rest 6 k) and no draw calls: the 32 houses no longer take part in the stock shop fittings, which pays for the 19 new meshes.
+
+Not done, or not checked:
+
+- Only this one stretch. Nothing was applied to the rest of Thamel or to Asan: Thamel is already over its budget at Detail.
+- Window interiors are a recessed picture with a lit version at night, not a parallax room.
+- Walkers still follow the stock line along the kerb and do not stop at the stalls. Vendors do not sell anything.
+- Outside the scenario the Loom door is scenery; the lane still opens with N as before.
+- Colliders on Amrit Marg now clear the centre line by at least 1.77 m, but the boxes still overhang L-shaped footprints in places (`decomposeFootprint`).
+- The trimming of footprints was looked at in Thamel only; other districts were covered by the unit tests alone.
+
 ## Not started
 
 The large missing pieces, in the order the roadmap recommends starting them:

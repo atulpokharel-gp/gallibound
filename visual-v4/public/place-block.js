@@ -319,7 +319,9 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
    trim.box(F,-.04,.04,p.h-1.75,p.h-1.68,-.4,.4,IRON,'');trim.box(F,-.09,.09,p.h-2.5,p.h-2.2,-.12,.12,0x2d3033,'');
    if(p.box){trim.box(F,-.3,.3,4.3,5.1,out>0?.14:-.6,out>0?.6:-.14,0x7f8a8c,'');trim.box(F,-.34,.34,5.1,5.14,out>0?.1:-.64,out>0?.64:-.1,0x5f696b,'');}
    if(p.lamp){const a=F(0,6.1,out*.1),b=F(0,6.55,out*1.5);trim.tube(a,b,.03,.025,4,IRON);trim.box(F,-.12,.12,6.47,6.57,out*1.45-.25,out*1.45+.25,0x3a3d40,'');
-    const L=F(0,6.46,out*1.45);glowQuad(F(-.1,6.465,out*1.45+.2),F(.1,6.465,out*1.45+.2),F(.1,6.465,out*1.45-.2),F(-.1,6.465,out*1.45-.2),LAMP_UV,{kind:'lamp',gain:3},[0,-1,0]);sources.push({x:L[0],z:L[2],y:L[1],lamp:true});}
+    const L=F(0,6.46,out*1.45);glowQuad(F(-.1,6.465,out*1.45+.2),F(.1,6.465,out*1.45+.2),F(.1,6.465,out*1.45-.2),F(-.1,6.465,out*1.45-.2),LAMP_UV,{kind:'lamp',gain:3},[0,-1,0]);
+    for(const s of [-1,1])glowQuad(F(s*.125,6.475,out*1.45-s*.22),F(s*.125,6.475,out*1.45+s*.22),F(s*.125,6.56,out*1.45+s*.22),F(s*.125,6.56,out*1.45-s*.22),LAMP_UV,{kind:'lamp',gain:2.2}); // the lit sides of the head
+    sources.push({x:L[0],z:L[2],y:L[1],lamp:true});}
    if(p.coil){const c=F(.02,p.h-2.0,out*.2);for(let i=0;i<10;i++){const a=i/10*6.283,b=(i+1)/10*6.283,q=t=>[c[0]+p.ux*Math.cos(t)*.3,c[1]+Math.sin(t)*.3,c[2]+p.uz*Math.cos(t)*.3];cable.tube(q(a),q(b),.022,.022,3,0);}}
   }
   for(const s of furn.spans){const a=[s.a[0],H(s.a[0],s.a[2])+s.a[1],s.a[2]],b=[s.b[0],H(s.b[0],s.b[2])+s.b[1],s.b[2]],pts=catenary(a,b,s.sag,Math.round(clamp(Math.hypot(b[0]-a[0],b[2]-a[2])/2.2,5,14)));for(let i=1;i<pts.length;i++)cable.tube(pts[i-1],pts[i],s.r,s.r,3,0);}
@@ -449,9 +451,9 @@ export function createStreetBlock(place,sets,{height,root,disposables}){
    const col=meshes.glow.geometry.attributes.color;let any=false;
    for(const q of glows){
     let v=0,tone=WARM[0];
-    if(q.kind==='window'){const on=m>=q.on||m<q.off-1440,off=m>=q.off&&q.off<1440||m<300&&m>=q.off-1440;v=lamps>.3&&on&&!off?1.15*lamps:0;tone=WARM[q.tone];}
+    if(q.kind==='window'){const on=m>=q.on||m<q.off-1440,off=m>=q.off&&q.off<1440||m<300&&m>=q.off-1440;v=lamps>.3&&on&&!off?1.45*lamps:0;tone=WARM[q.tone];}
     else if(q.kind==='lamp')v=lamps*q.gain;
-    else{const openNow=q.op.kind==='loom'?1:1-shutterAt(q.op,m);v=q.gain*openNow*(q.spill?lamps:.12+lamps*1.5);}
+    else{const openNow=q.op.kind==='loom'?1:1-shutterAt(q.op,m);v=q.gain*openNow*(q.spill?lamps*1.5:.14+lamps*1.7);}
     if(v>.002)any=true;for(let i=0;i<4;i++)col.setXYZ(q.at+i,tone[0]*v,tone[1]*v,tone[2]*v);
    }
    col.needsUpdate=true;meshes.glow.visible=any;
